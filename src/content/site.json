@@ -82,7 +82,11 @@
         "20.08.2025, Janet Jackson",
         "16.06.2025, Björk",
         "16.04.2025, Kelela"
-      ]
+      ],
+      "image": {
+        "file": "its-never-too-late-to-stan.jpg",
+        "alt": "A person in a white hooded jacket, black leggings and red trainers holding a black tote bag, with a Kiosk Radio logo over the chest"
+      }
     },
     {
       "title": "DJ Sets",
