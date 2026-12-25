@@ -1,8 +1,9 @@
 ---
+import { getImage } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
 import Listen from '../../components/Listen.astro';
 import Picture from '../../components/Picture.astro';
-import { getSite, paragraphs, summary, type Work } from '../../lib/content';
+import { getSite, paragraphs, photo, summary, type Work } from '../../lib/content';
 import { artist, work as workSchema } from '../../lib/schema';
 
 export async function getStaticPaths() {
@@ -12,11 +13,11 @@ export async function getStaticPaths() {
 interface Props { work: Work }
 const { work } = Astro.props;
 const site = await getSite();
-const description = summary(work.text || work.facts?.join('. ')) || `${work.title}, ${site.settings.artistName}`;
+const description = summary(work.description || work.text || work.facts?.join('. ')) || `${work.title}, ${site.settings.artistName}`;
 const url = new URL(Astro.url.pathname, Astro.site).href;
-const og = work.image && `${work.image.url}?w=1200&h=630&fit=crop&fm=jpg`;
+const og = work.image && new URL((await getImage({ src: photo(work.image), width: 1200, height: 630, fit: 'cover', format: 'jpg' })).src, Astro.site).href;
 ---
-<Base title={work.title} description={description} image={og} schema={[workSchema(work, url, description), artist(site)]}>
+<Base title={work.title} description={description} image={og} schema={[workSchema(work, url, description, og), artist(site)]}>
   <article class="work">
     <h1 class="title"><span class="line" data-progress={work.slug}>{work.title}</span></h1>
     <Listen work={work} />
@@ -38,7 +39,7 @@ const og = work.image && `${work.image.url}?w=1200&h=630&fit=crop&fm=jpg`;
         )}
         {work.link?.url && <p class="out"><a href={work.link.url}>{work.link.label}</a></p>}
       </div>
-      <Picture image={work.image} label={work.title} />
+      {work.image && <Picture image={work.image} label={work.title} />}
     </div>
     {!!work.events?.length && (
       <section>

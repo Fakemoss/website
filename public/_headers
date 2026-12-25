@@ -8,6 +8,3 @@
 
 https://:version.:subdomain.workers.dev/*
   X-Robots-Tag: noindex
-
-/studio/*
-  X-Robots-Tag: noindex

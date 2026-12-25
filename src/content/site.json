@@ -85,20 +85,10 @@
       "order": 25,
       "group": "previous",
       "explicit": false,
-      "facts": [
-        "DJ sets by Fake Moss on Kiosk Radio and GIMIC"
-      ],
-      "text": "",
       "playlist": "https://soundcloud.com/fake-moss/sets/fake-moss-kiosk-radio",
-      "tracks": [
-        "08.01.2026, Leah invites Fake Moss @ GIMIC",
-        "02.11.2025, Fake Moss @ GIMIC",
-        "19.09.2025, Call of Dirty w/ Fake Moss @ Kiosk Radio",
-        "14.11.2024, Fake Moss @ Kiosk Radio",
-        "22.08.2024, Fake Moss @ Kiosk Radio"
-      ],
       "presentations": [],
-      "events": []
+      "events": [],
+      "description": "DJ sets by Fake Moss on Kiosk Radio and GIMIC"
     },
     {
       "title": "Apolemia",
@@ -171,7 +161,8 @@
           "name": "Apolemia I.",
           "lines": "Private venue, Brussels, Belgium\nMusic: Ananda, Iced Lattina, Loris, Fake Moss\nPerformance: Lydia McGlinchey, Mario Barrantes Espinoza\nInstallation: Lydia McGlinchey, Mario Barrantes Espinoza\nClothing: Dievital2\nGraphic design: Ysatis Rivart\nPhotography: Radouane"
         }
-      ]
+      ],
+      "playlist": "https://soundcloud.com/fake-moss/sets/b2b"
     },
     {
       "title": "Buried in a Coffin the Size of a Grain of Rice",
@@ -207,7 +198,7 @@
         "Year: 2025 – ongoing",
         "Format: Performance",
         "Scoring: Pierre Bayet",
-        "Musicians: Pierre Bayet, Görkem Sen"
+        "Musicians: Pierre Bayet, Görkem Şen"
       ],
       "text": "‘Relics: An Eye Once Blind’ is the striking first chapter of artist-in-residence Joshua Serafin’s ‘Lost Ancestors’ series, where personal and colonial histories intertwine. Starting from their Japanese great-great-grandfather’s migration to the Philippines in 1903, Serafin traces forgotten family stories and the ruptures caused by migration and trauma.",
       "presentations": [

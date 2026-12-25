@@ -1,15 +1,12 @@
-// Tout le contenu du site passe par ici.
-// cms.json, active: false : contenu local (src/content/site.json).
-// cms.json, active: true : contenu publié dans Sanity.
-import { createClient } from '@sanity/client';
-import cms from '../../cms.json';
-import local from '../content/site.json';
+// Tout le contenu du site vient de src/content/site.json.
+import type { ImageMetadata } from 'astro';
+import content from '../content/site.json';
 
 export interface Link { label: string; url?: string }
-export interface Image { url: string; alt?: string; credit?: string; width: number; height: number }
+export interface Image { file: string; alt?: string; credit?: string }
 export interface Work {
   title: string; slug: string; group: 'previous' | 'collaboration'; year?: string; explicit?: boolean;
-  facts?: string[]; text?: string; presentations?: Link[]; link?: Link;
+  facts?: string[]; text?: string; description?: string; presentations?: Link[]; link?: Link;
   events?: { date: string; name: string; lines?: string }[];
   image?: Image; audio?: string; playlist?: string; tracks?: string[];
 }
@@ -21,36 +18,21 @@ export interface Site {
   biography: { text: string; image?: Image };
 }
 
-const IMAGE = `{ "url": asset->url, alt, credit, "width": asset->metadata.dimensions.width, "height": asset->metadata.dimensions.height }`;
-const QUERY = `{
-  "settings": *[_id == "settings"][0],
-  "works": *[_type == "work"] | order(order asc) {
-    title, "slug": slug.current, group, year, explicit, facts, text, playlist, tracks, presentations, link, events,
-    "audio": audio.asset->url, "image": select(defined(image.asset) => image ${IMAGE})
-  },
-  "upcoming": *[_type == "upcoming"] | order(startDate asc),
-  "biography": *[_id == "biography"][0] { text, "image": select(defined(image.asset) => image ${IMAGE}) }
-}`;
+const photos = import.meta.glob<{ default: ImageMetadata }>('../photos/*.{jpg,jpeg,png,webp,JPG,JPEG,PNG}', { eager: true });
 
-/** Vrai tant que Sanity n'est pas activé : cadres gris à la place des photos. */
-export const demo = !cms.active;
+/** Photo de src/photos, à partir de son nom de fichier. */
+export const photo = ({ file }: Image) => {
+  const found = photos[`../photos/${file}`];
+  if (!found) throw new Error(`Photo introuvable : src/photos/${file}`);
+  return found.default;
+};
 
-async function load(): Promise<Site> {
-  let site = local as unknown as Site;
-  if (!demo) {
-    const client = createClient({ projectId: cms.projectId, dataset: cms.dataset, apiVersion: '2026-12-01', useCdn: false, perspective: 'published' });
-    site = await client.fetch<Site>(QUERY);
-    // Mieux vaut garder la version en ligne que publier un site vide.
-    if (!site.settings || !site.biography || !site.works?.length) {
-      throw new Error('Sanity est vide ou incomplet : importer les textes (voir README).');
-    }
-  }
+/** Les dates passées ne sont plus affichées. */
+export const getSite = async (): Promise<Site> => {
+  const site = content as unknown as Site;
   const today = new Date().toISOString().slice(0, 10);
-  return { ...site, upcoming: (site.upcoming ?? []).filter((u) => u.startDate >= today) };
-}
-
-let cache: Promise<Site> | undefined;
-export const getSite = () => (cache ??= load());
+  return { ...site, upcoming: site.upcoming.filter((u) => u.startDate >= today) };
+};
 
 export const paragraphs = (text = '') => text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
 export const summary = (text = '', max = 155) => {

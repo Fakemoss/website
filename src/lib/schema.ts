@@ -34,13 +34,13 @@ export const event = (u: Upcoming) => ({
   ...(u.url ? { url: u.url } : {})
 });
 
-export const work = (w: Work, url: string, description: string) => ({
+export const work = (w: Work, url: string, description: string, image?: string) => ({
   '@type': 'CreativeWork',
   name: w.title,
   url,
   description,
   dateCreated: w.year?.match(/\d{4}/)?.[0],
   contributor: { '@id': ARTIST_ID },
-  ...(w.image ? { image: w.image.url } : {}),
+  ...(image ? { image } : {}),
   ...(w.playlist ? { sameAs: w.playlist } : {})
 });

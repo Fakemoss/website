@@ -8,16 +8,14 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && npm run studio",
+    "build": "astro build",
     "preview": "astro preview",
     "deploy": "npm run build && wrangler deploy",
-    "check": "astro check",
-    "studio": "npm install --prefix studio --no-audit --no-fund && npm run build --prefix studio"
+    "check": "astro check"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.8",
     "@fontsource-variable/libre-franklin": "5.3.1",
-    "@sanity/client": "8.18.0",
     "astro": "7.5.3",
     "sharp": "0.35.6"
   },
