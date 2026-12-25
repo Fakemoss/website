@@ -17,6 +17,10 @@
       {
         "label": "Bandcamp",
         "url": "https://fakemoss.bandcamp.com/"
+      },
+      {
+        "label": "Resident Advisor",
+        "url": "https://ra.co/dj/fakemoss"
       }
     ]
   },
@@ -102,10 +106,8 @@
       "group": "previous",
       "year": "2024 – ongoing",
       "explicit": false,
-      "facts": [
-        "Event series, co-founded by Fake Moss"
-      ],
-      "text": "An event series reshaping Brussels’ club landscape by merging live performance with underground electronic music. Apolemia is currently artists in residency for the 2026 season of Horst Music and Arts festival.",
+      "facts": [],
+      "text": "Apolemia is a Brussels-based collective founded in 2024 by Mario Barrantes Espinoza, Pierre Bayet (aka Fake Moss), Lydia McGlinchey and Martín Zícari. Working at the intersection of performance, installation, sound and nightlife, the collective develops events that explore collective creation, social encounter and the shifting boundaries between art and party.\n\nApolemia’s curatorial approach expands the possibilities of performance within nightlife, proposing the party as a site of artistic experimentation and communal experience. By bringing together diverse practices, it creates spaces where performance, sound and social exchange converge in porous, continually evolving forms.",
       "presentations": [],
       "events": [
         {
