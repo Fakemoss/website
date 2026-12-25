@@ -8,7 +8,7 @@ import local from '../content/site.json';
 export interface Link { label: string; url?: string }
 export interface Image { url: string; alt?: string; credit?: string; width: number; height: number }
 export interface Work {
-  title: string; slug: string; group: 'previous' | 'collaboration'; year: string; explicit?: boolean;
+  title: string; slug: string; group: 'previous' | 'collaboration'; year?: string; explicit?: boolean;
   facts?: string[]; text?: string; presentations?: Link[]; link?: Link;
   events?: { date: string; name: string; lines?: string }[];
   image?: Image; audio?: string; playlist?: string; tracks?: string[];

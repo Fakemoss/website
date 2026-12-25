@@ -39,7 +39,7 @@ export const work = (w: Work, url: string, description: string) => ({
   name: w.title,
   url,
   description,
-  dateCreated: w.year.match(/\d{4}/)?.[0],
+  dateCreated: w.year?.match(/\d{4}/)?.[0],
   contributor: { '@id': ARTIST_ID },
   ...(w.image ? { image: w.image.url } : {}),
   ...(w.playlist ? { sameAs: w.playlist } : {})

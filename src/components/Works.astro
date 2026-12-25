@@ -7,7 +7,7 @@ const { items } = Astro.props;
 <ul class="works">
   {items.map((w) => (
     <li>
-      <a href={`/work/${w.slug}/`}><span class="line" data-progress={w.slug}><b>{w.title}</b>, <span class="nowrap">{w.year}</span></span></a>
+      <a href={`/work/${w.slug}/`}><span class="line" data-progress={w.slug}><b>{w.title}</b>{w.year && <>, <span class="nowrap">{w.year}</span></>}</span></a>
       <Listen work={w} />
       {w.explicit && <span class="note">18+</span>}
     </li>

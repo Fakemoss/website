@@ -12,7 +12,7 @@ export async function getStaticPaths() {
 interface Props { work: Work }
 const { work } = Astro.props;
 const site = await getSite();
-const description = summary(work.text || work.facts?.join('. ')) || `${work.title}, ${work.year}. ${site.settings.artistName}`;
+const description = summary(work.text || work.facts?.join('. ')) || `${work.title}, ${site.settings.artistName}`;
 const url = new URL(Astro.url.pathname, Astro.site).href;
 const og = work.image && `${work.image.url}?w=1200&h=630&fit=crop&fm=jpg`;
 ---
