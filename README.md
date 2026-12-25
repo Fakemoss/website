@@ -11,7 +11,7 @@ Connecter GitHub à Claude, puis demander par exemple :
 ## Consignes pour Claude
 
 - Tous les textes, dates et liens sont dans `src/content/site.json`. Ne changer que ce qui est demandé, garder les autres textes mot pour mot.
-- Le site est en anglais. Style : très sobre, noir sur `#d0dbc4`, police Libre Franklin. Les couleurs sont en haut de `src/styles/global.css`.
+- Le site est en anglais. Toujours écrire « Pierre Bayet aka Fake Moss », jamais « Pierre Bayet » seul. Style : très sobre, noir sur `#d0dbc4`, police Libre Franklin. Les couleurs sont en haut de `src/styles/global.css`.
 - Vérifier que le JSON est valide avant d'envoyer. Si la construction échoue, la version en ligne reste en place.
 - Garder dans `site.json` une adresse `slug` déjà publiée, sinon les liens existants ne marchent plus.
 
@@ -30,7 +30,7 @@ Dans les textes longs, `\n\n` sépare deux paragraphes. Une date passée dispara
 2. Dans l'œuvre (ou `biography`), ajouter :
    `"image": { "file": "relics.jpg", "credit": "Photo: Nom du photographe", "alt": "Description courte en anglais" }`
 
-Les différentes tailles et l'image de partage sont créées automatiquement.
+Les différentes tailles et l’image de partage sont créées automatiquement. Rien ne s’affiche tant que le fichier n’est pas dans le dossier.
 
 ### Ajouter un morceau
 

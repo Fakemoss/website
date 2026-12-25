@@ -11,7 +11,7 @@ import { getSite } from '../lib/content';
 interface Props { title?: string; description?: string; image?: string; schema?: object | object[]; noindex?: boolean }
 const { title, description, image, schema, noindex } = Astro.props;
 const { settings } = await getSite();
-const name = `${settings.artistName} (${settings.realName})`;
+const name = `${settings.realName} aka ${settings.artistName}`;
 const fullTitle = title ? `${title} | ${name}` : settings.seoTitle;
 const about = description || settings.seoDescription;
 const url = new URL(Astro.url.pathname, Astro.site).href;

@@ -5,10 +5,10 @@ import { artist } from '../lib/schema';
 const site = await getSite();
 const { settings } = site;
 ---
-<Base title="Contact" description={`Contact ${settings.artistName} (${settings.realName}) for bookings, sound installations and collaborations.`} schema={artist(site)}>
+<Base title="Contact" description={`Contact ${settings.realName} aka ${settings.artistName} for bookings, sound installations and collaborations.`} schema={artist(site)}>
   <div class="page plain">
     <h1 class="title">Contact</h1>
-    <p>{settings.realName} / {settings.artistName}</p>
+    <p>{settings.realName} aka {settings.artistName}</p>
     <ul>
       {settings.email && <li><a href={`mailto:${settings.email}`}>Email</a></li>}
       {settings.bookingEmail && <li><a href={`mailto:${settings.bookingEmail}`}>Bookings</a></li>}

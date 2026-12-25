@@ -1,9 +1,8 @@
 ---
-import { getImage } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
 import Listen from '../../components/Listen.astro';
 import Picture from '../../components/Picture.astro';
-import { getSite, paragraphs, photo, summary, type Work } from '../../lib/content';
+import { getSite, paragraphs, summary, type Work } from '../../lib/content';
 import { artist, work as workSchema } from '../../lib/schema';
 
 export async function getStaticPaths() {
@@ -15,7 +14,7 @@ const { work } = Astro.props;
 const site = await getSite();
 const description = summary(work.description || work.text || work.facts?.join('. ')) || `${work.title}, ${site.settings.artistName}`;
 const url = new URL(Astro.url.pathname, Astro.site).href;
-const og = work.image && new URL((await getImage({ src: photo(work.image), width: 1200, height: 630, fit: 'cover', format: 'jpg' })).src, Astro.site).href;
+const og = work.image && new URL(`/og/${work.slug}.jpg`, Astro.site).href;
 ---
 <Base title={work.title} description={description} image={og} schema={[workSchema(work, url, description, og), artist(site)]}>
   <article class="work">

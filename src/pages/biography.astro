@@ -11,10 +11,10 @@ const { settings, biography } = site;
     <h1 class="title">Biography</h1>
     <div class="columns">
       <div class="text prose">
-        <p>{settings.realName} / {settings.artistName}</p>
+        <p>{settings.realName} aka {settings.artistName}</p>
         {paragraphs(biography.text).map((p) => <p>{p}</p>)}
       </div>
-      {biography.image && <Picture image={biography.image} label={`${settings.realName} / ${settings.artistName}`} />}
+      {biography.image && <Picture image={biography.image} label={`${settings.realName} aka ${settings.artistName}`} />}
     </div>
   </div>
 </Base>

@@ -21,25 +21,30 @@ export interface Site {
 
 const photos = import.meta.glob<{ default: ImageMetadata }>('../photos/*.{jpg,jpeg,png,webp,JPG,JPEG,PNG}', { eager: true });
 
-/** Photo de src/photos, à partir de son nom de fichier. */
-export const photo = ({ file }: Image) => {
-  const found = photos[`../photos/${file}`];
-  if (!found) throw new Error(`Photo introuvable : src/photos/${file}`);
-  return found.default;
+// Espaces, tirets et majuscules d'un nom de fichier ne comptent pas.
+const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+const find = (names: string[], file: string) => {
+  const found = names.find((name) => plain(name.split('/').at(-1)!) === plain(file));
+  if (!found) console.warn(`Fichier pas encore déposé : ${file}`);
+  return found;
 };
 
-/** Adresse d'un MP3 de public/audio. Espaces, tirets et majuscules du nom ne comptent pas ; rien ne s'affiche tant que le fichier n'est pas déposé. */
+/** Photo de src/photos, à partir de son nom de fichier. */
+export const photo = ({ file }: Image) => photos[find(Object.keys(photos), file)!].default;
+export const photoPath = ({ file }: Image) => find(Object.keys(photos), file)!.replace('../', 'src/');
+
+/** Adresse d'un MP3 de public/audio. */
 export const audio = (file: string) => {
-  const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const found = readdirSync('public/audio').find((name) => plain(name) === plain(file));
+  const found = find(readdirSync('public/audio'), file);
   return found && `/audio/${encodeURIComponent(found)}`;
 };
 
-/** Les dates passées ne sont plus affichées. */
+/** Rien ne s'affiche tant qu'une photo n'est pas déposée. Les dates passées ne sont plus affichées. */
 export const getSite = async (): Promise<Site> => {
   const site = content as unknown as Site;
   const today = new Date().toISOString().slice(0, 10);
-  return { ...site, upcoming: site.upcoming.filter((u) => u.startDate >= today) };
+  const ready = <T extends { image?: Image }>(item: T): T => (item.image && !find(Object.keys(photos), item.image.file) ? { ...item, image: undefined } : item);
+  return { ...site, works: site.works.map(ready), biography: ready(site.biography), upcoming: site.upcoming.filter((u) => u.startDate >= today) };
 };
 
 export const paragraphs = (text = '') => text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
