@@ -2,7 +2,8 @@
 import Base from '../../layouts/Base.astro';
 import Listen from '../../components/Listen.astro';
 import Picture from '../../components/Picture.astro';
-import { getSite, paragraphs, summary, type Work } from '../../lib/content';
+import Prose from '../../components/Prose.astro';
+import { getSite, summary, type Work } from '../../lib/content';
 import { artist, work as workSchema } from '../../lib/schema';
 
 export async function getStaticPaths() {
@@ -23,7 +24,7 @@ const og = work.image && new URL(`/og/${work.slug}.jpg`, Astro.site).href;
     <div class="columns">
       <div class="text">
         {!!work.facts?.length && <ul class="facts">{work.facts.map((f) => <li>{f}</li>)}</ul>}
-        <div class="prose">{paragraphs(work.text).map((p) => <p>{p}</p>)}</div>
+        <div class="prose"><Prose text={work.text} /></div>
         {!!work.tracks?.length && (
           <section class="dates">
             <h2 class="label">On SoundCloud</h2>

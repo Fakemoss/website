@@ -1,7 +1,8 @@
 ---
 import Base from '../layouts/Base.astro';
 import Picture from '../components/Picture.astro';
-import { getSite, paragraphs } from '../lib/content';
+import Prose from '../components/Prose.astro';
+import { getSite } from '../lib/content';
 import { artist } from '../lib/schema';
 const site = await getSite();
 const { settings, biography } = site;
@@ -12,7 +13,7 @@ const { settings, biography } = site;
     <div class="columns">
       <div class="text prose">
         <p>{settings.realName} aka {settings.artistName}</p>
-        {paragraphs(biography.text).map((p) => <p>{p}</p>)}
+        <Prose text={biography.text} />
       </div>
       {biography.image && <Picture image={biography.image} label={`${settings.realName} aka ${settings.artistName}`} />}
     </div>

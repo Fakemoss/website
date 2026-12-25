@@ -1,0 +1,7 @@
+---
+// Paragraphes d'un texte. Un lien s'écrit [mot](https://adresse).
+import { LINK, paragraphs } from '../lib/content';
+interface Props { text?: string }
+const parts = (p: string) => p.split(LINK).map((text, i, all) => (i % 3 === 0 ? { text } : i % 3 === 1 ? { text, url: all[i + 1] } : null)).filter((x) => x !== null);
+---
+{paragraphs(Astro.props.text).map((p) => <p>{parts(p).map(({ text, url }) => (url ? <a href={url}>{text}</a> : text))}</p>)}

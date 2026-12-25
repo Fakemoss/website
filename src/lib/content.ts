@@ -47,8 +47,11 @@ export const getSite = async (): Promise<Site> => {
   return { ...site, works: site.works.map(ready), biography: ready(site.biography), upcoming: site.upcoming.filter((u) => u.startDate >= today) };
 };
 
+/** Lien dans un texte : [mot](https://adresse). */
+export const LINK = /\[([^\]]+)\]\((https?:[^)\s]+)\)/g;
+
 export const paragraphs = (text = '') => text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
 export const summary = (text = '', max = 155) => {
-  const flat = text.replace(/\s+/g, ' ').trim();
+  const flat = text.replace(LINK, '$1').replace(/\s+/g, ' ').trim();
   return flat.length <= max ? flat : flat.slice(0, flat.lastIndexOf(' ', max)).replace(/[\s,;:.–—-]+$/, '') + '…';
 };

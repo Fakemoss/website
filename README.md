@@ -22,7 +22,7 @@ Connecter GitHub à Claude, puis demander par exemple :
 | `upcoming` | Les dates à venir. `title` est le texte affiché ; `startDate` (AAAA-MM-JJ), `place` et `city` servent à Google |
 | `biography` | La biographie |
 
-Dans les textes longs, `\n\n` sépare deux paragraphes. Une date passée disparaît d'Upcoming à la mise à jour suivante du site.
+Dans les textes longs, `\n\n` sépare deux paragraphes et `[mot](https://adresse)` fait un lien. Une date passée disparaît d'Upcoming à la mise à jour suivante du site.
 
 ### Ajouter une photo
 

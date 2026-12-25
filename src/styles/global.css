@@ -66,7 +66,7 @@ a.listen { display: inline-flex; align-items: center; text-decoration: none; }
 .facts { margin-bottom: 24px; }
 .dates { margin-top: 24px; }
 .dates li { margin-top: 6px; }
-.dates a, .plain a { text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.prose a, .dates a, .plain a { text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .out { margin-top: 18px; }
 .out a, .plain li a { display: inline-block; padding: 8px 0; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .events { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 36px 40px; margin-top: 48px; font-size: 16px; }
