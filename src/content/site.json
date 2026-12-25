@@ -71,17 +71,48 @@
       "presentations": [],
       "events": [],
       "playlist": "https://soundcloud.com/fake-moss/sets/its-never-too-late-to-stan-w",
+      "tracksLabel": "Available on Kiosk Radio",
       "tracks": [
-        "17.11.2026, Ethel Cain, w/ Fake Moss & ansoloco",
-        "15.09.2026, Paramore, w/ LOV",
-        "17.06.2026, Arca",
-        "18.04.2026, Charli XCX",
-        "18.02.2026, Kali Uchis, w/ Vera Moro & Kathleen C",
-        "17.12.2025, FKA twigs",
-        "15.10.2025, Burial",
-        "20.08.2025, Janet Jackson",
-        "16.06.2025, Björk",
-        "16.04.2025, Kelela"
+        {
+          "label": "17.11.2026, Ethel Cain, w/ Fake Moss & ansoloco",
+          "url": "https://www.kioskradio.com/episode/2026-11-17/its-never-too-late-to-stan-ethel-cain-w-fake-moss-and-ansoloco"
+        },
+        {
+          "label": "15.09.2026, Paramore, w/ LOV",
+          "url": "https://www.kioskradio.com/episode/2026-09-15/its-never-too-late-to-stan-paramore-w-lov"
+        },
+        {
+          "label": "17.06.2026, Arca",
+          "url": "https://www.kioskradio.com/episode/2026-06-17/its-never-too-late-to-stan-arca-w-fake-moss"
+        },
+        {
+          "label": "18.04.2026, Charli XCX",
+          "url": "https://www.kioskradio.com/episode/2026-04-18/its-never-too-late-to-stan-charli-xcx-w-fake-moss"
+        },
+        {
+          "label": "18.02.2026, Kali Uchis, w/ Vera Moro & Kathleen C",
+          "url": "https://www.kioskradio.com/episode/2026-02-18/its-never-too-late-to-stan-kali-uchis-w-vera-moro-and-kathleen-c"
+        },
+        {
+          "label": "17.12.2025, FKA twigs",
+          "url": "https://www.kioskradio.com/episode/2025-12-17/its-never-too-late-to-stan-fka-twigs-w-fake-moss"
+        },
+        {
+          "label": "15.10.2025, Burial",
+          "url": "https://www.kioskradio.com/episode/2025-10-15/its-never-too-late-to-stan-burial-w-fake-moss"
+        },
+        {
+          "label": "20.08.2025, Janet Jackson",
+          "url": "https://www.kioskradio.com/episode/2025-08-20/its-never-too-late-to-stan-janet-jackson-w-fake-moss"
+        },
+        {
+          "label": "16.06.2025, Björk",
+          "url": "https://www.kioskradio.com/episode/2025-06-16/its-never-too-late-to-stan-bjork-w-fake-moss"
+        },
+        {
+          "label": "16.04.2025, Kelela",
+          "url": "https://www.kioskradio.com/episode/2025-04-16/its-never-too-late-to-stan-kelela-w-fake-moss"
+        }
       ],
       "image": {
         "file": "its-never-too-late-to-stan.jpg",

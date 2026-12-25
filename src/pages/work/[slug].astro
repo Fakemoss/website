@@ -27,8 +27,8 @@ const og = work.image && new URL(`/og/${work.slug}.jpg`, Astro.site).href;
         <div class="prose"><Prose text={work.text} /></div>
         {!!work.tracks?.length && (
           <section class="dates">
-            <h2 class="label">On SoundCloud</h2>
-            <ul>{work.tracks.map((t) => <li>{t}</li>)}</ul>
+            <h2 class="label">{work.tracksLabel}</h2>
+            <ul>{work.tracks.map((t) => <li>{t.url ? <a href={t.url}>{t.label}</a> : t.label}</li>)}</ul>
           </section>
         )}
         {!!work.presentations?.length && (

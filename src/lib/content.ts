@@ -9,7 +9,7 @@ export interface Work {
   title: string; slug: string; group: 'previous' | 'collaboration'; year?: string; explicit?: boolean;
   facts?: string[]; text?: string; description?: string; presentations?: Link[]; link?: Link;
   events?: { date: string; name: string; lines?: string }[];
-  image?: Image; audio?: string; audioLabel?: string; playlist?: string; tracks?: string[];
+  image?: Image; audio?: string; audioLabel?: string; playlist?: string; tracksLabel?: string; tracks?: Link[];
 }
 export interface Upcoming { dateLabel: string; startDate: string; confirmed?: boolean; title: string; place?: string; city?: string; url?: string }
 export interface Site {
