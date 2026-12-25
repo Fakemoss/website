@@ -15,7 +15,7 @@ export interface Work {
 }
 export interface Upcoming { dateLabel: string; startDate: string; confirmed?: boolean; title: string; place?: string; city?: string; url?: string }
 export interface Site {
-  settings: { artistName: string; realName: string; seoTitle: string; seoDescription: string; email?: string; socials?: Link[] };
+  settings: { artistName: string; realName: string; seoTitle: string; seoDescription: string; email?: string; bookingEmail?: string; socials?: Link[] };
   works: Work[];
   upcoming: Upcoming[];
   biography: { text: string; image?: Image };

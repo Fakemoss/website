@@ -77,6 +77,7 @@ const settings = defineType({
     defineField({ name: 'artistName', title: 'Nom de scène', type: 'string', validation: (r) => r.required() }),
     defineField({ name: 'realName', title: 'Nom', type: 'string', validation: (r) => r.required() }),
     defineField({ name: 'email', title: 'E-mail de contact', type: 'string', validation: (r) => r.email() }),
+    defineField({ name: 'bookingEmail', title: 'E-mail pour les bookings', type: 'string', validation: (r) => r.email() }),
     defineField({ name: 'socials', title: 'Réseaux et plateformes', type: 'array', of: [defineArrayMember({ type: 'linkItem' })], description: 'Instagram, SoundCloud, Bandcamp, Spotify… Important pour le référencement.' }),
     defineField({ name: 'seoTitle', title: 'Titre dans Google', type: 'string', validation: (r) => [r.required(), r.max(65).warning('Google coupe au-delà de 65 caractères environ.')] }),
     defineField({ name: 'seoDescription', title: 'Description dans Google', type: 'text', rows: 3, validation: (r) => [r.required(), r.max(165).warning('Google coupe au-delà de 165 caractères environ.')] })

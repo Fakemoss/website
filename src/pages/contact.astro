@@ -11,6 +11,7 @@ const { settings } = site;
     <p>{settings.realName} / {settings.artistName}</p>
     <ul>
       {settings.email && <li><a href={`mailto:${settings.email}`}>Email</a></li>}
+      {settings.bookingEmail && <li><a href={`mailto:${settings.bookingEmail}`}>Bookings</a></li>}
       {(settings.socials ?? []).map((s) => <li><a href={s.url} rel="me">{s.label}</a></li>)}
     </ul>
   </div>
