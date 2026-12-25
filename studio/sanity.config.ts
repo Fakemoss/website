@@ -22,7 +22,6 @@ const structure: StructureResolver = (S) => {
 export default defineConfig({
   name: 'default',
   title: 'Fake Moss',
-  basePath: '/studio',
   projectId: cms.projectId,
   dataset: cms.dataset,
   plugins: [structureTool({ structure, title: 'Contenu' })],
