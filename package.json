@@ -8,10 +8,11 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && npm run studio",
     "preview": "astro preview",
     "deploy": "npm run build && wrangler deploy",
-    "check": "astro check"
+    "check": "astro check",
+    "studio": "npm install --prefix studio --no-audit --no-fund && npm run build --prefix studio"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.8",

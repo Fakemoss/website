@@ -1,6 +1,7 @@
 import { defineConfig } from 'sanity';
 import { structureTool, type StructureResolver } from 'sanity/structure';
 import cms from '../cms.json';
+import { ImportTool } from './ImportTool';
 import { schemaTypes } from './schemas';
 
 const SINGLETONS = ['settings', 'biography'];
@@ -21,9 +22,11 @@ const structure: StructureResolver = (S) => {
 export default defineConfig({
   name: 'default',
   title: 'Fake Moss',
+  basePath: '/studio',
   projectId: cms.projectId,
   dataset: cms.dataset,
-  plugins: [structureTool({ structure })],
+  plugins: [structureTool({ structure, title: 'Contenu' })],
+  tools: (all) => [...all, { name: 'import', title: 'Import', component: ImportTool }],
   schema: {
     types: schemaTypes,
     templates: (all) => all.filter((t) => !SINGLETONS.includes(t.schemaType))

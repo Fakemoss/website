@@ -17,24 +17,15 @@ Tant que Sanity n'est pas activé, le site utilise `src/content/site.json` avec 
 
 Ensuite, chaque modification envoyée sur la branche principale met le site à jour.
 
-## 2. Brancher l'espace d'édition (Sanity)
+## 2. Espace d'édition (Sanity)
 
-Le projet Sanity est `13zorijd` (identifiant public, indiqué dans `cms.json`).
+L'espace d'édition est publié avec le site, à l'adresse `/studio`. Le projet Sanity est `13zorijd` (identifiant public, indiqué dans `cms.json`).
 
-1. Dans un terminal, avec Node 22.24 ou plus récent :
-
-   ```sh
-   cd studio
-   npm install
-   npx sanity login
-   npx sanity datasets create production --visibility public   # si « production » n'existe pas encore
-   npm run import    # charge les textes, sans écraser ce qui existe déjà
-   npm run deploy    # publie l'espace d'édition ; choisir par exemple « fakemoss »
-   ```
-
-2. L'espace d'édition est alors sur `https://<nom choisi>.sanity.studio`. Inviter Pierre depuis <https://www.sanity.io/manage>.
-3. Y ajouter les photos. La musique vient des playlists SoundCloud : leur adresse est dans la fiche de chaque œuvre, où l'on peut aussi déposer un fichier MP3.
-4. Dans `cms.json`, passer `active` à `true` et envoyer le changement sur GitHub : le site utilise alors Sanity.
+1. Dans <https://www.sanity.io/manage/project/13zorijd>, onglet **API > CORS origins**, autoriser l'adresse du site (`https://fakemoss.com`, et l'adresse en `workers.dev`) en cochant **Allow credentials**.
+2. Ouvrir `/studio`, se connecter, puis cliquer sur **Import > Charger les textes**. Rien n'est jamais écrasé.
+3. Ajouter les photos. La musique vient des playlists SoundCloud : leur adresse est dans la fiche de chaque œuvre, où l'on peut aussi déposer un fichier MP3.
+4. Dans `cms.json`, passer `active` à `true` : le site utilise alors Sanity.
+5. Inviter Pierre dans l'onglet **Members** du projet.
 
 ## 3. Mettre le site à jour quand Pierre publie
 

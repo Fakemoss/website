@@ -4,9 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "sanity dev",
-    "build": "sanity build",
-    "deploy": "sanity deploy",
-    "import": "node seed.mjs && sanity datasets import seed.ndjson -d production --missing"
+    "build": "sanity build ../dist/studio -y && cp ../dist/studio/index.html ../dist/studio/404.html"
   },
   "dependencies": {
     "react": "19.3.1",
