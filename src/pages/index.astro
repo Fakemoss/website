@@ -11,7 +11,6 @@ const schema = [website(site), artist(site), ...site.upcoming.filter((u) => u.co
 const line = (u: (typeof site.upcoming)[number]) => [u.dateLabel, u.title, u.place, u.city].filter(Boolean).join(', ');
 ---
 <Base schema={schema}>
-  <h1 class="intro">{site.settings.tagline}</h1>
   <Works items={main} />
   {collaborations.length > 0 && (
     <details class="fold">

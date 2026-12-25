@@ -65,41 +65,10 @@ const upcoming = defineType({
   preview: { select: { title: 'title', subtitle: 'dateLabel' } }
 });
 
-const press = defineType({
-  name: 'press', title: 'Article', type: 'document',
-  fields: [
-    defineField({ name: 'title', title: 'Titre', type: 'string', validation: (r) => r.required() }),
-    defineField({ name: 'source', title: 'Média et date', type: 'string' }),
-    defineField({ name: 'url', title: 'Lien', type: 'url' }),
-    order
-  ],
-  preview: { select: { title: 'title', subtitle: 'source' } }
-});
-
 const biography = defineType({
   name: 'biography', title: 'Biographie', type: 'document',
   fields: [defineField({ name: 'text', title: 'Texte', type: 'text', rows: 24, description: BLANK_LINE, validation: (r) => r.required() }), photo],
   preview: { prepare: () => ({ title: 'Biographie' }) }
-});
-
-const mentor = defineType({
-  name: 'mentor', title: 'Mentor', type: 'document',
-  fields: [
-    defineField({ name: 'name', title: 'Nom', type: 'string', validation: (r) => r.required() }),
-    defineField({ name: 'text', title: 'Texte', type: 'text', rows: 10, description: BLANK_LINE }),
-    order
-  ],
-  preview: { select: { title: 'name' } }
-});
-
-const influence = defineType({
-  name: 'influence', title: 'Influence', type: 'document',
-  fields: [
-    defineField({ name: 'name', title: 'Nom', type: 'string', validation: (r) => r.required() }),
-    defineField({ name: 'items', title: 'Références', type: 'array', of: [defineArrayMember({ type: 'linkItem' })] }),
-    order
-  ],
-  preview: { select: { title: 'name' } }
 });
 
 const settings = defineType({
@@ -107,7 +76,6 @@ const settings = defineType({
   fields: [
     defineField({ name: 'artistName', title: 'Nom de scène', type: 'string', validation: (r) => r.required() }),
     defineField({ name: 'realName', title: 'Nom', type: 'string', validation: (r) => r.required() }),
-    defineField({ name: 'tagline', title: 'Phrase d’accueil', type: 'text', rows: 3, validation: (r) => r.required() }),
     defineField({ name: 'email', title: 'E-mail de contact', type: 'string', validation: (r) => r.email() }),
     defineField({ name: 'socials', title: 'Réseaux et plateformes', type: 'array', of: [defineArrayMember({ type: 'linkItem' })], description: 'Instagram, SoundCloud, Bandcamp, Spotify… Important pour le référencement.' }),
     defineField({ name: 'seoTitle', title: 'Titre dans Google', type: 'string', validation: (r) => [r.required(), r.max(65).warning('Google coupe au-delà de 65 caractères environ.')] }),
@@ -116,4 +84,4 @@ const settings = defineType({
   preview: { prepare: () => ({ title: 'Réglages du site' }) }
 });
 
-export const schemaTypes = [linkItem, eventItem, work, upcoming, press, biography, mentor, influence, settings];
+export const schemaTypes = [linkItem, eventItem, work, upcoming, biography, settings];

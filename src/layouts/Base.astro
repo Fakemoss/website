@@ -45,7 +45,7 @@ const here = Astro.url.pathname;
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <header class="top">
-      <a class="brand" href="/">{settings.artistName}</a>
+      {here === '/' ? <h1><a class="brand" href="/">{settings.artistName}</a></h1> : <a class="brand" href="/">{settings.artistName}</a>}
       <nav aria-label="Main">
         <a href="/biography/" aria-current={here === '/biography/' ? 'page' : undefined}>Bio</a>
         <a href="/contact/" aria-current={here === '/contact/' ? 'page' : undefined}>Contact</a>

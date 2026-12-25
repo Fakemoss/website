@@ -15,13 +15,10 @@ export interface Work {
 }
 export interface Upcoming { dateLabel: string; startDate: string; confirmed?: boolean; title: string; place?: string; city?: string; url?: string }
 export interface Site {
-  settings: { artistName: string; realName: string; tagline: string; seoTitle: string; seoDescription: string; email?: string; socials?: Link[] };
+  settings: { artistName: string; realName: string; seoTitle: string; seoDescription: string; email?: string; socials?: Link[] };
   works: Work[];
   upcoming: Upcoming[];
   biography: { text: string; image?: Image };
-  mentors: { name: string; text: string }[];
-  influences: { name: string; items: Link[] }[];
-  press: { title: string; url?: string; source?: string }[];
 }
 
 const IMAGE = `{ "url": asset->url, alt, credit, "width": asset->metadata.dimensions.width, "height": asset->metadata.dimensions.height }`;
@@ -32,10 +29,7 @@ const QUERY = `{
     "audio": audio.asset->url, "image": select(defined(image.asset) => image ${IMAGE})
   },
   "upcoming": *[_type == "upcoming"] | order(startDate asc),
-  "biography": *[_id == "biography"][0] { text, "image": select(defined(image.asset) => image ${IMAGE}) },
-  "mentors": *[_type == "mentor"] | order(order asc),
-  "influences": *[_type == "influence"] | order(order asc),
-  "press": *[_type == "press"] | order(order asc)
+  "biography": *[_id == "biography"][0] { text, "image": select(defined(image.asset) => image ${IMAGE}) }
 }`;
 
 /** Vrai tant que Sanity n'est pas activé : cadres gris à la place des photos. */

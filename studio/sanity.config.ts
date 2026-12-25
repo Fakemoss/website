@@ -12,12 +12,8 @@ const structure: StructureResolver = (S) => {
   return S.list().title('Site Fake Moss').items([
     list('work', 'Œuvres', 'order'),
     list('upcoming', 'Dates à venir', 'startDate'),
-    list('press', 'Presse', 'order'),
     S.divider(),
     single('biography', 'Biographie'),
-    list('mentor', 'Mentors', 'order'),
-    list('influence', 'Influences', 'order'),
-    S.divider(),
     single('settings', 'Réglages du site')
   ]);
 };
