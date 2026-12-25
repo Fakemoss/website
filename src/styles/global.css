@@ -49,6 +49,7 @@ a.listen { display: inline-flex; align-items: center; text-decoration: none; }
 .listen:hover { color: var(--ink); }
 /* Menu dépliant « Collaborations » */
 .fold { margin-bottom: 28px; }
+.fold:has(+ .fold) { margin-bottom: 0; }
 .fold summary { display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 44px; list-style: none; cursor: pointer; }
 .fold summary::-webkit-details-marker { display: none; }
 .fold h2 { font-size: 18px; font-style: italic; font-weight: 700; }

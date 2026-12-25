@@ -9,12 +9,13 @@ export interface Work {
   title: string; slug: string; group: 'previous' | 'collaboration'; year?: string; explicit?: boolean;
   facts?: string[]; text?: string; description?: string; presentations?: Link[]; link?: Link;
   events?: { date: string; name: string; lines?: string }[];
-  image?: Image; audio?: string; playlist?: string; tracks?: string[];
+  image?: Image; audio?: string; audioLabel?: string; playlist?: string; tracks?: string[];
 }
 export interface Upcoming { dateLabel: string; startDate: string; confirmed?: boolean; title: string; place?: string; city?: string; url?: string }
 export interface Site {
   settings: { artistName: string; realName: string; seoTitle: string; seoDescription: string; email?: string; bookingEmail?: string; socials?: Link[] };
   works: Work[];
+  releases: Link[];
   upcoming: Upcoming[];
   biography: { text: string; image?: Image };
 }

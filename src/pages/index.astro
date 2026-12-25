@@ -12,6 +12,12 @@ const line = (u: (typeof site.upcoming)[number]) => `${u.dateLabel}, ${u.title}`
 ---
 <Base schema={schema}>
   <Works items={main} />
+  {site.releases.length > 0 && (
+    <details class="fold">
+      <summary><h2>Releases</h2></summary>
+      <ul class="works">{site.releases.map((r) => <li><a href={r.url}><span class="line"><b>{r.label}</b></span></a></li>)}</ul>
+    </details>
+  )}
   {collaborations.length > 0 && (
     <details class="fold">
       <summary><h2>Collaborations</h2></summary>

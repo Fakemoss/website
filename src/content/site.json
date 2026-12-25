@@ -53,7 +53,8 @@
       "image": {
         "file": "one-night-only.jpg",
         "alt": "A black loudspeaker on a green brick wall, lit by a beam of pink light, in the sound installation One Night Only"
-      }
+      },
+      "audioLabel": "Trailer"
     },
     {
       "title": "It’s Never Too Late to Stan",
@@ -315,6 +316,16 @@
         "file": "maxhete.jpg",
         "alt": "A performer covered in mud, crouching among lit candles and speaking into a microphone, in red and orange light"
       }
+    }
+  ],
+  "releases": [
+    {
+      "label": "VA: KAPUT Records Vol. I: The Glimmer That Grinds Teeth To Powder",
+      "url": "https://kaputsystemsinc.bandcamp.com/album/kaput-records-vol-i-the-glimmer-that-grinds-teeth-to-powder"
+    },
+    {
+      "label": "VA: ORGULLO VIGOR 🏳️‍⚧️ 🏳️‍🌈 VIGOR TRAX",
+      "url": "https://vigortrax.bandcamp.com/album/orgullo-vigor"
     }
   ],
   "upcoming": [

@@ -19,6 +19,7 @@ Connecter GitHub à Claude, puis demander par exemple :
 |---|---|
 | `settings` | Nom, e-mails (`email`, `bookingEmail`), réseaux, titre et description pour Google |
 | `works` | Les œuvres. `description` (facultatif) : texte pour Google seulement, non affiché. `group` : `previous` (liste principale) ou `collaboration` (menu Collaborations). Le plus petit `order` vient en premier |
+| `releases` | Les sorties (menu Releases) : `label` et `url` |
 | `upcoming` | Les dates à venir. `title` est le texte affiché ; `startDate` (AAAA-MM-JJ), `place` et `city` servent à Google |
 | `biography` | La biographie |
 
@@ -34,7 +35,7 @@ Les différentes tailles et l’image de partage sont créées automatiquement. 
 
 ### Ajouter un morceau
 
-- MP3 : le déposer de la même façon dans `public/audio` (25 Mo au maximum), puis ajouter à l'œuvre `"audio": "nom.mp3"`. Le lien « Listen » apparaît dès que le fichier est là.
+- MP3 : le déposer de la même façon dans `public/audio` (25 Mo au maximum), puis ajouter à l'œuvre `"audio": "nom.mp3"`. Le lien « Listen » apparaît dès que le fichier est là. `audioLabel` change ce mot sur l’accueil.
 - SoundCloud : mettre l'adresse de la playlist dans `playlist`.
 
 ## Hébergement (Cloudflare)
