@@ -10,7 +10,7 @@ const { settings } = site;
     <h1 class="title">Contact</h1>
     <p>{settings.realName} / {settings.artistName}</p>
     <ul>
-      {settings.email && <li><a href={`mailto:${settings.email}`}>{settings.email}</a></li>}
+      {settings.email && <li><a href={`mailto:${settings.email}`}>Email</a></li>}
       {(settings.socials ?? []).map((s) => <li><a href={s.url} rel="me">{s.label}</a></li>)}
     </ul>
   </div>
