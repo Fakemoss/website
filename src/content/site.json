@@ -207,7 +207,7 @@
         "Year: 2025 – ongoing",
         "Format: Performance",
         "Scoring: Pierre Bayet",
-        "Musician: Pierre Bayet"
+        "Musicians: Pierre Bayet, Görkem Sen"
       ],
       "text": "‘Relics: An Eye Once Blind’ is the striking first chapter of artist-in-residence Joshua Serafin’s ‘Lost Ancestors’ series, where personal and colonial histories intertwine. Starting from their Japanese great-great-grandfather’s migration to the Philippines in 1903, Serafin traces forgotten family stories and the ruptures caused by migration and trauma.",
       "presentations": [
@@ -302,10 +302,6 @@
           "label": "15.03.2025, ZigStudio x Apolemia (São Paulo, BR)"
         }
       ],
-      "link": {
-        "label": "At Kaaitheater",
-        "url": "https://kaaitheater.be/en/agenda/25-26/maxhete"
-      },
       "events": []
     }
   ],
@@ -314,7 +310,7 @@
       "dateLabel": "30.01.2027",
       "startDate": "2027-01-30",
       "confirmed": true,
-      "title": "Gloom Club at Recyclart (DJ set)",
+      "title": "Gloom Club at Recyclart, Brussels (DJ set)",
       "place": "Recyclart",
       "city": "Brussels"
     },
@@ -330,7 +326,7 @@
       "dateLabel": "20.03.2027",
       "startDate": "2027-03-20",
       "confirmed": true,
-      "title": "Apolemia at The Swamp",
+      "title": "Apolemia at The Swamp, Brussels",
       "place": "The Swamp",
       "city": "Brussels"
     },
@@ -338,7 +334,7 @@
       "dateLabel": "08.05.2027",
       "startDate": "2027-05-08",
       "confirmed": true,
-      "title": "Apolemia at Horst Arts & Music Festival",
+      "title": "Apolemia at Horst Arts & Music Festival, Vilvoorde",
       "place": "Horst Arts & Music Festival",
       "city": "Vilvoorde"
     }
