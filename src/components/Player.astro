@@ -1,0 +1,162 @@
+---
+// Lecteur unique pour les fichiers MP3 et les playlists SoundCloud. Rien n'est chargé depuis SoundCloud (ni cookie) avant un clic sur « Listen ».
+// Il reste en place quand on change de page, pour que la musique continue.
+---
+<section class="player" id="player" aria-label="Player" hidden>
+  <div class="bar">
+    <a href="/" data-player-title></a>
+    <button class="listen" type="button" data-player-toggle></button>
+    <button class="listen" type="button" data-player-tracks aria-expanded="true">Hide tracks</button>
+    <button class="listen" type="button" data-player-close>Close</button>
+  </div>
+  <div class="frame" data-player-frame></div>
+</section>
+
+<script>
+  import { swapFunctions } from 'astro:transitions/client';
+
+  interface Widget {
+    bind(event: string, fn: (e: { currentPosition: number }) => void): void;
+    toggle(): void;
+    getDuration(fn: (ms: number) => void): void;
+  }
+  type Api = { Widget: ((frame: HTMLIFrameElement) => Widget) & { Events: Record<string, string> } };
+
+  const player = document.getElementById('player')!;
+  const part = <T extends HTMLElement>(name: string) => player.querySelector<T>(`[data-player-${name}]`)!;
+  const frame = part('frame');
+
+  let current = '';
+  let controls: { toggle(): void } | null = null;
+  let state: 'loading' | 'playing' | 'paused' | 'error' = 'loading';
+  let position = 0;
+  let duration = 0;
+  let progress = 0;
+  let api: Promise<Api> | null = null;
+
+  const loadApi = () => (api ??= new Promise<Api>((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://w.soundcloud.com/player/api.js';
+    script.onload = () => resolve((window as unknown as { SC: Api }).SC);
+    script.onerror = () => { api = null; script.remove(); reject(new Error('SoundCloud')); };
+    document.body.append(script);
+  }));
+
+  const clock = (ms: number) => {
+    const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    const seconds = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${seconds}` : `${m}:${seconds}`;
+  };
+
+  function draw() {
+    const verb = state === 'error' ? 'Unavailable' : state === 'loading' ? 'Loading' : state === 'playing' ? 'Pause' : 'Play';
+    const label = verb + (duration ? ` ${clock(position)} / ${clock(duration)}` : '');
+    const width = `${(progress * 100).toFixed(2)}%`;
+    document.querySelectorAll<HTMLElement>('[data-play]').forEach((el) => {
+      el.querySelector('[data-label]')!.textContent = el.dataset.play === current ? label : el.dataset.text!;
+    });
+    document.querySelectorAll<HTMLElement>('[data-progress]').forEach((el) => {
+      el.style.setProperty('--p', current.startsWith(`${el.dataset.progress}:`) ? width : '0%');
+    });
+    player.hidden = !current;
+    player.style.setProperty('--p', width);
+    part('toggle').textContent = label;
+  }
+
+  function showTracks(show: boolean) {
+    frame.classList.toggle('closed', !show);
+    part('tracks').textContent = show ? 'Hide tracks' : 'Show tracks';
+    part('tracks').setAttribute('aria-expanded', String(show));
+  }
+
+  function close() {
+    frame.querySelector('audio')?.pause();
+    frame.replaceChildren();
+    controls = null;
+    current = '';
+    state = 'loading';
+    position = duration = progress = 0;
+    draw();
+  }
+
+  function openFile(link: HTMLAnchorElement) {
+    const audio = document.createElement('audio');
+    audio.src = link.href;
+    controls = { toggle: () => { if (audio.paused) void audio.play().catch(() => {}); else audio.pause(); } };
+    const update = () => {
+      if (!audio.isConnected) return;
+      state = audio.paused ? 'paused' : 'playing';
+      position = audio.currentTime * 1000;
+      duration = Number.isFinite(audio.duration) ? audio.duration * 1000 : 0;
+      progress = duration ? position / duration : 0;
+      draw();
+    };
+    ['play', 'pause', 'timeupdate', 'loadedmetadata'].forEach((type) => audio.addEventListener(type, update));
+    audio.addEventListener('ended', () => { if (audio.isConnected) close(); });
+    audio.addEventListener('error', () => { if (audio.isConnected) { state = 'error'; draw(); } });
+    frame.append(audio);
+    void audio.play().catch(update);
+  }
+
+  async function open(link: HTMLAnchorElement) {
+    close();
+    current = link.dataset.play!;
+    const id = current;
+    const title = part<HTMLAnchorElement>('title');
+    title.textContent = link.dataset.title!;
+    title.href = link.dataset.page!;
+    const isFile = link.dataset.kind === 'file';
+    part('tracks').hidden = isFile;
+    showTracks(!isFile);
+    draw();
+    if (isFile) { openFile(link); return; }
+    const options = new URLSearchParams({ url: link.href, color: '#000000', auto_play: 'true', hide_related: 'true', show_comments: 'false', show_reposts: 'false', show_teaser: 'false', show_artwork: 'false' });
+    const iframe = document.createElement('iframe');
+    iframe.title = `${link.dataset.title}, SoundCloud player`;
+    iframe.allow = 'autoplay';
+    iframe.src = `https://w.soundcloud.com/player/?${options}`;
+    frame.append(iframe);
+    try {
+      const SC = await loadApi();
+      if (current !== id || !iframe.isConnected) return;
+      const w = SC.Widget(iframe);
+      const E = SC.Widget.Events;
+      const on = (event: string, fn: (e: { currentPosition: number }) => void) =>
+        w.bind(event, (e) => { if (iframe.isConnected) { fn(e); draw(); } });
+      controls = w;
+      on(E.READY, () => { if (state === 'loading') state = 'paused'; });
+      on(E.PLAY, () => { state = 'playing'; w.getDuration((ms) => { if (iframe.isConnected) { duration = ms; draw(); } }); });
+      on(E.PAUSE, () => { state = 'paused'; });
+      on(E.PLAY_PROGRESS, (e) => { position = e.currentPosition; progress = duration ? position / duration : 0; });
+    } catch {
+      // Le lecteur SoundCloud reste utilisable directement dans son cadre.
+      if (current === id && iframe.isConnected) { state = 'paused'; draw(); }
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    const target = e.target as Element;
+    const link = target.closest<HTMLAnchorElement>('a[data-play]');
+    if (link) {
+      e.preventDefault();
+      if (link.dataset.play === current) controls?.toggle(); else void open(link);
+    } else if (target.closest('[data-player-toggle]')) controls?.toggle();
+    else if (target.closest('[data-player-tracks]')) showTracks(frame.classList.contains('closed'));
+    else if (target.closest('[data-player-close]')) close();
+  }, true);
+
+  // On ne remplace que l'en-tête et le contenu : déplacer le cadre SoundCloud couperait la musique.
+  document.addEventListener('astro:before-swap', (e) => {
+    e.swap = () => {
+      const next = e.newDocument;
+      swapFunctions.deselectScripts(next);
+      swapFunctions.swapRootAttributes(next);
+      swapFunctions.swapHeadElements(next);
+      const restoreFocus = swapFunctions.saveFocus();
+      for (const area of ['.top', '#main']) document.querySelector(area)!.replaceWith(next.querySelector(area)!);
+      restoreFocus();
+    };
+  });
+  document.addEventListener('astro:page-load', draw);
+</script>

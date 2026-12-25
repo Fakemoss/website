@@ -1,0 +1,20 @@
+{
+  "name": "fakemoss-studio",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "sanity dev",
+    "build": "sanity build",
+    "deploy": "sanity deploy",
+    "import": "node seed.mjs && sanity datasets import seed.ndjson -d production --missing"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sanity": "7.1.0",
+    "styled-components": "6.7.0"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2"
+  }
+}

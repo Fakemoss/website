@@ -1,0 +1,17 @@
+---
+import Base from '../layouts/Base.astro';
+import { getSite } from '../lib/content';
+import { artist } from '../lib/schema';
+const site = await getSite();
+const { settings } = site;
+---
+<Base title="Contact" description={`Contact ${settings.artistName} (${settings.realName}) for bookings, sound installations and collaborations.`} schema={artist(site)}>
+  <div class="page plain">
+    <h1 class="title">Contact</h1>
+    <p>{settings.realName} / {settings.artistName}</p>
+    <ul>
+      {settings.email && <li><a href={`mailto:${settings.email}`}>{settings.email}</a></li>}
+      {(settings.socials ?? []).map((s) => <li><a href={s.url} rel="me">{s.label}</a></li>)}
+    </ul>
+  </div>
+</Base>

@@ -1,0 +1,57 @@
+---
+import '@fontsource-variable/libre-franklin/wght.css';
+import '@fontsource-variable/libre-franklin/wght-italic.css';
+import '../styles/global.css';
+import roman from '@fontsource-variable/libre-franklin/files/libre-franklin-latin-wght-normal.woff2?url';
+import italic from '@fontsource-variable/libre-franklin/files/libre-franklin-latin-wght-italic.woff2?url';
+import { ClientRouter } from 'astro:transitions';
+import Player from '../components/Player.astro';
+import { getSite } from '../lib/content';
+
+interface Props { title?: string; description?: string; image?: string; schema?: object | object[]; noindex?: boolean }
+const { title, description, image, schema, noindex } = Astro.props;
+const { settings } = await getSite();
+const name = `${settings.artistName} (${settings.realName})`;
+const fullTitle = title ? `${title} | ${name}` : settings.seoTitle;
+const about = description || settings.seoDescription;
+const url = new URL(Astro.url.pathname, Astro.site).href;
+const picture = image ?? new URL('/og.png', Astro.site).href;
+const json = schema && JSON.stringify({ '@context': 'https://schema.org', '@graph': [schema].flat() }).replace(/</g, '\\u003c');
+const here = Astro.url.pathname;
+---
+<!doctype html>
+<html lang="en" transition:animate="none">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={about} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={url} />}
+    <meta name="theme-color" content="#fafafa" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href={roman} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={italic} as="font" type="font/woff2" crossorigin />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={settings.artistName} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={about} />
+    <meta property="og:url" content={url} />
+    <meta property="og:image" content={picture} />
+    <meta name="twitter:card" content="summary_large_image" />
+    {json && <script is:inline type="application/ld+json" set:html={json} />}
+    <ClientRouter />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <a class="brand" href="/">{settings.artistName}</a>
+      <nav aria-label="Main">
+        <a href="/biography/" aria-current={here === '/biography/' ? 'page' : undefined}>Bio</a>
+        <a href="/contact/" aria-current={here === '/contact/' ? 'page' : undefined}>Contact</a>
+      </nav>
+    </header>
+    <main id="main"><slot /></main>
+    <Player />
+  </body>
+</html>

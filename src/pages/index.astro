@@ -1,0 +1,43 @@
+---
+import Base from '../layouts/Base.astro';
+import Listen from '../components/Listen.astro';
+import { getSite } from '../lib/content';
+import { artist, event, website } from '../lib/schema';
+
+const site = await getSite();
+const groups = [
+  { name: 'Previous Work', items: site.works.filter((w) => w.group === 'previous') },
+  { name: 'Collaborations', items: site.works.filter((w) => w.group === 'collaboration') }
+].filter((g) => g.items.length);
+const schema = [website(site), artist(site), ...site.upcoming.filter((u) => u.confirmed).map(event)];
+const line = (u: (typeof site.upcoming)[number]) => [u.dateLabel, u.title, u.place, u.city].filter(Boolean).join(', ');
+---
+<Base schema={schema}>
+  <h1 class="intro">{site.settings.tagline}</h1>
+  {groups.map((g) => (
+    <section>
+      <h2 class="label">{g.name}</h2>
+      <ul class="works">
+        {g.items.map((w) => (
+          <li>
+            <a href={`/work/${w.slug}/`}><span class="line" data-progress={w.slug}><b>{w.title}</b>, <span class="nowrap">{w.year}</span></span></a>
+            <Listen work={w} />
+            {w.explicit && <span class="note">18+</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+  {site.upcoming.length > 0 && (
+    <section class="upcoming plain">
+      <h2 class="label">Upcoming</h2>
+      <ul>{site.upcoming.map((u) => <li>{u.url ? <a href={u.url}>{line(u)}</a> : line(u)}</li>)}</ul>
+    </section>
+  )}
+  <ul class="more">
+    <li><a href="/biography/">Biography</a></li>
+    {site.mentors.length > 0 && <li><a href="/mentors/">Mentors</a></li>}
+    {site.influences.length > 0 && <li><a href="/influences/">Field Recording Influences</a></li>}
+    {site.press.length > 0 && <li><a href="/press/">Press</a></li>}
+  </ul>
+</Base>

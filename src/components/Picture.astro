@@ -1,0 +1,14 @@
+---
+import { demo, type Image } from '../lib/content';
+interface Props { image?: Image; label: string }
+const { image, label } = Astro.props;
+const at = (w: number) => `${image!.url}?w=${w}&q=80&auto=format`;
+const widths = image ? [480, 800, 1240, 1860].filter((w) => w <= image.width) : [];
+if (image && !widths.length) widths.push(image.width);
+---
+{image ? (
+  <figure>
+    <img src={at(widths.at(-1)!)} srcset={widths.map((w) => `${at(w)} ${w}w`).join(', ')} sizes="(min-width: 780px) 50vw, calc(100vw - 48px)" width={image.width} height={image.height} alt={image.alt ?? label} fetchpriority="high" />
+    {image.credit && <figcaption>{image.credit}</figcaption>}
+  </figure>
+) : demo && <figure><div class="placeholder">Photo: {label}</div></figure>}

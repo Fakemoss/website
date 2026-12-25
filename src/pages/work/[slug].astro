@@ -1,0 +1,58 @@
+---
+import Base from '../../layouts/Base.astro';
+import Listen from '../../components/Listen.astro';
+import Picture from '../../components/Picture.astro';
+import { getSite, paragraphs, summary, type Work } from '../../lib/content';
+import { artist, work as workSchema } from '../../lib/schema';
+
+export async function getStaticPaths() {
+  const { works } = await getSite();
+  return works.map((work) => ({ params: { slug: work.slug }, props: { work } }));
+}
+interface Props { work: Work }
+const { work } = Astro.props;
+const site = await getSite();
+const description = summary(work.text || work.facts?.join('. ')) || `${work.title}, ${work.year}. ${site.settings.artistName}`;
+const url = new URL(Astro.url.pathname, Astro.site).href;
+const og = work.image && `${work.image.url}?w=1200&h=630&fit=crop&fm=jpg`;
+---
+<Base title={work.title} description={description} image={og} schema={[workSchema(work, url, description), artist(site)]}>
+  <article class="work">
+    <h1 class="title"><span class="line" data-progress={work.slug}>{work.title}</span></h1>
+    <Listen work={work} />
+    <div class="columns">
+      <div class="text">
+        {!!work.facts?.length && <ul class="facts">{work.facts.map((f) => <li>{f}</li>)}</ul>}
+        <div class="prose">{paragraphs(work.text).map((p) => <p>{p}</p>)}</div>
+        {!!work.tracks?.length && (
+          <section class="dates">
+            <h2 class="label">On SoundCloud</h2>
+            <ul>{work.tracks.map((t) => <li>{t}</li>)}</ul>
+          </section>
+        )}
+        {!!work.presentations?.length && (
+          <section class="dates">
+            <h2 class="label">Previous presentations</h2>
+            <ul>{work.presentations.map((d) => <li>{d.url ? <a href={d.url}>{d.label}</a> : d.label}</li>)}</ul>
+          </section>
+        )}
+        {work.link?.url && <p class="out"><a href={work.link.url}>{work.link.label}</a></p>}
+      </div>
+      <Picture image={work.image} label={work.title} />
+    </div>
+    {!!work.events?.length && (
+      <section>
+        <h2 class="sr">Events</h2>
+        <div class="events">
+          {work.events.map((e) => (
+            <div>
+              <p class="label">{e.date}</p>
+              <h3>{e.name}</h3>
+              {(e.lines ?? '').split('\n').filter(Boolean).map((l) => <div>{l}</div>)}
+            </div>
+          ))}
+        </div>
+      </section>
+    )}
+  </article>
+</Base>

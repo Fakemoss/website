@@ -1,0 +1,20 @@
+---
+import Base from '../layouts/Base.astro';
+import Picture from '../components/Picture.astro';
+import { getSite, paragraphs } from '../lib/content';
+import { artist } from '../lib/schema';
+const site = await getSite();
+const { settings, biography } = site;
+---
+<Base title="Biography" description={settings.seoDescription} schema={{ '@type': 'ProfilePage', url: 'https://fakemoss.com/biography/', mainEntity: artist(site) }}>
+  <div class="page">
+    <h1 class="title">Biography</h1>
+    <div class="columns">
+      <div class="text prose">
+        <p>{settings.realName} / {settings.artistName}</p>
+        {paragraphs(biography.text).map((p) => <p>{p}</p>)}
+      </div>
+      {biography.image && <Picture image={biography.image} label={`${settings.realName} / ${settings.artistName}`} />}
+    </div>
+  </div>
+</Base>

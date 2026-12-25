@@ -1,0 +1,13 @@
+---
+// Un fichier MP3 est lu sur place ; une playlist s'ouvre dans le lecteur SoundCloud.
+import type { Work } from '../lib/content';
+interface Props { work: Work }
+const { work } = Astro.props;
+const sources = [
+  ...(work.audio ? [{ id: `${work.slug}:file`, kind: 'file', href: work.audio, label: 'Listen' }] : []),
+  ...(work.playlist ? [{ id: `${work.slug}:playlist`, kind: 'playlist', href: work.playlist, label: 'Listen on SoundCloud' }] : [])
+];
+---
+{sources.map((s) => (
+  <a class="listen" href={s.href} data-play={s.id} data-kind={s.kind} data-title={work.title} data-page={`/work/${work.slug}/`} data-text={s.label}><span data-label>{s.label}</span><span class="sr">: {work.title}</span></a>
+))}

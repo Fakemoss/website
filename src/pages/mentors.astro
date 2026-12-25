@@ -1,0 +1,13 @@
+---
+import Base from '../layouts/Base.astro';
+import { getSite, paragraphs } from '../lib/content';
+const { mentors, settings } = await getSite();
+---
+<Base title="Mentors" description={`The mentors of ${settings.artistName}: ${mentors.map((m) => m.name).join(', ')}.`}>
+  <div class="page">
+    <h1 class="title">Mentors</h1>
+    <div class="prose">
+      {mentors.map((m) => <><h2>{m.name}</h2>{paragraphs(m.text).map((p) => <p>{p}</p>)}</>)}
+    </div>
+  </div>
+</Base>
