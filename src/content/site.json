@@ -109,14 +109,19 @@
       "presentations": [],
       "events": [
         {
+          "date": "08.05.2027, upcoming",
+          "name": "Apolemia at Horst Arts & Music Festival",
+          "lines": ""
+        },
+        {
+          "date": "20.03.2027, upcoming",
+          "name": "Apolemia at The Swamp",
+          "lines": ""
+        },
+        {
           "date": "05.02.2027, upcoming",
           "name": "Apolemia x Beyond The Black Box",
           "lines": "Flemish Cultural Centre De Brakke Grond, Amsterdam, The Netherlands\nLine-up: TBC"
-        },
-        {
-          "date": "02.2027 (TBC), upcoming",
-          "name": "Apolemia V.",
-          "lines": "Zig Studio, São Paulo, Brazil\nLine-up: TBC"
         },
         {
           "date": "11.06.2026",
