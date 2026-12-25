@@ -34,7 +34,7 @@ Les différentes tailles et l'image de partage sont créées automatiquement.
 
 ### Ajouter un morceau
 
-- MP3 : le déposer de la même façon dans `public/audio` (25 Mo au maximum), puis ajouter à l'œuvre `"audio": "/audio/nom.mp3"`.
+- MP3 : le déposer de la même façon dans `public/audio` (25 Mo au maximum), puis ajouter à l'œuvre `"audio": "nom.mp3"`. Le lien « Listen » apparaît dès que le fichier est là.
 - SoundCloud : mettre l'adresse de la playlist dans `playlist`.
 
 ## Hébergement (Cloudflare)

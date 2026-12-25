@@ -1,4 +1,5 @@
 // Tout le contenu du site vient de src/content/site.json.
+import { readdirSync } from 'node:fs';
 import type { ImageMetadata } from 'astro';
 import content from '../content/site.json';
 
@@ -25,6 +26,13 @@ export const photo = ({ file }: Image) => {
   const found = photos[`../photos/${file}`];
   if (!found) throw new Error(`Photo introuvable : src/photos/${file}`);
   return found.default;
+};
+
+/** Adresse d'un MP3 de public/audio. Espaces, tirets et majuscules du nom ne comptent pas ; rien ne s'affiche tant que le fichier n'est pas déposé. */
+export const audio = (file: string) => {
+  const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const found = readdirSync('public/audio').find((name) => plain(name) === plain(file));
+  return found && `/audio/${encodeURIComponent(found)}`;
 };
 
 /** Les dates passées ne sont plus affichées. */
