@@ -2,7 +2,7 @@
 
 Site de Fake Moss (Pierre Bayet) : [Astro](https://astro.build) pour les pages, [Sanity](https://www.sanity.io) pour modifier le contenu, Cloudflare pour l'hébergement.
 
-Tant que Sanity n'est pas activé, le site utilise `src/content/site.json` avec des cadres gris à la place des photos. **Ne pas annoncer l'adresse avant l'étape 2.**
+Le contenu vient de Sanity (`active: true` dans `cms.json`). `src/content/site.json` est la copie de départ : la modifier ne change plus le site. Avec `active: false`, le site revient à cette copie, avec des cadres gris à la place des photos.
 
 ## 1. Mettre le site en ligne (Cloudflare)
 
