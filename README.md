@@ -42,7 +42,7 @@ Les différentes tailles et l’image de partage sont créées automatiquement. 
 
 Worker `fakemoss`, relié à ce dépôt. Commande de build : `npm run build`. Commande de déploiement : `npx wrangler deploy`. Variable de build : `NODE_VERSION` = `22.24.0`.
 
-L'adresse provisoire en `workers.dev` n'est pas indexée par Google (voir `public/_headers`). Pour ouvrir le site : dans les réglages du Worker, **Domains & Routes**, ajouter `fakemoss.com`.
+L'adresse provisoire en `workers.dev` n'est pas indexée par Google (voir `public/_headers`). Le site est en ligne sur `fakemoss.com` et `www.fakemoss.com` (réglages du Worker, **Domains & Routes**) ; l'adresse de référence pour Google est `fakemoss.com`.
 
 ## Référencement
 
