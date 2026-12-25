@@ -34,7 +34,7 @@ const work = defineType({
   fields: [
     defineField({ name: 'title', title: 'Titre', type: 'string', group: 'main', validation: (r) => r.required() }),
     defineField({ name: 'slug', title: 'Adresse de la page', type: 'slug', group: 'main', options: { source: 'title', maxLength: 80 }, description: 'Ne plus la changer une fois la page en ligne : les liens existants seraient cassés.', validation: (r) => r.required() }),
-    defineField({ name: 'group', title: 'Rubrique', type: 'string', group: 'main', options: { layout: 'radio', list: [{ title: 'Previous Work', value: 'previous' }, { title: 'Collaborations', value: 'collaboration' }] }, initialValue: 'previous', validation: (r) => r.required() }),
+    defineField({ name: 'group', title: 'Rubrique', type: 'string', group: 'main', options: { layout: 'radio', list: [{ title: 'Liste principale', value: 'previous' }, { title: 'Collaborations (menu dépliant)', value: 'collaboration' }] }, initialValue: 'previous', validation: (r) => r.required() }),
     defineField({ name: 'year', title: 'Année', type: 'string', group: 'main', description: 'Par exemple « 2026 » ou « 2025 – ongoing ».', validation: (r) => r.required() }),
     defineField({ ...order, group: 'main' }),
     defineField({ name: 'facts', title: 'Fiche', type: 'array', group: 'main', of: [defineArrayMember({ type: 'string' })], description: 'Une ligne par information, par exemple « Format: Performance ».' }),
