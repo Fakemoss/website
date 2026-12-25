@@ -29,7 +29,7 @@ export const event = (u: Upcoming) => ({
   name: u.title,
   startDate: u.startDate,
   eventStatus: 'https://schema.org/EventScheduled',
-  location: { '@type': 'Place', name: u.place ?? u.city, address: u.city },
+  location: { '@type': 'Place', name: u.place, address: u.city },
   performer: { '@id': ARTIST_ID },
   ...(u.url ? { url: u.url } : {})
 });

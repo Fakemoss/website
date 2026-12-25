@@ -54,12 +54,12 @@ const work = defineType({
 const upcoming = defineType({
   name: 'upcoming', title: 'Date à venir', type: 'document',
   fields: [
-    defineField({ name: 'title', title: 'Événement', type: 'string', validation: (r) => r.required() }),
+    defineField({ name: 'title', title: 'Texte affiché', type: 'string', description: 'Par exemple « Gloom Club at Recyclart (DJ set) ».', validation: (r) => r.required() }),
     defineField({ name: 'dateLabel', title: 'Date affichée', type: 'string', description: 'Par exemple « 05.02.2027 ».', validation: (r) => r.required() }),
     defineField({ name: 'startDate', title: 'Date exacte', type: 'date', description: 'Une fois passée, la date disparaît du site à la publication suivante.', validation: (r) => r.required() }),
     defineField({ name: 'confirmed', title: 'Date confirmée', type: 'boolean', initialValue: true, description: 'Seules les dates confirmées sont annoncées à Google comme événements.' }),
-    defineField({ name: 'place', title: 'Lieu', type: 'string' }),
-    defineField({ name: 'city', title: 'Ville', type: 'string' }),
+    defineField({ name: 'place', title: 'Lieu', type: 'string', description: 'Pour Google uniquement, non affiché.' }),
+    defineField({ name: 'city', title: 'Ville', type: 'string', description: 'Pour Google uniquement, non affichée.' }),
     defineField({ name: 'url', title: 'Lien', type: 'url' })
   ],
   preview: { select: { title: 'title', subtitle: 'dateLabel' } }

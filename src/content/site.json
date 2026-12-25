@@ -303,20 +303,35 @@
   ],
   "upcoming": [
     {
+      "dateLabel": "30.01.2027",
+      "startDate": "2027-01-30",
+      "confirmed": true,
+      "title": "Gloom Club at Recyclart (DJ set)",
+      "place": "Recyclart",
+      "city": "Brussels"
+    },
+    {
       "dateLabel": "05.02.2027",
       "startDate": "2027-02-05",
       "confirmed": true,
-      "title": "Apolemia x Beyond The Black Box",
+      "title": "Apolemia x Beyond The Black Box, De Brakke Grond, Amsterdam",
       "place": "De Brakke Grond",
       "city": "Amsterdam"
     },
     {
-      "dateLabel": "02.2027 (TBC)",
-      "startDate": "2027-02-28",
-      "confirmed": false,
-      "title": "Apolemia V.",
-      "place": "Zig Studio",
-      "city": "São Paulo"
+      "dateLabel": "20.03.2027",
+      "startDate": "2027-03-20",
+      "confirmed": true,
+      "title": "Apolemia at The Swamp",
+      "place": "The Swamp"
+    },
+    {
+      "dateLabel": "08.05.2027",
+      "startDate": "2027-05-08",
+      "confirmed": true,
+      "title": "Apolemia at Horst Arts & Music Festival",
+      "place": "Horst Arts & Music Festival",
+      "city": "Vilvoorde"
     }
   ],
   "biography": {

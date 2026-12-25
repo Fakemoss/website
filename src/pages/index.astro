@@ -7,8 +7,8 @@ import { artist, event, website } from '../lib/schema';
 const site = await getSite();
 const main = site.works.filter((w) => w.group === 'previous');
 const collaborations = site.works.filter((w) => w.group === 'collaboration');
-const schema = [website(site), artist(site), ...site.upcoming.filter((u) => u.confirmed).map(event)];
-const line = (u: (typeof site.upcoming)[number]) => [u.dateLabel, u.title, u.place, u.city].filter(Boolean).join(', ');
+const schema = [website(site), artist(site), ...site.upcoming.filter((u) => u.confirmed && u.place && u.city).map(event)];
+const line = (u: (typeof site.upcoming)[number]) => `${u.dateLabel}, ${u.title}`;
 ---
 <Base schema={schema}>
   <Works items={main} />
