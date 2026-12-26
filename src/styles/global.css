@@ -56,8 +56,9 @@ a.listen { display: inline-flex; align-items: center; text-decoration: none; }
 .fold summary { display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 44px; list-style: none; cursor: pointer; }
 .fold summary::-webkit-details-marker { display: none; }
 .fold h2 { font-size: 18px; font-style: italic; font-weight: 700; }
-.fold summary::after { content: '+'; font-size: 20px; line-height: 1; }
-.fold[open] summary::after { content: '–'; }
+/* Chevron : vers le bas quand le menu est fermé, vers le haut quand il est ouvert. */
+.fold summary::after { content: ''; width: 8px; height: 8px; margin: 0 2px; border: solid; border-width: 0 1.6px 1.6px 0; transform: translateY(-2px) rotate(45deg); }
+.fold[open] summary::after { transform: translateY(2px) rotate(225deg); }
 .fold summary:hover { color: var(--grey); }
 .fold .works { padding-left: 24px; }
 
