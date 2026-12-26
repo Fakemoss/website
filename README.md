@@ -37,8 +37,6 @@ Les différentes tailles et l’image de partage sont créées automatiquement. 
 
 Chaque titre de page (sauf l'accueil) est posé sur une chaîne de `src/assets/chains-moss`, tirée au sort à chaque chargement. La page Contact en a une deuxième, différente, entre Bookings et les réseaux. Sur l'accueil, deux chaînes différentes, tirées au sort de la même façon avec en plus celles de `chains-moss/home`, encadrent la liste des œuvres : la première œuvre de `site.json` s'affiche tout en haut, avant Releases et Collaborations, et les suivantes entre les deux chaînes. Position, décalage et opacité : `.chain` dans `src/styles/global.css`.
 
-Sur l’accueil, une petite chaîne fixe souligne aussi « Fake Moss » (`src/components/BrandChain.astro`).
-
 La chaîne apparaît nue, puis se couvre lentement de mousse. La durée se règle en haut du script de `src/components/Chain.astro`. Chaque chaîne a donc trois images de même taille, exactement superposées : `-bare` (nue), `-moss` (couverte) et `-growth` (ordre de pousse, du noir au blanc). Pour retirer une chaîne, supprimer ses trois fichiers. Les images d'origine sont gardées dans `src/assets/chains` et `src/assets/chains-home` ; le site ne les utilise plus.
 
 ### Ajouter un morceau
