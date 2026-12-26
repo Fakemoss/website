@@ -48,6 +48,14 @@ export const getSite = async (): Promise<Site> => {
   return { ...site, works: site.works.map(ready), biography: ready(site.biography), upcoming: site.upcoming.filter((u) => u.startDate >= today) };
 };
 
+/** L'Agenda en affiche : « Gloom Club at Recyclart, Brussels » devient un nom (avant `place`) et un lieu (à partir de `place`). */
+export const billing = ({ dateLabel, title, place }: Upcoming) => {
+  const [, day = dateLabel, year] = dateLabel.match(/^(\d+\.\d+)\.(\d{4})$/) ?? [];
+  const at = place ? title.indexOf(place) : -1;
+  const name = title.slice(0, Math.max(at, 0)).replace(/(\s+at|,)?\s*$/, '');
+  return name ? { day, year, name, venue: title.slice(at) } : { day, year, name: title, venue: undefined };
+};
+
 /** Lien dans un texte : [mot](https://adresse). */
 export const LINK = /\[([^\]]+)\]\((https?:[^)\s]+)\)/g;
 

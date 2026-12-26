@@ -23,7 +23,7 @@ Connecter GitHub à Claude, puis demander par exemple :
 | `upcoming` | Les dates à venir. `title` est le texte affiché ; `startDate` (AAAA-MM-JJ), `place` et `city` servent à Google |
 | `biography` | La biographie |
 
-Dans les textes longs, `\n\n` sépare deux paragraphes et `[mot](https://adresse)` fait un lien. Une date passée disparaît de l'Agenda à la mise à jour suivante du site.
+Dans les textes longs, `\n\n` sépare deux paragraphes et `[mot](https://adresse)` fait un lien. Dans l'Agenda, `title` est coupé à l'endroit où apparaît `place` : ce qui précède s'affiche en très grand, le reste en dessous (« Gloom Club at Recyclart, Brussels » donne GLOOM CLUB puis Recyclart, Brussels). Une date passée disparaît de l'Agenda à la mise à jour suivante du site.
 
 ### Ajouter une photo
 
