@@ -39,8 +39,7 @@ main { flex: 1 1 auto; width: 100%; padding: 20px 24px 56px; }
 
 /* Le soulignement est aussi la barre de progression de la lecture. */
 .line { padding-bottom: 3px; background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor); background-repeat: no-repeat; background-position: 0 100%; background-size: var(--p, 0%) var(--thick, 4px), 100% 1px; }
-/* Titres de page : trait sous la première moitié, remplacé par la progression pendant la lecture. */
-.title .line { --thick: 6px; background-size: var(--p, 50%) var(--thick), 0 0; }
+.title .line { --thick: 6px; background-size: var(--p, 0%) var(--thick), 0 0; }
 
 .works li { display: flex; flex-wrap: wrap; align-items: center; column-gap: 20px; min-height: 44px; }
 .works a:not(.listen) { min-width: 0; padding: 7px 0; font-size: 18px; line-height: 1.6; font-style: italic; text-decoration: none; }
