@@ -93,12 +93,4 @@ a.listen { display: inline-flex; align-items: center; text-decoration: none; }
 /* Replié mais toujours actif : la musique continue. */
 .player .closed { height: 0; overflow: hidden; visibility: hidden; }
 
-/* Souris : une chaîne à la place de la flèche, et sa traînée de mousse (components/Moss.astro). */
-@media (hover: hover) and (pointer: fine) {
-  html { cursor: url('../assets/cursor.png') 5 5, auto; cursor: image-set(url('../assets/cursor.png') 1x, url('../assets/cursor-2x.png') 2x) 5 5, auto; }
-  a, button, summary, .fold summary { cursor: inherit; }
-}
-/* « multiply » : le texte noir reste lisible sous la mousse. */
-.moss { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; mix-blend-mode: multiply; }
-
-@media print { .moss, .top nav, .listen, .player { display: none; } }
+@media print { .top nav, .listen, .player { display: none; } }
