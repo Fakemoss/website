@@ -33,9 +33,10 @@ main { flex: 1 1 auto; width: 100%; padding: 20px 24px 56px; }
 .prose { max-width: 36em; }
 .prose p { white-space: pre-line; }
 .prose > * + * { margin-top: 16px; }
-/* Chaîne sous le titre : elle sort de quelques pixels à gauche de l'écran (24px = marge de la page). */
+/* Chaîne, sous les titres et sur l'accueil : elle sort de quelques pixels à gauche de l'écran (24px = marge de la page). */
 .chain { opacity: 0.6; height: 41px; margin: 4px 0 24px calc(-24px - 8px); }
 .chain img { max-width: calc(100vw - 16px); }
+.works + .chain { margin-block: 20px; }
 
 /* Le soulignement est aussi la barre de progression de la lecture. */
 .line { padding-bottom: 3px; background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor); background-repeat: no-repeat; background-position: 0 100%; background-size: var(--p, 0%) var(--thick, 4px), 100% 1px; }
