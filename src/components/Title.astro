@@ -1,5 +1,5 @@
 ---
-// Titre de page, posé sur l'une des chaînes de src/assets/chains, tirée au sort à chaque chargement.
+// Titre de page, écrit sur l'une des chaînes de src/assets/chains, tirée au sort à chaque chargement.
 import type { ImageMetadata } from 'astro';
 interface Props { progress?: string }
 const { progress } = Astro.props;
@@ -7,8 +7,10 @@ const files = import.meta.glob<{ default: ImageMetadata }>('../assets/chains/*.w
 // Affichées au tiers de leur taille : nettes sur tous les écrans, et maillons de même épaisseur.
 const chains = Object.values(files).map(({ default: { src, width, height } }) => ({ src, width: Math.round(width / 3), height: Math.round(height / 3) }));
 ---
-<h1 class="title"><span class="line" data-progress={progress}><slot /></span></h1>
-<div class="chain" aria-hidden="true"></div>
+<div class="heading">
+  <div class="chain" aria-hidden="true"></div>
+  <h1 class="title"><span class="line" data-progress={progress}><slot /></span></h1>
+</div>
 <script is:inline data-astro-rerun define:vars={{ chains }}>
   const chain = chains[Math.floor(Math.random() * chains.length)];
   document.querySelector('.chain').replaceChildren(Object.assign(new Image(chain.width, chain.height), { alt: '', src: chain.src }));

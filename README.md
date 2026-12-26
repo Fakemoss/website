@@ -33,9 +33,9 @@ Dans les textes longs, `\n\n` sépare deux paragraphes et `[mot](https://adresse
 
 Les différentes tailles et l’image de partage sont créées automatiquement. Rien ne s’affiche tant que le fichier n’est pas dans le dossier.
 
-### Les chaînes sous les titres
+### Les chaînes derrière les titres
 
-Chaque titre de page (sauf l'accueil) est posé sur une chaîne de `src/assets/chains`, tirée au sort à chaque chargement. Pour en ajouter ou en retirer une, il suffit d'ajouter ou de supprimer un fichier `.webp` détouré (fond transparent, affiché au tiers de sa taille). Position et décalage : `.chain` dans `src/styles/global.css`.
+Chaque titre de page (sauf l'accueil) est écrit sur une chaîne de `src/assets/chains`, tirée au sort à chaque chargement. Pour en ajouter ou en retirer une, il suffit d'ajouter ou de supprimer un fichier `.webp` détouré (fond transparent, affiché au tiers de sa taille). Position, décalage et dégradé : `.chain` dans `src/styles/global.css`.
 
 ### Ajouter un morceau
 
