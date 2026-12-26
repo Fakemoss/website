@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import Agenda from '../components/Agenda.astro';
 import Chain from '../components/Chain.astro';
 import Works from '../components/Works.astro';
 import { getSite } from '../lib/content';
@@ -27,10 +28,5 @@ const schema = [website(site), artist(site), ...site.upcoming.filter((u) => u.co
   <Chain home />
   <Works items={others} />
   <Chain home />
-  {site.upcoming.length > 0 && (
-    <section class="plain">
-      <h2 class="label">Agenda</h2>
-      <ul>{site.upcoming.map((u) => <li>{u.url ? <a href={u.url}><b>{u.dateLabel}</b>, {u.title}</a> : <><b>{u.dateLabel}</b>, {u.title}</>}</li>)}</ul>
-    </section>
-  )}
+  <Agenda />
 </Base>

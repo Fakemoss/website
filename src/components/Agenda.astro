@@ -1,0 +1,130 @@
+---
+// L'Agenda : une vignette par date. Au survol (ou au toucher), le flyer glisse vers l'espace vide au-dessus en se retournant une fois ;
+// un clic sur la même vignette le fait revenir. Sans flyer, la vignette est un « ? ».
+import { getImage } from 'astro:assets';
+import { agenda } from '../lib/content';
+
+const gigs = await Promise.all(agenda().map(async (g) => ({
+  ...g,
+  thumb: g.flyer && (await getImage({ src: g.flyer, width: Math.min(260, g.flyer.width), quality: 75 })).src,
+  big: g.flyer && (await getImage({ src: g.flyer, width: Math.min(840, g.flyer.width), quality: 82 })).src
+})));
+const short = (day: string) => day.replace(/^\d\d(\d\d)-(\d\d)-(\d\d)$/, '$3.$2.$1');
+---
+{gigs.length > 0 && (
+  <section class="agenda">
+    <h2 class="label">Agenda</h2>
+    <div class="stage"><div class="slot"></div><div class="info" aria-live="polite"></div></div>
+    <ul class="gigs" style={`--n:${gigs.length}`}>
+      {gigs.map((g) => (
+        <li>
+          <button class:list={['gig', { past: g.past }]} data-next={!g.past || undefined} data-flyer={g.big} data-ratio={g.flyer && g.flyer.width / g.flyer.height}>
+            {g.thumb ? <img src={g.thumb} alt="" loading="lazy" /> : <span class="none" aria-hidden="true">?</span>}
+            <span class="sr">{g.name}, </span><time datetime={g.day}>{short(g.day)}</time>
+          </button>
+          <div hidden>
+            <h3>{g.url ? <a href={g.url}>{g.name}</a> : g.name}</h3>
+            <p>{g.date}</p>
+            {g.lines.map((l) => <p class="note">{l}</p>)}
+            {g.past ? <p class="note">Past event</p> : !g.flyer && <p class="note">Flyer coming soon</p>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+<script>
+  const DURATION = 1200; // durée du trajet du flyer, en ms
+
+  const setup = (agenda: HTMLElement) => {
+    const slot = agenda.querySelector<HTMLElement>('.slot')!;
+    const info = agenda.querySelector<HTMLElement>('.info')!;
+    const gigs = [...agenda.querySelectorAll<HTMLButtonElement>('.gig')];
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let open: { gig: HTMLButtonElement; card: HTMLElement; flight?: Animation; closing?: boolean } | undefined;
+    let timer = 0;
+
+    const face = (gig: HTMLButtonElement) => {
+      if (gig.dataset.flyer) return Object.assign(new Image(), { src: gig.dataset.flyer, alt: '' });
+      return Object.assign(document.createElement('span'), { className: 'none', textContent: '?' });
+    };
+
+    // Le trajet, de la vignette à sa place : un seul tour, calé sur le glissement.
+    const path = (gig: HTMLButtonElement, card: HTMLElement) => {
+      const a = gig.firstElementChild!.getBoundingClientRect();
+      const box = slot.getBoundingClientRect();
+      const [w, h] = [card.offsetWidth, card.offsetHeight];
+      const x = a.left + a.width / 2 - (box.left + card.offsetLeft + w / 2);
+      const y = a.top + a.height / 2 - (box.top + card.offsetTop + h / 2);
+      const small = a.width / w;
+      return Array.from({ length: 61 }, (_, k) => {
+        const u = k / 60;
+        const inOut = u < 0.5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2;
+        const m = 0.35 * inOut + 0.65 * (1 - (1 - u) ** 3);
+        return { transform: `translate(${x * (1 - m)}px, ${y * (1 - m)}px) scale(${small + (1 - small) * m}) rotateY(${360 * m}deg)` };
+      });
+    };
+
+    const fade = (card: HTMLElement) => {
+      card.animate([{ opacity: getComputedStyle(card).opacity }, { opacity: 0 }], { duration: 300, fill: 'forwards' }).onfinish = () => card.remove();
+    };
+
+    const show = (gig: HTMLButtonElement, still = calm) => {
+      if (open?.gig === gig && !open.closing) return;
+      if (open) fade(open.card);
+      const card = document.createElement('div');
+      card.className = 'card';
+      const ratio = Number(gig.dataset.ratio) || 0.8;
+      card.style.cssText = ratio < 0.8 ? `height: 100%; aspect-ratio: ${ratio}` : `width: 100%; aspect-ratio: ${ratio}`;
+      const back = document.createElement('span');
+      back.className = 'back';
+      if (gig.dataset.flyer) back.append(face(gig)); // l'image se devine au dos, comme à travers du papier
+      card.append(face(gig), back);
+      slot.append(card);
+      gigs.forEach((g) => g.classList.toggle('on', g === gig));
+      info.replaceChildren(...[...gig.nextElementSibling!.children].map((n) => n.cloneNode(true)));
+      info.getAnimations().forEach((a) => a.cancel());
+      info.animate([{ opacity: 0 }, { opacity: 1 }], { duration: still ? 200 : 900, delay: still ? 0 : 350, fill: 'backwards' });
+      open = { gig, card, flight: still ? undefined : card.animate(path(gig, card), DURATION) };
+    };
+
+    const hide = () => {
+      if (!open || open.closing) return;
+      const closed = open;
+      closed.closing = true;
+      const done = () => {
+        closed.card.remove();
+        if (open !== closed) return;
+        open = undefined;
+        closed.gig.classList.remove('on');
+        info.replaceChildren();
+      };
+      info.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' });
+      if (calm) return done();
+      // Encore en route : il fait demi-tour. Sinon il refait tout le trajet à l'envers.
+      if (closed.flight?.playState === 'running') closed.flight.reverse();
+      else closed.flight = closed.card.animate(path(closed.gig, closed.card), { duration: DURATION, direction: 'reverse', fill: 'forwards' });
+      closed.flight.onfinish = done;
+    };
+
+    gigs.forEach((gig) => {
+      gig.addEventListener('pointerenter', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        clearTimeout(timer);
+        timer = window.setTimeout(() => show(gig), 90);
+      });
+      gig.addEventListener('pointerleave', () => clearTimeout(timer));
+      gig.addEventListener('click', () => {
+        clearTimeout(timer);
+        if (open?.gig === gig && !open.closing) hide();
+        else show(gig);
+      });
+    });
+
+    // Sur téléphone, la prochaine date est déjà ouverte : la place du flyer n'est pas vide.
+    const next = gigs.find((g) => g.hasAttribute('data-next')) ?? gigs.at(-1);
+    if (next && matchMedia('(max-width: 999px)').matches) show(next, true);
+  };
+
+  document.addEventListener('astro:page-load', () => document.querySelectorAll<HTMLElement>('.agenda').forEach(setup));
+</script>

@@ -23,7 +23,11 @@ Connecter GitHub à Claude, puis demander par exemple :
 | `upcoming` | Les dates à venir. `title` est le texte affiché ; `startDate` (AAAA-MM-JJ), `place` et `city` servent à Google |
 | `biography` | La biographie |
 
-Dans les textes longs, `\n\n` sépare deux paragraphes et `[mot](https://adresse)` fait un lien. Une date passée disparaît de l'Agenda à la mise à jour suivante du site.
+Dans les textes longs, `\n\n` sépare deux paragraphes et `[mot](https://adresse)` fait un lien. Une date passée reste dans l'Agenda, effacée, à la mise à jour suivante du site.
+
+### Ajouter un flyer
+
+L'Agenda montre une vignette par date : les soirées passées (`events` des œuvres dans `site.json`), puis celles de `upcoming`. Déposer le flyer dans `src/flyers`, avec la date au début du nom du fichier : `2027-01-30.jpg` (année-mois-jour). Rien d'autre à changer. Sans flyer, la vignette affiche « ? ». Au moins 1000 px de large, format portrait de préférence.
 
 ### Ajouter une photo
 
