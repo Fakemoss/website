@@ -66,7 +66,9 @@ a.listen { display: inline-flex; align-items: center; text-decoration: none; }
 .fold summary::after { content: ''; width: 8px; height: 8px; margin: 0 2px; border: solid; border-width: 0 1.6px 1.6px 0; transform: translateY(-2px) rotate(45deg); }
 .fold[open] summary::after { transform: translateY(2px) rotate(225deg); }
 .fold summary:hover { color: var(--grey); }
-.fold .works { padding-left: 24px; }
+.fold .works, .fold .plain { padding-left: 24px; }
+.fold .plain { padding-block: 2px 12px; }
+.fold .plain li + li { margin-top: 6px; }
 
 .work .listen { margin-top: 10px; font-size: inherit; color: var(--ink); }
 .columns { display: flex; flex-wrap: wrap-reverse; align-items: flex-end; gap: 32px 64px; margin-top: 24px; }
