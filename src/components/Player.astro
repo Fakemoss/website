@@ -56,7 +56,9 @@
       el.querySelector('[data-label]')!.textContent = el.dataset.play === current ? label : el.dataset.text!;
     });
     document.querySelectorAll<HTMLElement>('[data-progress]').forEach((el) => {
-      el.style.setProperty('--p', current.startsWith(`${el.dataset.progress}:`) ? width : '0%');
+      // Sans lecture en cours, on revient à la valeur de global.css.
+      if (current.startsWith(`${el.dataset.progress}:`)) el.style.setProperty('--p', width);
+      else el.style.removeProperty('--p');
     });
     // Un MP3 se commande depuis son lien ; la barre n'apparaît que si ce lien n'est plus dans la page.
     const inline = current.endsWith(':file') && [...document.querySelectorAll<HTMLElement>('[data-play]')].some((el) => el.dataset.play === current && el.getClientRects().length);
