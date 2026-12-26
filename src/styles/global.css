@@ -83,16 +83,6 @@ a.listen { display: inline-flex; align-items: center; text-decoration: none; }
 .dates li { margin-top: 6px; }
 .prose a, .dates a, .plain a { text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .plain b { font-weight: 700; font-style: italic; }
-/* L'Agenda, comme une affiche de club : d'un bord à l'autre de l'écran (24px = marge de la page). */
-.agenda ul { margin: 12px -24px 0; border-bottom: 4px solid var(--ink); }
-.gig { display: grid; grid-template-columns: 3.1em 1fr; font-size: clamp(38px, 7vw, 104px); line-height: 0.95; letter-spacing: -0.04em; padding: 0.22em 24px 0.26em; border-top: 4px solid var(--ink); text-decoration: none; }
-.gig time, .gig b { font-weight: 800; font-style: italic; }
-.gig b { display: block; text-transform: uppercase; text-wrap: balance; }
-.gig small, .venue { font-size: 17px; line-height: 1.4; letter-spacing: 0; }
-.gig small { font-weight: 400; }
-.gig small, .venue { display: block; margin-top: 10px; }
-a.gig:hover, a.gig:focus-visible { background: var(--ink); color: var(--paper); }
-@media (max-width: 700px) { .gig { grid-template-columns: 1fr; row-gap: 0.1em; font-size: clamp(34px, 11.5vw, 72px); } .gig small { display: inline; margin-left: 0.5em; vertical-align: top; } }
 .out { margin-top: 18px; }
 .out a, .plain li a { display: inline-block; padding: 8px 0; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .events { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 36px 40px; margin-top: 48px; font-size: 16px; }

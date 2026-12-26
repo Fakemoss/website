@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import Chain from '../components/Chain.astro';
 import Works from '../components/Works.astro';
-import { billing, getSite } from '../lib/content';
+import { getSite } from '../lib/content';
 import { artist, event, website } from '../lib/schema';
 
 const site = await getSite();
@@ -28,20 +28,9 @@ const schema = [website(site), artist(site), ...site.upcoming.filter((u) => u.co
   <Works items={others} />
   <Chain home />
   {site.upcoming.length > 0 && (
-    <section class="agenda">
+    <section class="plain">
       <h2 class="label">Agenda</h2>
-      <ul>{site.upcoming.map((u) => {
-        const { day, year, name, venue } = billing(u);
-        const Row = u.url ? 'a' : 'div';
-        return (
-          <li>
-            <Row class="gig" href={u.url}>
-              <time datetime={u.startDate}>{day}{year && <small>{year}</small>}</time>
-              <span><b>{name}</b>{venue && <span class="venue">{venue}</span>}</span>
-            </Row>
-          </li>
-        );
-      })}</ul>
+      <ul>{site.upcoming.map((u) => <li>{u.url ? <a href={u.url}><b>{u.dateLabel}</b>, {u.title}</a> : <><b>{u.dateLabel}</b>, {u.title}</>}</li>)}</ul>
     </section>
   )}
 </Base>
