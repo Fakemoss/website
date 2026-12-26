@@ -1,10 +1,10 @@
 ---
-// Une chaîne tirée au sort à chaque chargement, jamais deux fois la même sur une page : src/assets/chains (titres) ou src/assets/chains-home (accueil).
+// Une chaîne tirée au sort à chaque chargement, jamais deux fois la même sur une page : src/assets/chains (titres), plus src/assets/chains-home sur l'accueil.
 import type { ImageMetadata } from 'astro';
 interface Props { home?: boolean }
 const { home } = Astro.props;
 const files = home
-  ? import.meta.glob<{ default: ImageMetadata }>('../assets/chains-home/*.webp', { eager: true })
+  ? import.meta.glob<{ default: ImageMetadata }>('../assets/{chains,chains-home}/*.webp', { eager: true })
   : import.meta.glob<{ default: ImageMetadata }>('../assets/chains/*.webp', { eager: true });
 // Affichées à 1/5 de leur taille : nettes sur tous les écrans, et maillons de même épaisseur.
 const chains = Object.values(files).map(({ default: { src, width, height } }) => ({ src, width: Math.round(width / 5), height: Math.round(height / 5) }));
