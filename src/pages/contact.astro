@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import Title from '../components/Title.astro';
 import { getSite } from '../lib/content';
 import { artist } from '../lib/schema';
 const site = await getSite();
@@ -7,7 +8,7 @@ const { settings } = site;
 ---
 <Base title="Contact" description={`Contact ${settings.realName} aka ${settings.artistName} for bookings, sound installations and collaborations.`} schema={artist(site)}>
   <div class="page plain">
-    <h1 class="title">Contact</h1>
+    <Title>Contact</Title>
     <p>{settings.realName} aka {settings.artistName}</p>
     <ul>
       {settings.email && <li><a href={`mailto:${settings.email}`}>Email</a></li>}

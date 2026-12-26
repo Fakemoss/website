@@ -3,6 +3,7 @@ import Base from '../../layouts/Base.astro';
 import Listen from '../../components/Listen.astro';
 import Picture from '../../components/Picture.astro';
 import Prose from '../../components/Prose.astro';
+import Title from '../../components/Title.astro';
 import { getSite, summary, type Work } from '../../lib/content';
 import { artist, work as workSchema } from '../../lib/schema';
 
@@ -19,7 +20,7 @@ const og = work.image && new URL(`/og/${work.slug}.jpg`, Astro.site).href;
 ---
 <Base title={work.title} description={description} image={og} schema={[workSchema(work, url, description, og), artist(site)]}>
   <article class="work">
-    <h1 class="title"><span class="line" data-progress={work.slug}>{work.title}</span></h1>
+    <Title progress={work.slug}>{work.title}</Title>
     <Listen work={work} />
     <div class="columns">
       <div class="text">
