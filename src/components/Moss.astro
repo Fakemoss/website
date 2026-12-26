@@ -1,70 +1,77 @@
 ---
-// Mousse qui pousse à l'arrivée sur une page : depuis les bords, puis autour du texte, sans jamais le recouvrir.
-// Dessinée derrière le contenu. Si le visiteur a demandé moins d'animations, elle est là tout de suite.
+// Mousse qui naît sur les soulignements et pousse lentement, derrière le texte.
+// Si le visiteur a demandé moins d'animations, elle est là tout de suite, déjà poussée.
 ---
 <script>
-  const DURATION = 14000; // temps pour couvrir la page, en ms
-  const GRID = 8; // distance entre deux touffes, en px
-  const MARGIN = 13; // espace libre autour du texte, en px
+  const DURATION = 60000; // temps pour atteindre son maximum, en ms
+  const GRID = 3; // distance entre deux touffes, en px
+  const BELOW = 19; // épaisseur maximale sous le trait, en px
+  const ABOVE = 7; // épaisseur maximale au-dessus, en px
+  const UNDERLINED = '.line, .top [aria-current], .prose a, .dates a, .out a, .plain a';
   const TONES = [
-    ['#4f5f2b', '#5d6d33', '#6b7a3b', '#46552a'],
-    ['#66763a', '#758443', '#84924c', '#58682f'],
-    ['#7e8c48', '#8f9c56', '#a0ab66', '#6c7b3c']
+    ['#46552a', '#526130', '#5d6d33'],
+    ['#5f6f36', '#6d7c3e', '#7a8946'],
+    ['#7e8c48', '#8f9c56', '#a3ae6b']
   ];
-  type Box = { l: number; t: number; r: number; b: number };
-  type Tuft = { x: number; y: number; size: number; birth: number; image: HTMLCanvasElement };
+  type Tuft = { x: number; y: number; size: number; birth: number; start: number; layer: number; image: HTMLCanvasElement };
 
   const random = (min: number, max: number) => min + Math.random() * (max - min);
-  // Hasard toujours identique pour un même point : la mousse ne saute pas quand la page change de taille.
-  const hash = (x: number, y: number, n = 0) => {
-    const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7) * 43758.5453;
+  // Hasard toujours identique pour un même trait : la mousse ne change pas de forme quand la page bouge.
+  const hash = (x: number, y: number) => {
+    const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
     return v - Math.floor(v);
   };
-  const noise = (x: number, y: number, n = 0) => {
-    const [i, j] = [Math.floor(x), Math.floor(y)];
-    const [u, v] = [x - i, y - j].map((k) => k * k * (3 - 2 * k));
-    return (hash(i, j, n) * (1 - u) + hash(i + 1, j, n) * u) * (1 - v) + (hash(i, j + 1, n) * (1 - u) + hash(i + 1, j + 1, n) * u) * v;
+  const noise = (x: number, seed: number) => {
+    const i = Math.floor(x);
+    const u = (x - i) * (x - i) * (3 - 2 * (x - i));
+    return hash(i, seed) * (1 - u) + hash(i + 1, seed) * u;
   };
-
-  // Touffes dessinées une seule fois par teinte : un coussin de points et de petits brins.
-  const sprites = TONES.map((tone) => Array.from({ length: 6 }, () => {
-    const image = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
+  const sprite = (paint: (c: CanvasRenderingContext2D) => void) => {
+    const image = Object.assign(document.createElement('canvas'), { width: 40, height: 40 });
     const c = image.getContext('2d')!;
     c.lineCap = 'round';
-    for (let i = 0; i < 130; i++) {
-      const angle = random(0, Math.PI * 2);
-      const far = Math.sqrt(Math.random()) * 23;
-      const [x, y] = [32 + Math.cos(angle) * far, 34 + Math.sin(angle) * far * 0.85];
-      c.globalAlpha = random(0.4, 0.95);
-      c.fillStyle = c.strokeStyle = tone[Math.floor(Math.random() * tone.length)];
-      c.beginPath();
-      if (i % 4) {
-        c.arc(x, y, random(0.9, 2.6), 0, Math.PI * 2);
-        c.fill();
-      } else {
-        c.lineWidth = random(0.9, 1.6);
-        c.moveTo(x, y);
-        c.lineTo(x + random(-4, 4), y - random(4, 10));
-        c.stroke();
-      }
-    }
+    paint(c);
     return image;
+  };
+
+  // Touffes dessinées une seule fois : un petit coussin de feuilles et de brins, plus clair vers le haut.
+  const cushions = TONES.map((tone) => Array.from({ length: 6 }, () => sprite((c) => {
+    for (let i = 0; i < 46; i++) {
+      const angle = random(0, Math.PI * 2);
+      const far = Math.sqrt(Math.random()) * 13;
+      const [x, y] = [20 + Math.cos(angle) * far, 22 + Math.sin(angle) * far];
+      c.globalAlpha = random(0.55, 1);
+      c.strokeStyle = tone[Math.min(2, Math.floor(random(0, 2) + (22 - y) / 13 + 0.4))] ?? tone[0];
+      c.lineWidth = random(1.6, 3.2);
+      c.beginPath();
+      c.moveTo(x, y);
+      c.lineTo(x + Math.cos(angle) * random(1, 5), y + Math.sin(angle) * random(1, 5) - random(0, 3));
+      c.stroke();
+    }
+  })));
+  // Les petites tiges à capsule qui sortent d'une vieille mousse.
+  const stalks = Array.from({ length: 5 }, () => sprite((c) => {
+    const lean = random(-7, 7);
+    c.strokeStyle = '#7a8946';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(20, 38);
+    c.quadraticCurveTo(20, 20, 20 + lean, 9);
+    c.stroke();
+    c.fillStyle = '#6b6a35';
+    c.beginPath();
+    c.ellipse(20 + lean, 7, 2.6, 4.6, lean / 14, 0, Math.PI * 2);
+    c.fill();
   }));
 
-  // Tout ce que la mousse contourne : lignes de texte, chaînes, photos.
-  const obstacles = (): Box[] => {
-    const boxes: Box[] = [];
-    const add = (r: DOMRect) => r.width > 1 && r.height > 1 && boxes.push({ l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY });
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  /** Les traits visibles : ceux de .line sont un fond en bas de la ligne, les autres de vrais soulignements. */
+  const strokes = (el: Element) => {
+    if (el.matches('.line')) return el.closest('.title') ? [] : [...el.getClientRects()].map((r) => ({ x: r.left, y: r.bottom - 1, width: r.width }));
     const range = document.createRange();
-    while (walker.nextNode()) {
-      const parent = walker.currentNode.parentElement!;
-      if (!walker.currentNode.textContent!.trim() || parent.closest('script, style, .sr, .skip, .player, details:not([open]) > :not(summary)')) continue;
-      range.selectNodeContents(walker.currentNode);
-      [...range.getClientRects()].forEach(add);
-    }
-    document.querySelectorAll('main img, .fold summary').forEach((el) => add(el.getBoundingClientRect()));
-    return boxes;
+    range.selectNodeContents(el);
+    const style = getComputedStyle(el);
+    const under = parseFloat(style.fontSize) * 0.966 + (parseFloat(style.textUnderlineOffset) || 2);
+    return [...range.getClientRects()].map((r) => ({ x: r.left, y: r.top + under, width: r.width }));
   };
 
   let stop = () => {};
@@ -75,59 +82,78 @@
     const ctx = canvas.getContext('2d')!;
     document.body.prepend(canvas);
 
-    const start = performance.now();
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const seen = new WeakMap<Element, number>(); // un trait qui apparaît plus tard (menu déplié) commence à zéro
     let tufts: Tuft[] = [];
-    let next = 0;
+    let ratio = 1;
     let frame = 0;
+    let drawn = -Infinity;
 
-    const draw = () => {
-      const age = still ? 1 : (performance.now() - start) / DURATION;
-      for (; next < tufts.length && tufts[next].birth <= age; next++) {
-        const { x, y, size, image } = tufts[next];
-        ctx.drawImage(image, x - size / 2, y - size / 2, size, size);
-      }
-      if (next < tufts.length) frame = requestAnimationFrame(draw);
+    const draw = (force = false) => {
+      const now = performance.now();
+      let busy = false;
+      if (force || now - drawn > 40) {
+        drawn = now;
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (const { x, y, size, birth, start, image } of tufts) {
+          const age = still ? 1 : (now - start) / DURATION;
+          if (age < 1) busy = true;
+          const life = Math.min(1, (age - birth) / 0.22);
+          if (life <= 0) continue;
+          const s = size * (1 - (1 - life) ** 2);
+          ctx.drawImage(image, x - s / 2, y - s * 0.55, s, s);
+        }
+      } else busy = true;
+      if (busy) frame = requestAnimationFrame(() => draw());
     };
 
     const layout = () => {
       cancelAnimationFrame(frame);
       const { offsetWidth: width, offsetHeight: height } = document.body;
-      const ratio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(16e6 / (width * height)));
+      ratio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(16e6 / (width * height)));
       canvas.width = width * ratio;
       canvas.height = height * ratio;
-      ctx.scale(ratio, ratio);
-      const boxes = obstacles();
-      const reach = Math.min(width, innerHeight) / 2;
       tufts = [];
-      for (let j = 0; j * GRID < height + GRID; j++) {
-        const row = boxes.filter((o) => o.t - 60 < j * GRID && o.b + 60 > j * GRID);
-        for (let i = 0; i * GRID < width + GRID; i++) {
-          const x = (i + hash(i, j, 1) - 0.5) * GRID;
-          const y = (j + hash(i, j, 2) - 0.5) * GRID;
-          let free = 60;
-          for (const o of row) free = Math.min(free, Math.hypot(Math.max(o.l - x, 0, x - o.r), Math.max(o.t - y, 0, y - o.b)));
-          free -= MARGIN * (0.75 + noise(x / 22, y / 22, 3) * 0.8);
-          const size = Math.min(15 + hash(i, j, 4) * 17, free * 2);
-          if (size < 5) continue;
-          const edge = Math.min(1, Math.min(x, width - x, y, height - y) / reach);
-          const tone = Math.min(2, Math.floor((noise(x / 70, y / 70, 5) * 0.75 + hash(i, j, 6) * 0.25) * 3.2));
-          tufts.push({
-            x, y, size,
-            birth: Math.max(0, edge * 0.5 + noise(x / 55, y / 55, 7) * 0.32 + hash(i, j, 8) * 0.18),
-            image: sprites[tone][Math.floor(hash(i, j, 9) * 6)]
-          });
-        }
-      }
-      tufts.sort((a, b) => a.birth - b.birth);
-      next = 0;
-      draw();
+      document.querySelectorAll(UNDERLINED).forEach((el) => {
+        if (el.closest('.player, details:not([open]) > :not(summary)')) return;
+        if (!seen.has(el)) seen.set(el, performance.now());
+        const start = seen.get(el)!;
+        const text = el.textContent!;
+        const name = [...text].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 997, 7);
+        strokes(el).forEach((line, n) => {
+          const seed = name + n * 13;
+          const [left, top] = [line.x + scrollX, line.y + scrollY];
+          for (let dx = -9; dx <= line.width + 9; dx += GRID) {
+            // Des bosses et des creux : la mousse n'a jamais la même épaisseur.
+            const lump = noise(dx / 17, seed) * 0.65 + noise(dx / 6, seed + 1) * 0.35;
+            const end = Math.max(0, -dx, dx - line.width) / 10; // elle s'arrondit aux deux bouts
+            const thick = (0.22 + lump * 0.95) * (1 - end * end);
+            const late = noise(dx / 34, seed + 2); // certains endroits démarrent bien avant les autres
+            for (let dy = -ABOVE; dy <= BELOW; dy += GRID) {
+              const far = Math.abs(dy) / ((dy < 0 ? ABOVE : BELOW) * thick || 1);
+              if (far > 1) continue;
+              const [a, b] = [hash(dx + seed, dy), hash(dy + seed, dx)];
+              const layer = Math.min(2, Math.floor((1 - far) * 1.7 + b * 1.3));
+              tufts.push({
+                x: left + dx + (a - 0.5) * GRID * 1.6, y: top + dy + (b - 0.5) * GRID * 1.6,
+                size: 7 + a * 6 - far * 2.5, layer, start,
+                birth: Math.max(0, Math.min(0.78, late * 0.4 + far * 0.38 + end * 0.1 + a * 0.08 - 0.08)),
+                image: cushions[layer][Math.floor(b * 6)]
+              });
+            }
+            if (hash(dx, seed + 5) > 0.86 && !end) tufts.push({ x: left + dx, y: top - 3, size: 11 + lump * 5, layer: -1, start, birth: 0.6 + late * 0.18, image: stalks[Math.floor(lump * 5) % 5] });
+          }
+        });
+      });
+      tufts.sort((p, q) => p.layer - q.layer);
+      draw(true);
     };
 
-    // Menu déplié, fenêtre redimensionnée, police chargée : la mousse se replace autour du texte.
+    // Menu déplié, fenêtre redimensionnée, police chargée : la mousse suit les traits.
     const observer = new ResizeObserver(layout);
     observer.observe(document.body);
-    document.querySelector('main') && observer.observe(document.querySelector('main')!);
+    observer.observe(document.querySelector('main')!);
     document.fonts.ready.then(() => canvas.isConnected && layout());
     stop = () => { observer.disconnect(); cancelAnimationFrame(frame); canvas.remove(); };
   };
