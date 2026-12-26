@@ -21,6 +21,7 @@ Connecter GitHub à Claude, puis demander par exemple :
 | `works` | Les œuvres. `description` (facultatif) : texte pour Google seulement, non affiché. `group` : `previous` (liste principale) ou `collaboration` (menu Collaborations). Le plus petit `order` vient en premier |
 | `releases` | Les sorties (menu Releases) : `label` et `url` |
 | `upcoming` | Les dates à venir. `title` est le texte affiché ; `startDate` (AAAA-MM-JJ), `place` et `city` servent à Google |
+| `past` | Les dates passées (menu « Past Dates »), la plus récente en premier : `dateLabel` et `title` |
 | `biography` | La biographie |
 
 Dans les textes longs, `\n\n` sépare deux paragraphes et `[mot](https://adresse)` fait un lien. Une date passée va de « Next Dates » à « Past Dates » à la mise à jour suivante du site.
