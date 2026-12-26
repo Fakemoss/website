@@ -1,0 +1,97 @@
+---
+// Traînée de mousse derrière la souris. Le curseur en forme de chaîne est dans global.css.
+// Rien sur écran tactile, ni si le visiteur a demandé moins d'animations.
+---
+<script>
+  const LIFE = 2600; // durée d'une touffe, en ms
+  const STEP = 4; // distance entre deux touffes, en px
+  const GREENS = ['#7d8a45', '#66753a', '#8f9c56', '#56642f', '#a3ae6b'];
+
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const canvas = Object.assign(document.createElement('canvas'), { className: 'moss' });
+    canvas.setAttribute('aria-hidden', 'true');
+    const ctx = canvas.getContext('2d')!;
+    const random = (min: number, max: number) => min + Math.random() * (max - min);
+    let ratio = 1;
+
+    const fit = () => {
+      ratio = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = innerWidth * ratio;
+      canvas.height = innerHeight * ratio;
+    };
+
+    // Quelques touffes dessinées une seule fois : un coussin de points et de petits brins.
+    const tufts = Array.from({ length: 8 }, () => {
+      const tuft = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
+      const c = tuft.getContext('2d')!;
+      c.lineCap = 'round';
+      for (let i = 0; i < 110; i++) {
+        const angle = random(0, Math.PI * 2);
+        const far = Math.sqrt(Math.random()) * 19;
+        const x = 32 + Math.cos(angle) * far;
+        const y = 34 + Math.sin(angle) * far * 0.7;
+        c.globalAlpha = random(0.45, 0.95);
+        c.fillStyle = c.strokeStyle = GREENS[Math.floor(Math.random() * GREENS.length)];
+        c.beginPath();
+        if (i % 5) {
+          c.arc(x, y, random(0.8, 2.4), 0, Math.PI * 2);
+          c.fill();
+        } else {
+          c.lineWidth = random(0.8, 1.4);
+          c.moveTo(x, y);
+          c.lineTo(x + random(-4, 4), y - random(4, 11));
+          c.stroke();
+        }
+      }
+      return tuft;
+    });
+
+    let trail: { x: number; y: number; size: number; born: number; tuft: HTMLCanvasElement }[] = [];
+    let last: { x: number; y: number } | null = null;
+    let running = false;
+
+    const draw = (now: number) => {
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      trail = trail.filter((m) => now - m.born < LIFE);
+      for (const m of trail) {
+        const age = Math.max(0, now - m.born) / LIFE;
+        const size = m.size * Math.min(1, 0.4 + age * 5);
+        ctx.globalAlpha = Math.min(1, (1 - age) * 1.6) * 0.85;
+        ctx.drawImage(m.tuft, m.x - size / 2, m.y - size / 2, size, size);
+      }
+      running = trail.length > 0;
+      if (running) requestAnimationFrame(draw);
+    };
+
+    addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const to = { x: e.clientX, y: e.clientY };
+      last ??= to;
+      const far = Math.hypot(to.x - last.x, to.y - last.y);
+      if (far < STEP) return;
+      const count = Math.min(100, Math.floor(far / STEP));
+      for (let i = 1; i <= count; i++) {
+        const along = random(8, 40); // un point au hasard le long de la chaîne
+        trail.push({
+          x: last.x + ((to.x - last.x) * i) / count + along + random(-4, 4),
+          y: last.y + ((to.y - last.y) * i) / count + along + random(-4, 4),
+          size: random(14, 32),
+          born: performance.now(),
+          tuft: tufts[Math.floor(Math.random() * tufts.length)]
+        });
+      }
+      last = to;
+      if (!running) {
+        running = true;
+        requestAnimationFrame(draw);
+      }
+    }, { passive: true });
+    document.documentElement.addEventListener('pointerleave', () => { last = null; });
+    addEventListener('resize', fit);
+    // Le changement de page remplace le corps du document : la mousse y est remise.
+    document.addEventListener('astro:after-swap', () => document.body.append(canvas));
+    fit();
+    document.body.append(canvas);
+  }
+</script>

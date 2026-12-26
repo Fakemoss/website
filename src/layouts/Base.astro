@@ -5,6 +5,7 @@ import '../styles/global.css';
 import roman from '@fontsource-variable/libre-franklin/files/libre-franklin-latin-wght-normal.woff2?url';
 import italic from '@fontsource-variable/libre-franklin/files/libre-franklin-latin-wght-italic.woff2?url';
 import { ClientRouter } from 'astro:transitions';
+import Moss from '../components/Moss.astro';
 import Player from '../components/Player.astro';
 import { getSite } from '../lib/content';
 
@@ -53,5 +54,6 @@ const here = Astro.url.pathname;
     </header>
     <main id="main"><slot /></main>
     <Player />
+    <Moss />
   </body>
 </html>
