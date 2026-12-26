@@ -87,6 +87,6 @@ const chains = Object.entries(files).filter(([name]) => name.endsWith('-bare.web
 
   document.addEventListener('astro:page-load', () => {
     // Si une image manque, la chaîne reste simplement nue.
-    document.querySelectorAll<HTMLImageElement>('img[data-moss]').forEach((img) => grow(img).catch(() => {}));
+    document.querySelectorAll<HTMLImageElement>('.chain img').forEach((img) => grow(img).catch(() => {}));
   });
 </script>

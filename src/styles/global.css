@@ -26,10 +26,6 @@ img { display: block; max-width: 100%; height: auto; }
 .top nav { display: flex; gap: 28px; font-size: 16px; }
 .top nav a { padding: 10px 0; }
 .top [aria-current='page'] { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; }
-/* Sur l'accueil, une petite chaîne remplace le soulignement de « Fake Moss » : elle passe derrière le bas des lettres. */
-.top .brand { position: relative; isolation: isolate; text-decoration: none; }
-.brand-chain { position: absolute; z-index: -1; left: -4px; top: 25px; opacity: 0.8; pointer-events: none; }
-.brand-chain img, .brand-chain canvas { display: block; max-width: none; height: auto; }
 main { flex: 1 1 auto; width: 100%; padding: 20px 24px 56px; }
 
 .title { font-size: 40px; line-height: 1.25; font-weight: 700; font-style: italic; letter-spacing: -0.02em; max-width: 20em; }
