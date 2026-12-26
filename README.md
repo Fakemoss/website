@@ -33,6 +33,10 @@ Dans les textes longs, `\n\n` sépare deux paragraphes et `[mot](https://adresse
 
 Les différentes tailles et l’image de partage sont créées automatiquement. Rien ne s’affiche tant que le fichier n’est pas dans le dossier.
 
+### Les chaînes
+
+Chaque titre de page (sauf l'accueil) est posé sur une chaîne de `src/assets/chains`, tirée au sort à chaque chargement. Sur l'accueil, une chaîne de `src/assets/chains-home`, tirée au sort de la même façon, sépare la liste des œuvres de Releases. Pour en ajouter ou en retirer une, il suffit d'ajouter ou de supprimer un fichier `.webp` détouré (fond transparent, affiché à un cinquième de sa taille). Position, décalage et opacité : `.chain` dans `src/styles/global.css`.
+
 ### Ajouter un morceau
 
 - MP3 : le déposer de la même façon dans `public/audio` (25 Mo au maximum), puis ajouter à l'œuvre `"audio": "nom.mp3"`. Le lien « Listen » apparaît dès que le fichier est là. `audioLabel` change ce mot sur l’accueil.

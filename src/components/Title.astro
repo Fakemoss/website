@@ -1,0 +1,8 @@
+---
+// Titre de page, posé sur une chaîne.
+import Chain from './Chain.astro';
+interface Props { progress?: string }
+const { progress } = Astro.props;
+---
+<h1 class="title"><span class="line" data-progress={progress}><slot /></span></h1>
+<Chain />
