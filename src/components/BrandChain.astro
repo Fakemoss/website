@@ -1,8 +1,25 @@
 ---
-// La petite chaîne sous « Fake Moss », à la place du soulignement, sur l'accueil. Sa mousse pousse comme sur les autres (Chain.astro).
+// La petite chaîne sous « Fake Moss », sur toutes les pages. Sa mousse a son propre temps, qui dure toute la visite :
+// il continue d'une page à l'autre (Player.astro garde la chaîne en place) et après un rechargement, et repart de zéro quand on revient sur le site.
 import bare from '../assets/chains-moss/chain-2-bare.webp';
 import moss from '../assets/chains-moss/chain-2-moss.webp';
 import growth from '../assets/chains-moss/chain-2-growth.webp';
 const width = 148;
 ---
-<span class="brand-chain" aria-hidden="true"><img src={bare.src} data-moss={moss.src} data-growth={growth.src} width={width} height={Math.round((width * bare.height) / bare.width)} alt="" /></span>
+<span class="brand-chain" aria-hidden="true">
+  <img src={bare.src} data-moss={moss.src} data-growth={growth.src} width={width} height={Math.round((width * bare.height) / bare.width)} alt="" />
+  <script is:inline>
+    try {
+      // Nouvelle visite : arrivée par un lien extérieur ou par l'adresse. Un nouvel onglet repart aussi de zéro (sessionStorage).
+      const arrived = performance.getEntriesByType('navigation')[0]?.type === 'navigate' && !document.referrer.startsWith(`${location.origin}/`);
+      const start = (!arrived && sessionStorage.getItem('moss')) || String(Date.now());
+      sessionStorage.setItem('moss', start);
+      const img = document.querySelector('.brand-chain img');
+      img.dataset.start = start;
+      if (!arrived) img.style.visibility = 'hidden'; // pas de chaîne nue le temps de dessiner la mousse déjà poussée
+    } catch {}
+  </script>
+</span>
+<script>
+  import '../scripts/moss';
+</script>
