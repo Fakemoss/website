@@ -8,5 +8,7 @@
     "binding": "ASSETS",
     "run_worker_first": ["/audio/*"],
     "not_found_handling": "404-page"
-  }
+  },
+  // Aperçus Cloudflare des branches autres que main. Bloc obligatoire, même vide.
+  "previews": {}
 }
