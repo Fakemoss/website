@@ -29,7 +29,7 @@ const schema = [website(site), artist(site), ...site.upcoming.filter((u) => u.co
   <Chain home />
   {site.upcoming.length > 0 && (
     <section class="plain">
-      <h2 class="label">Agenda</h2>
+      <h2 class="label">Next dates</h2>
       <ul>{site.upcoming.map((u) => <li>{u.url ? <a href={u.url}><b>{u.dateLabel}</b>, {u.title}</a> : <><b>{u.dateLabel}</b>, {u.title}</>}</li>)}</ul>
     </section>
   )}
