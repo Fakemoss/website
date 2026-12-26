@@ -33,14 +33,9 @@ main { flex: 1 1 auto; width: 100%; padding: 20px 24px 56px; }
 .prose { max-width: 36em; }
 .prose p { white-space: pre-line; }
 .prose > * + * { margin-top: 16px; }
-/* Titre écrit sur une chaîne, qui sort de quelques pixels à gauche de l'écran (24px = marge de la page). */
-.heading { display: grid; align-items: center; min-height: 68px; margin: 0 -24px 24px; padding: 0 24px; overflow-x: clip; }
-.heading > * { grid-area: 1 / 1; min-width: 0; }
-.chain { margin-left: calc(-24px - 8px); }
+/* Chaîne sous le titre : elle sort de quelques pixels à gauche de l'écran (24px = marge de la page). */
+.chain { height: 41px; margin: 4px 0 24px calc(-24px - 8px); }
 .chain img { max-width: calc(100vw - 16px); }
-/* Dégradé de la couleur du fond, entre la chaîne et le texte : il suit la longueur du titre puis s'efface. */
-.heading .title { position: relative; z-index: 1; width: fit-content; }
-.heading .title::before { content: ''; position: absolute; z-index: -1; inset: -12px -140px -12px -24px; background: linear-gradient(to right, rgb(208 219 196 / 0.6) calc(100% - 140px), rgb(208 219 196 / 0)); pointer-events: none; }
 
 /* Le soulignement est aussi la barre de progression de la lecture. */
 .line { padding-bottom: 3px; background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor); background-repeat: no-repeat; background-position: 0 100%; background-size: var(--p, 0%) var(--thick, 4px), 100% 1px; }
