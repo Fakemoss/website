@@ -6,7 +6,7 @@ Site de Fake Moss (Pierre Bayet), fait avec [Astro](https://astro.build) et héb
 
 Connecter GitHub à Claude, puis demander par exemple :
 
-> Dans le dépôt Fakemoss/website, lis le README, puis ajoute la date « 12.06.2027, … » dans Upcoming.
+> Dans le dépôt Fakemoss/website, lis le README, puis ajoute la date « 12.06.2027, … » dans l'Agenda.
 
 ## Consignes pour Claude
 
@@ -23,7 +23,7 @@ Connecter GitHub à Claude, puis demander par exemple :
 | `upcoming` | Les dates à venir. `title` est le texte affiché ; `startDate` (AAAA-MM-JJ), `place` et `city` servent à Google |
 | `biography` | La biographie |
 
-Dans les textes longs, `\n\n` sépare deux paragraphes et `[mot](https://adresse)` fait un lien. Une date passée disparaît d'Upcoming à la mise à jour suivante du site.
+Dans les textes longs, `\n\n` sépare deux paragraphes et `[mot](https://adresse)` fait un lien. Une date passée disparaît de l'Agenda à la mise à jour suivante du site.
 
 ### Ajouter une photo
 
@@ -35,7 +35,7 @@ Les différentes tailles et l’image de partage sont créées automatiquement. 
 
 ### Les chaînes
 
-Chaque titre de page (sauf l'accueil) est posé sur une chaîne de `src/assets/chains`, tirée au sort à chaque chargement. Sur l'accueil, une chaîne de `src/assets/chains-home`, tirée au sort de la même façon, sépare la liste des œuvres de Releases. Pour en ajouter ou en retirer une, il suffit d'ajouter ou de supprimer un fichier `.webp` détouré (fond transparent, affiché à un cinquième de sa taille). Position, décalage et opacité : `.chain` dans `src/styles/global.css`.
+Chaque titre de page (sauf l'accueil) est posé sur une chaîne de `src/assets/chains`, tirée au sort à chaque chargement. Sur l'accueil, deux chaînes différentes de `src/assets/chains-home`, tirées au sort de la même façon, encadrent la liste des œuvres : la première œuvre de `site.json` s'affiche tout en haut, avant Releases et Collaborations, et les suivantes entre les deux chaînes. Pour en ajouter ou en retirer une, il suffit d'ajouter ou de supprimer un fichier `.webp` détouré (fond transparent, affiché à un cinquième de sa taille). Position, décalage et opacité : `.chain` dans `src/styles/global.css`.
 
 ### Ajouter un morceau
 

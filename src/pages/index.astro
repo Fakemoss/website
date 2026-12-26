@@ -6,14 +6,13 @@ import { getSite } from '../lib/content';
 import { artist, event, website } from '../lib/schema';
 
 const site = await getSite();
-const main = site.works.filter((w) => w.group === 'previous');
+const [first, ...others] = site.works.filter((w) => w.group === 'previous');
 const collaborations = site.works.filter((w) => w.group === 'collaboration');
 const schema = [website(site), artist(site), ...site.upcoming.filter((u) => u.confirmed && u.place && u.city).map(event)];
 const line = (u: (typeof site.upcoming)[number]) => `${u.dateLabel}, ${u.title}`;
 ---
 <Base schema={schema}>
-  <Works items={main} />
-  <Chain home />
+  <Works items={[first]} />
   {site.releases.length > 0 && (
     <details class="fold">
       <summary><h2>Releases</h2></summary>
@@ -26,9 +25,12 @@ const line = (u: (typeof site.upcoming)[number]) => `${u.dateLabel}, ${u.title}`
       <Works items={collaborations} />
     </details>
   )}
+  <Chain home />
+  <Works items={others} />
+  <Chain home />
   {site.upcoming.length > 0 && (
     <section class="plain">
-      <h2 class="label">Upcoming</h2>
+      <h2 class="label">Agenda</h2>
       <ul>{site.upcoming.map((u) => <li>{u.url ? <a href={u.url}>{line(u)}</a> : line(u)}</li>)}</ul>
     </section>
   )}
