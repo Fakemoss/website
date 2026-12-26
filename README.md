@@ -6,7 +6,7 @@ Site de Fake Moss (Pierre Bayet), fait avec [Astro](https://astro.build) et héb
 
 Connecter GitHub à Claude, puis demander par exemple :
 
-> Dans le dépôt Fakemoss/website, lis le README, puis ajoute la date « 12.06.2027, … » dans « Next dates ».
+> Dans le dépôt Fakemoss/website, lis le README, puis ajoute la date « 12.06.2027, … » dans « Next gigs ».
 
 ## Consignes pour Claude
 
@@ -23,7 +23,7 @@ Connecter GitHub à Claude, puis demander par exemple :
 | `upcoming` | Les dates à venir. `title` est le texte affiché ; `startDate` (AAAA-MM-JJ), `place` et `city` servent à Google |
 | `biography` | La biographie |
 
-Dans les textes longs, `\n\n` sépare deux paragraphes et `[mot](https://adresse)` fait un lien. Une date passée disparaît de « Next dates » à la mise à jour suivante du site.
+Dans les textes longs, `\n\n` sépare deux paragraphes et `[mot](https://adresse)` fait un lien. Une date passée va de « Next gigs » à « Past gigs » à la mise à jour suivante du site.
 
 ### Ajouter une photo
 

@@ -8,6 +8,7 @@ import { artist, event, website } from '../lib/schema';
 const site = await getSite();
 const [first, ...others] = site.works.filter((w) => w.group === 'previous');
 const collaborations = site.works.filter((w) => w.group === 'collaboration');
+const gigs = [{ name: 'Next gigs', dates: site.upcoming }, { name: 'Past gigs', dates: site.past }];
 const schema = [website(site), artist(site), ...site.upcoming.filter((u) => u.confirmed && u.place && u.city).map(event)];
 ---
 <Base schema={schema}>
@@ -27,10 +28,10 @@ const schema = [website(site), artist(site), ...site.upcoming.filter((u) => u.co
   <Chain home />
   <Works items={others} />
   <Chain home />
-  {site.upcoming.length > 0 && (
-    <section class="plain">
-      <h2 class="label">Next dates</h2>
-      <ul>{site.upcoming.map((u) => <li>{u.url ? <a href={u.url}><b>{u.dateLabel}</b>, {u.title}</a> : <><b>{u.dateLabel}</b>, {u.title}</>}</li>)}</ul>
-    </section>
-  )}
+  {gigs.filter(({ dates }) => dates.length > 0).map(({ name, dates }) => (
+    <details class="fold">
+      <summary><h2><span class="line">{name}</span></h2></summary>
+      <ul class="plain">{dates.map((g) => <li>{g.url ? <a href={g.url}><b>{g.dateLabel}</b>, {g.title}</a> : <><b>{g.dateLabel}</b>, {g.title}</>}</li>)}</ul>
+    </details>
+  ))}
 </Base>

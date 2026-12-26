@@ -12,11 +12,13 @@ export interface Work {
   image?: Image; audio?: string; audioLabel?: string; playlist?: string; tracksLabel?: string; tracks?: Link[];
 }
 export interface Upcoming { dateLabel: string; startDate: string; confirmed?: boolean; title: string; place?: string; city?: string; url?: string }
+export interface Gig { dateLabel: string; startDate: string; title: string; url?: string }
 export interface Site {
   settings: { artistName: string; realName: string; seoTitle: string; seoDescription: string; email?: string; bookingEmail?: string; socials?: Link[] };
   works: Work[];
   releases: Link[];
   upcoming: Upcoming[];
+  past: Gig[];
   biography: { text: string; image?: Image };
 }
 
@@ -40,12 +42,25 @@ export const audio = (file: string) => {
   return found && `/audio/${encodeURIComponent(found)}`;
 };
 
-/** Rien ne s'affiche tant qu'une photo n'est pas déposée. Les dates passées ne sont plus affichées. */
+/** Dates passées, la plus récente d'abord : les événements des projets et les dates de `upcoming` déjà passées. */
+const pastGigs = ({ works, upcoming }: Site, today: string): Gig[] => {
+  const events = works.flatMap((w) => w.events ?? []).filter((e) => !e.date.includes('upcoming')).map((e) => {
+    // « 14 – 15.03.2026 » : le dernier jour sert au tri.
+    const startDate = e.date.match(/(\d{2})\.(\d{2})\.(\d{4})/)?.slice(1).reverse().join('-') ?? '';
+    const place = (e.lines ?? '').split('\n')[0].replace(/^Performance curation\. /, '');
+    return { dateLabel: e.date, startDate, title: [e.name, place].filter(Boolean).join(', ') };
+  });
+  return [...events, ...upcoming.filter((u) => !events.some((e) => e.startDate === u.startDate))]
+    .filter((g) => g.startDate < today)
+    .sort((a, b) => b.startDate.localeCompare(a.startDate));
+};
+
+/** Rien ne s'affiche tant qu'une photo n'est pas déposée. Une date passée quitte `upcoming` pour `past`. */
 export const getSite = async (): Promise<Site> => {
   const site = content as unknown as Site;
   const today = new Date().toISOString().slice(0, 10);
   const ready = <T extends { image?: Image }>(item: T): T => (item.image && !find(Object.keys(photos), item.image.file) ? { ...item, image: undefined } : item);
-  return { ...site, works: site.works.map(ready), biography: ready(site.biography), upcoming: site.upcoming.filter((u) => u.startDate >= today) };
+  return { ...site, works: site.works.map(ready), biography: ready(site.biography), upcoming: site.upcoming.filter((u) => u.startDate >= today), past: pastGigs(site, today) };
 };
 
 /** Lien dans un texte : [mot](https://adresse). */
