@@ -1,0 +1,8 @@
+---
+// La petite chaîne sous « Fake Moss », à la place du soulignement, sur l'accueil. Sa mousse pousse comme sur les autres (Chain.astro).
+import bare from '../assets/chains-moss/chain-2-bare.webp';
+import moss from '../assets/chains-moss/chain-2-moss.webp';
+import growth from '../assets/chains-moss/chain-2-growth.webp';
+const width = 148;
+---
+<span class="brand-chain" aria-hidden="true"><img src={bare.src} data-moss={moss.src} data-growth={growth.src} width={width} height={Math.round((width * bare.height) / bare.width)} alt="" /></span>
