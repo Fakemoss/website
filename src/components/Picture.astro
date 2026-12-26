@@ -1,10 +1,10 @@
 ---
 import { Image as Img } from 'astro:assets';
 import { photo, type Image } from '../lib/content';
-interface Props { image: Image; label: string }
-const { image, label } = Astro.props;
+interface Props { image: Image; label: string; tint?: boolean }
+const { image, label, tint } = Astro.props;
 ---
-<figure>
+<figure class:list={{ tint }}>
   <Img src={photo(image)} widths={[480, 800, 1240, 1860]} sizes="(min-width: 780px) 50vw, calc(100vw - 48px)" quality={80} alt={image.alt ?? label} loading="eager" fetchpriority="high" />
   {image.credit && <figcaption>{image.credit}</figcaption>}
 </figure>

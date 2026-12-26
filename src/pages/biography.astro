@@ -16,7 +16,7 @@ const { settings, biography } = site;
         <p>{settings.realName} aka {settings.artistName}</p>
         <Prose text={biography.text} />
       </div>
-      {biography.image && <Picture image={biography.image} label={`${settings.realName} aka ${settings.artistName}`} />}
+      {biography.image && <Picture image={biography.image} label={`${settings.realName} aka ${settings.artistName}`} tint />}
     </div>
   </div>
 </Base>

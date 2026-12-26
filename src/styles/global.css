@@ -67,6 +67,10 @@ a.listen { display: inline-flex; align-items: center; text-decoration: none; }
 .columns .text { max-width: 560px; }
 .columns figure { max-width: 620px; margin: 0; }
 .columns figcaption { margin-top: 8px; font-size: 14px; color: var(--grey); }
+/* Voile léger de la couleur du fond, sur la photo seulement (pas sur le crédit). */
+.tint { display: grid; }
+.tint img, .tint::after { grid-area: 1 / 1; }
+.tint::after { content: ''; background: var(--paper); opacity: 0.25; pointer-events: none; }
 .facts { margin-bottom: 24px; }
 .dates { margin-top: 24px; }
 .dates li { margin-top: 6px; }
