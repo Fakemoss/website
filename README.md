@@ -42,6 +42,9 @@ Les différentes tailles et l’image de partage sont créées automatiquement. 
 
 Worker `fakemoss`, relié à ce dépôt. Commande de build : `npm run build`. Commande de déploiement : `npx wrangler deploy`. Variable de build : `NODE_VERSION` = `22.24.0`.
 
+- Après une fusion dans `main`, il n'y a rien à relancer : Cloudflare reconstruit le site et le met en ligne automatiquement.
+- Si le site ne se met pas à jour, regarder l'icône à côté du dernier commit de `main` sur GitHub. Croix rouge : la construction a échoué et l'ancienne version reste en ligne. Lire l'erreur et relancer depuis les builds du Worker `fakemoss` sur Cloudflare.
+
 L'adresse provisoire en `workers.dev` n'est pas indexée par Google (voir `public/_headers`). Le site est en ligne sur `fakemoss.com` et `www.fakemoss.com` (réglages du Worker, **Domains & Routes**) ; l'adresse de référence pour Google est `fakemoss.com`.
 
 ## Référencement
