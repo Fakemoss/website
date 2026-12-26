@@ -13,7 +13,6 @@ const { settings, biography } = site;
     <Title>Biography</Title>
     <div class="columns">
       <div class="text prose">
-        <p>{settings.realName} aka {settings.artistName}</p>
         <Prose text={biography.text} />
       </div>
       {biography.image && <Picture image={biography.image} label={`${settings.realName} aka ${settings.artistName}`} tint />}
