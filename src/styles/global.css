@@ -35,7 +35,8 @@ main { flex: 1 1 auto; width: 100%; padding: 20px 24px 56px; }
 .prose > * + * { margin-top: 16px; }
 /* Chaîne, sous les titres et sur l'accueil : elle sort de quelques pixels à gauche de l'écran (24px = marge de la page). */
 .chain { opacity: 0.6; height: 41px; margin: 4px 0 24px calc(-24px - 8px); }
-.chain img { max-width: calc(100vw - 16px); }
+/* Les images ont 6px de marge transparente, pour les brins qui dépassent. */
+.chain img, .chain canvas { display: block; max-width: calc(100vw - 10px); height: auto; margin: -6px 0 0 -6px; }
 ul + .chain, .fold + .chain { margin-block: 20px; }
 
 /* Le soulignement est aussi la barre de progression de la lecture. */
@@ -93,8 +94,4 @@ a.listen { display: inline-flex; align-items: center; text-decoration: none; }
 /* Replié mais toujours actif : la musique continue. */
 .player .closed { height: 0; overflow: hidden; visibility: hidden; }
 
-/* Mousse sur le soulignement de l'onglet sélectionné (components/Moss.astro). */
-body { position: relative; }
-.moss { position: absolute; pointer-events: none; filter: drop-shadow(0 1.5px 1.5px rgb(25 38 8 / 0.35)); }
-
-@media print { .moss, .top nav, .listen, .player { display: none; } }
+@media print { .top nav, .listen, .player { display: none; } }
