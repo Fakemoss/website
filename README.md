@@ -37,7 +37,7 @@ Les différentes tailles et l’image de partage sont créées automatiquement. 
 
 Chaque titre de page (sauf l'accueil) est posé sur une chaîne de `src/assets/chains`, tirée au sort à chaque chargement. La page Contact en a une deuxième, différente, entre Bookings et les réseaux. Sur l'accueil, deux chaînes différentes, prises dans `src/assets/chains` et `src/assets/chains-home` et tirées au sort de la même façon, encadrent la liste des œuvres : la première œuvre de `site.json` s'affiche tout en haut, avant Releases et Collaborations, et les suivantes entre les deux chaînes. Pour en ajouter ou en retirer une, il suffit d'ajouter ou de supprimer un fichier `.webp` détouré (fond transparent, affiché à un cinquième de sa taille). Position, décalage et opacité : `.chain` dans `src/styles/global.css`.
 
-À l'arrivée sur une page, de la mousse naît sur les soulignements et pousse pendant 60 secondes. Durée, épaisseur et teintes : en haut du script de `src/components/Moss.astro`.
+De la mousse pousse pendant 60 secondes sur le soulignement de l'onglet sélectionné (Fake Moss, Bio ou Contact). Durée, épaisseur et couleurs : en haut du script de `src/components/Moss.astro`.
 
 ### Ajouter un morceau
 
