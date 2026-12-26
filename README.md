@@ -35,7 +35,7 @@ Les différentes tailles et l’image de partage sont créées automatiquement. 
 
 ### Les chaînes sous les titres
 
-Chaque titre de page (sauf l'accueil) est posé sur une chaîne de `src/assets/chains`, tirée au sort à chaque chargement. Pour en ajouter ou en retirer une, il suffit d'ajouter ou de supprimer un fichier `.webp` détouré (fond transparent, affiché à un cinquième de sa taille). Position et décalage : `.chain` dans `src/styles/global.css`.
+Chaque titre de page (sauf l'accueil) est posé sur une chaîne de `src/assets/chains`, tirée au sort à chaque chargement. Pour en ajouter ou en retirer une, il suffit d'ajouter ou de supprimer un fichier `.webp` détouré (fond transparent, affiché à un cinquième de sa taille). Position, décalage et opacité : `.chain` dans `src/styles/global.css`.
 
 ### Ajouter un morceau
 
