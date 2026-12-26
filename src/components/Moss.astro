@@ -1,0 +1,136 @@
+---
+// Mousse qui pousse à l'arrivée sur une page : depuis les bords, puis autour du texte, sans jamais le recouvrir.
+// Dessinée derrière le contenu. Si le visiteur a demandé moins d'animations, elle est là tout de suite.
+---
+<script>
+  const DURATION = 14000; // temps pour couvrir la page, en ms
+  const GRID = 8; // distance entre deux touffes, en px
+  const MARGIN = 13; // espace libre autour du texte, en px
+  const TONES = [
+    ['#4f5f2b', '#5d6d33', '#6b7a3b', '#46552a'],
+    ['#66763a', '#758443', '#84924c', '#58682f'],
+    ['#7e8c48', '#8f9c56', '#a0ab66', '#6c7b3c']
+  ];
+  type Box = { l: number; t: number; r: number; b: number };
+  type Tuft = { x: number; y: number; size: number; birth: number; image: HTMLCanvasElement };
+
+  const random = (min: number, max: number) => min + Math.random() * (max - min);
+  // Hasard toujours identique pour un même point : la mousse ne saute pas quand la page change de taille.
+  const hash = (x: number, y: number, n = 0) => {
+    const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const noise = (x: number, y: number, n = 0) => {
+    const [i, j] = [Math.floor(x), Math.floor(y)];
+    const [u, v] = [x - i, y - j].map((k) => k * k * (3 - 2 * k));
+    return (hash(i, j, n) * (1 - u) + hash(i + 1, j, n) * u) * (1 - v) + (hash(i, j + 1, n) * (1 - u) + hash(i + 1, j + 1, n) * u) * v;
+  };
+
+  // Touffes dessinées une seule fois par teinte : un coussin de points et de petits brins.
+  const sprites = TONES.map((tone) => Array.from({ length: 6 }, () => {
+    const image = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
+    const c = image.getContext('2d')!;
+    c.lineCap = 'round';
+    for (let i = 0; i < 130; i++) {
+      const angle = random(0, Math.PI * 2);
+      const far = Math.sqrt(Math.random()) * 23;
+      const [x, y] = [32 + Math.cos(angle) * far, 34 + Math.sin(angle) * far * 0.85];
+      c.globalAlpha = random(0.4, 0.95);
+      c.fillStyle = c.strokeStyle = tone[Math.floor(Math.random() * tone.length)];
+      c.beginPath();
+      if (i % 4) {
+        c.arc(x, y, random(0.9, 2.6), 0, Math.PI * 2);
+        c.fill();
+      } else {
+        c.lineWidth = random(0.9, 1.6);
+        c.moveTo(x, y);
+        c.lineTo(x + random(-4, 4), y - random(4, 10));
+        c.stroke();
+      }
+    }
+    return image;
+  }));
+
+  // Tout ce que la mousse contourne : lignes de texte, chaînes, photos.
+  const obstacles = (): Box[] => {
+    const boxes: Box[] = [];
+    const add = (r: DOMRect) => r.width > 1 && r.height > 1 && boxes.push({ l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY });
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    while (walker.nextNode()) {
+      const parent = walker.currentNode.parentElement!;
+      if (!walker.currentNode.textContent!.trim() || parent.closest('script, style, .sr, .skip, .player, details:not([open]) > :not(summary)')) continue;
+      range.selectNodeContents(walker.currentNode);
+      [...range.getClientRects()].forEach(add);
+    }
+    document.querySelectorAll('main img, .fold summary').forEach((el) => add(el.getBoundingClientRect()));
+    return boxes;
+  };
+
+  let stop = () => {};
+  const grow = () => {
+    stop();
+    const canvas = Object.assign(document.createElement('canvas'), { className: 'moss' });
+    canvas.setAttribute('aria-hidden', 'true');
+    const ctx = canvas.getContext('2d')!;
+    document.body.prepend(canvas);
+
+    const start = performance.now();
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let tufts: Tuft[] = [];
+    let next = 0;
+    let frame = 0;
+
+    const draw = () => {
+      const age = still ? 1 : (performance.now() - start) / DURATION;
+      for (; next < tufts.length && tufts[next].birth <= age; next++) {
+        const { x, y, size, image } = tufts[next];
+        ctx.drawImage(image, x - size / 2, y - size / 2, size, size);
+      }
+      if (next < tufts.length) frame = requestAnimationFrame(draw);
+    };
+
+    const layout = () => {
+      cancelAnimationFrame(frame);
+      const { offsetWidth: width, offsetHeight: height } = document.body;
+      const ratio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(16e6 / (width * height)));
+      canvas.width = width * ratio;
+      canvas.height = height * ratio;
+      ctx.scale(ratio, ratio);
+      const boxes = obstacles();
+      const reach = Math.min(width, innerHeight) / 2;
+      tufts = [];
+      for (let j = 0; j * GRID < height + GRID; j++) {
+        const row = boxes.filter((o) => o.t - 60 < j * GRID && o.b + 60 > j * GRID);
+        for (let i = 0; i * GRID < width + GRID; i++) {
+          const x = (i + hash(i, j, 1) - 0.5) * GRID;
+          const y = (j + hash(i, j, 2) - 0.5) * GRID;
+          let free = 60;
+          for (const o of row) free = Math.min(free, Math.hypot(Math.max(o.l - x, 0, x - o.r), Math.max(o.t - y, 0, y - o.b)));
+          free -= MARGIN * (0.75 + noise(x / 22, y / 22, 3) * 0.8);
+          const size = Math.min(15 + hash(i, j, 4) * 17, free * 2);
+          if (size < 5) continue;
+          const edge = Math.min(1, Math.min(x, width - x, y, height - y) / reach);
+          const tone = Math.min(2, Math.floor((noise(x / 70, y / 70, 5) * 0.75 + hash(i, j, 6) * 0.25) * 3.2));
+          tufts.push({
+            x, y, size,
+            birth: Math.max(0, edge * 0.5 + noise(x / 55, y / 55, 7) * 0.32 + hash(i, j, 8) * 0.18),
+            image: sprites[tone][Math.floor(hash(i, j, 9) * 6)]
+          });
+        }
+      }
+      tufts.sort((a, b) => a.birth - b.birth);
+      next = 0;
+      draw();
+    };
+
+    // Menu déplié, fenêtre redimensionnée, police chargée : la mousse se replace autour du texte.
+    const observer = new ResizeObserver(layout);
+    observer.observe(document.body);
+    document.querySelector('main') && observer.observe(document.querySelector('main')!);
+    document.fonts.ready.then(() => canvas.isConnected && layout());
+    stop = () => { observer.disconnect(); cancelAnimationFrame(frame); canvas.remove(); };
+  };
+
+  document.addEventListener('astro:page-load', grow);
+</script>

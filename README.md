@@ -37,6 +37,8 @@ Les différentes tailles et l’image de partage sont créées automatiquement. 
 
 Chaque titre de page (sauf l'accueil) est posé sur une chaîne de `src/assets/chains`, tirée au sort à chaque chargement. La page Contact en a une deuxième, différente, entre Bookings et les réseaux. Sur l'accueil, deux chaînes différentes, prises dans `src/assets/chains` et `src/assets/chains-home` et tirées au sort de la même façon, encadrent la liste des œuvres : la première œuvre de `site.json` s'affiche tout en haut, avant Releases et Collaborations, et les suivantes entre les deux chaînes. Pour en ajouter ou en retirer une, il suffit d'ajouter ou de supprimer un fichier `.webp` détouré (fond transparent, affiché à un cinquième de sa taille). Position, décalage et opacité : `.chain` dans `src/styles/global.css`.
 
+À l'arrivée sur une page, de la mousse pousse depuis les bords et entoure le texte. Durée, espace autour du texte et teintes : en haut du script de `src/components/Moss.astro`.
+
 ### Ajouter un morceau
 
 - MP3 : le déposer de la même façon dans `public/audio` (25 Mo au maximum), puis ajouter à l'œuvre `"audio": "nom.mp3"`. Le lien « Listen » apparaît dès que le fichier est là. `audioLabel` change ce mot sur l’accueil.
