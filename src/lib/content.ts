@@ -4,7 +4,7 @@ import type { ImageMetadata } from 'astro';
 import content from '../content/site.json';
 
 export interface Link { label: string; url?: string }
-export interface Image { file: string; alt?: string; credit?: string; /** Voile de la couleur du fond, 0.25 par défaut, moins pour une photo très sombre. */ veil?: number; /** Photo au dos, de même format : un clic retourne la première. */ back?: Image }
+export interface Image { file: string; alt?: string; credit?: string; /** Voile de la couleur du fond, 0.25 par défaut, moins pour une photo très sombre. */ veil?: number; /** Partie gardée au recadrage en 3:4 : « gauche-droite haut-bas », 50% 50% par défaut. */ focus?: string; /** Photo au dos, de même format : un clic retourne la première. */ back?: Image }
 export interface Work {
   title: string; slug: string; group: 'previous' | 'collaboration'; year?: string; explicit?: boolean;
   facts?: string[]; text?: string; description?: string; presentations?: Link[]; link?: Link;

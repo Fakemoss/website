@@ -34,6 +34,8 @@ Dans les textes longs, `\n\n` sépare deux paragraphes. Dans ces textes et dans 
 
    Pour une deuxième photo au dos, de même format, ajouter `"back": { "file": "…", "alt": "…" }` dans `image` : un clic retourne la photo (One Night Only).
 
+Toutes les photos s'affichent au format 3:4. Si une photo d'un autre format est mal recadrée, ajouter `"focus": "0% 50%"` dans `image` (gauche-droite puis haut-bas, `50% 50%` sans rien préciser).
+
 Toutes les photos ont un léger voile de la couleur du fond. Pour l'alléger sur une photo très sombre, ajouter `"veil": 0.15` dans `image` (0.25 sans rien préciser, 0 pour l'enlever).
 
 Les différentes tailles et l’image de partage sont créées automatiquement. Rien ne s’affiche tant que le fichier n’est pas dans le dossier.
