@@ -1,10 +1,20 @@
-// La mousse qui gagne lentement les chaînes, et la vague qui les parcourt (Chain.astro et BrandChain.astro).
-import { sways } from './sway';
-
+// La mousse qui gagne lentement les chaînes, et le courant qui les fait bouger comme sous l'eau (Chain.astro et BrandChain.astro).
 const DURATION = 120000; // temps pour que la mousse couvre la chaîne, en ms
 const SOFT = 0.32; // part de ce temps que met chaque brin à apparaître
 const SMALL = 0.4; // ampleur du mouvement de la petite chaîne sous « Fake Moss », 1 pour les autres
 const EASE = 3000; // le mouvement commence en douceur
+
+/** Bruit doux entre -1 et 1, qui varie selon la position et le temps. */
+const drift = () => {
+  const seed = Math.random() * 1000;
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  const dot = (i: number, j: number) => { const s = Math.sin(i * 127.1 + j * 311.7 + seed) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; };
+  return (u: number, v: number) => {
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const [a, b] = [smooth(u - i), smooth(v - j)];
+    return (dot(i, j) * (1 - a) + dot(i + 1, j) * a) * (1 - b) + (dot(i, j + 1) * (1 - a) + dot(i + 1, j + 1) * a) * b;
+  };
+};
 
 const load = async (src: string) => {
   const image = Object.assign(new Image(), { src });
@@ -17,7 +27,7 @@ const grow = async (img: HTMLImageElement) => {
   if (!img.isConnected) return;
   const ratio = Math.min(Math.max(devicePixelRatio || 1, 2), 3);
   const [w, h] = [Math.round(img.width * ratio), Math.round(img.height * ratio)];
-  // La chaîne et sa mousse sont peintes à part ; le canvas visible la recopie avec la vague, et un peu de marge en haut et en bas.
+  // La chaîne et sa mousse sont peintes à part ; le canvas visible la recopie en mouvement, avec un peu de marge en haut et en bas.
   const chain = Object.assign(document.createElement('canvas'), { width: w, height: h });
   const ctx = chain.getContext('2d')!;
   const size = img.closest('.brand-chain') ? SMALL : 1;
@@ -46,20 +56,23 @@ const grow = async (img: HTMLImageElement) => {
     ctx.putImageData(out, 0, 0);
   };
 
-  const sway = sways[(new URLSearchParams(location.search).get('m') ?? 'a') as keyof typeof sways](size, w / ratio);
+  const [rise, detail, side] = [drift(), drift(), drift()];
   /** Recopie la chaîne par fines colonnes, chacune un peu déplacée. Les deux bouts ne bougent pas de côté. */
   const ripple = (now: number, strength: number) => {
-    const at = sway(now);
+    // Chaque partie dérive à son propre rythme, de côté et en hauteur.
     const move = (x: number) => {
-      const [side, lift] = at(x / ratio);
-      return [side * strength * ratio * Math.min(1, x / w * 8, (1 - x / w) * 8), lift * strength * ratio];
+      const [at, force] = [x / ratio / size, strength * size * ratio];
+      return [
+        force * 1.8 * side(at / 150, now / 5200) * Math.min(1, x / w * 8, (1 - x / w) * 8),
+        force * (2 * rise(at / 120, now / 3600) + 0.6 * detail(at / 55, now / 2500))
+      ];
     };
     view.clearRect(0, 0, canvas.width, canvas.height);
-    let [side, lift] = move(0);
+    let [shift, lift] = move(0);
     for (let x = 0; x < w; x += 4) {
       const [after, up] = move(Math.min(w, x + 4));
-      view.drawImage(chain, x - side, 0, 4 + side - after, h, x, pad * ratio + lift, 4, h);
-      [side, lift] = [after, up];
+      view.drawImage(chain, x - shift, 0, 4 + shift - after, h, x, pad * ratio + lift, 4, h);
+      [shift, lift] = [after, up];
     }
   };
 
