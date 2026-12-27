@@ -32,7 +32,7 @@ Dans les textes longs, `\n\n` sépare deux paragraphes. Dans ces textes et dans 
 2. Dans l'œuvre (ou `biography`), ajouter :
    `"image": { "file": "relics.jpg", "credit": "Photo: Nom du photographe", "alt": "Description courte en anglais" }`
 
-   Pour d'autres photos sur la même page, ajouter `"more": [{ "file": "…", "alt": "…" }]` dans `image` : chaque clic retourne la photo et montre la suivante (One Night Only, Relics).
+   Pour d'autres photos sur la même page, ajouter `"more": [{ "file": "…", "alt": "…" }]` dans `image` : chaque clic retourne la photo et montre la suivante (biographie, One Night Only, Relics).
 
 Toutes les photos s'affichent au format 3:4. Si une photo d'un autre format est mal recadrée, ajouter `"focus": "0% 50%"` dans `image` (gauche-droite puis haut-bas, `50% 50%` sans rien préciser).
 
