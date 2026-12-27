@@ -71,6 +71,16 @@ a.listen[data-playing]::before { clip-path: none; background: linear-gradient(90
 .fold summary::after { content: ''; width: 8px; height: 8px; margin: 0 2px; border: solid; border-width: 0 1.6px 1.6px 0; transform: translateY(-2px) rotate(45deg); }
 .fold[open] summary::after { transform: translateY(2px) rotate(225deg); }
 .fold summary:hover { color: var(--grey); }
+/* Onglet fermé : son soulignement pulse comme « Enter » (Enter.astro), chacun un peu décalé, pour montrer qu'il s'ouvre. */
+.fold:not([open]) .line { position: relative; background: none; }
+.fold:not([open]) .line::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: currentColor; animation: fold-pulse 2.2s ease-in-out infinite alternate; }
+.fold:nth-of-type(2) .line::after { animation-delay: 0.55s; }
+.fold:nth-of-type(3) .line::after { animation-delay: 1.1s; }
+.fold:nth-of-type(4) .line::after { animation-delay: 1.65s; }
+.fold:nth-of-type(5) .line::after { animation-delay: 2.2s; }
+.fold summary:hover .line::after { animation: none; }
+@keyframes fold-pulse { to { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .fold .line::after { animation: none !important; } }
 .fold .works, .fold .plain { padding-left: 24px; }
 .fold .plain { padding-block: 2px 12px; }
 .fold .plain li + li { margin-top: 6px; }
