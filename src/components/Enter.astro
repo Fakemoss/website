@@ -33,9 +33,9 @@ const { name } = Astro.props;
       bar.content = paper;
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) screen.close(); else open();
     };
-    // On entre : tout l'écran ondule comme la chaîne, glisse par endroits, et le noir devient une brume verte qui se déchire doucement jusqu'à laisser le site.
+    // On entre : un glitch rapide emporte l'écran noir, bande par bande, et les textes du site se posent derrière comme un mirage.
     const open = () => {
-      const [time, settle] = [2600, 3700]; // durée de la brume, puis moment où les textes du site sont posés, en ms
+      const [time, settle] = [850, 2900]; // durée du glitch, puis moment où les textes du site sont posés, en ms
       const ratio = Math.min(devicePixelRatio || 1, 2);
       const [w, h] = [innerWidth, innerHeight];
       const make = () => Object.assign(document.createElement('canvas'), { className: 'enter-air', width: w * ratio, height: h * ratio });
@@ -78,26 +78,21 @@ const { name } = Astro.props;
         precision highp float;
         uniform sampler2D image; uniform vec2 size; uniform float ratio, q, t, seed;
         float hash(vec2 p) { p = fract(p * vec2(.1031, .1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
-        float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6. - 15.) + 10.);
-          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
         void main() {
           vec2 p = vec2(gl_FragCoord.x, size.y * ratio - gl_FragCoord.y) / ratio;
-          float air = sin(3.1416 * min(1., q * 1.15));
-          float wave = 9. * sin(p.y * .021 + t * 2.1 + seed) + 4. * sin(p.y * .047 - t * 2.9);
-          float slip = smoothstep(.6, .95, noise(vec2(p.y / 46. + seed, t * 1.7))) * 46. - smoothstep(.62, .95, noise(vec2(p.y / 30. - seed, t * 1.4 + 9.))) * 34.;
-          float dx = air * (wave + slip);
-          vec2 from = vec2(p.x + dx, p.y + air * 2.5 * sin(p.y * .03 + t * 1.8)) / size;
-          vec3 color = texture2D(image, from).rgb;
-          vec3 ghost = texture2D(image, from + vec2(dx * .55, 0.) / size).rgb;
-          color = mix(color, max(color, ghost * .45), air);
-          // Le noir s'éclaircit en brume, du vert mousse à la couleur du site, avant de se déchirer.
-          vec3 mist = mix(vec3(.38, .44, .28), vec3(.73, .79, .66), smoothstep(.12, .5, q));
-          float veil = .62 * noise(vec2(p.x / 700. + t * .12, p.y / 120. - t * .22) + seed) + .28 * noise(vec2(p.x / 380. - t * .1, p.y / 42. + t * .18) + seed * 2.) + .1 * noise(vec2(p.x / 160., p.y / 15.) + seed);
-          float edge = mix(.06, 1.12, q);
-          float alpha = smoothstep(edge - .17, edge + .17, veil + .12 * (1. - q));
-          alpha = mix(1., alpha * mix(1., .8, smoothstep(.3, .6, q)), smoothstep(0., .12, q)) * (1. - smoothstep(.9, 1., q));
-          float light = smoothstep(.02, .42, q + .16 * (1. - veil) * smoothstep(0., .2, q));
-          color = mix(color, mist, max(light * .94, (1. - alpha) * .8));
+          // Le glitch de la chaîne, sur tout l'écran : des bandes sautent de côté, seize fois par seconde.
+          float beat = floor(t * 16.) + seed;
+          float wide = floor(p.y / 54. + hash(vec2(beat, 3.)) * 5.), thin = floor(p.y / 13.);
+          float air = smoothstep(0., .25, q);
+          float dx = air * (step(.5, hash(vec2(wide, beat))) * (hash(vec2(beat, wide + 7.)) - .5) * 110. + step(.8, hash(vec2(thin, beat + 5.))) * (hash(vec2(beat + 2., thin)) - .5) * 60.);
+          dx += 5. * air * sin(p.y * .05 + t * 9.);
+          vec2 from = vec2(p.x + dx, p.y) / size;
+          vec3 color = max(texture2D(image, from).rgb, .4 * air * texture2D(image, from + vec2(dx * .5 + 7., 0.) / size).rgb);
+          // Chaque bande quitte l'écran une seule fois, en passant par les verts de la mousse : pas de clignotement.
+          float leave = .3 + .5 * (.6 * hash(vec2(floor(p.y / 41.), seed)) + .4 * hash(vec2(floor(p.y / 9.), seed + 4.)));
+          vec3 moss = mix(vec3(.24, .29, .15), vec3(.63, .69, .5), smoothstep(leave - .08, leave + .1, q));
+          color = mix(color, moss, .9 * smoothstep(leave - .2, leave, q));
+          float alpha = 1. - smoothstep(leave, leave + .16, q);
           gl_FragColor = vec4(color * alpha, alpha);
         }`);
       gl.linkProgram(program);
@@ -125,12 +120,12 @@ const { name } = Astro.props;
       const ease = (from, to, x) => { const k = Math.min(1, Math.max(0, (x - from) / (to - from))); return k * k * (3 - 2 * k); };
       const mirage = (k, t) => {
         for (const { el, y, late } of rows) {
-          const calm = 1 - ease(0.3 + late, 0.92 + late / 2, k);
+          const calm = 1 - ease(0.2 + late, 0.9 + late / 2, k);
           const wave = 20 * Math.sin(y * 0.021 + t * 2.1) + 9 * Math.sin(y * 0.047 - t * 2.9);
           const slope = 0.42 * Math.cos(y * 0.021 + t * 2.1) + 0.42 * Math.cos(y * 0.047 - t * 2.9);
           el.style.transform = `translate(${calm * wave}px, ${calm * 4 * Math.sin(y * 0.03 + t * 1.8)}px) skewX(${calm * slope * 40}deg)`;
           el.style.filter = calm > 0.02 ? `blur(${calm * calm * 7}px)` : '';
-          el.style.opacity = ease(0.1 + late, 0.5 + late, k) * (el.matches('.chain') ? 0.6 : 1); // 0.6 : l'opacité des chaînes, dans global.css
+          el.style.opacity = ease(0.08 + late / 2, 0.38 + late, k) * (el.matches('.chain') ? 0.6 : 1); // 0.6 : l'opacité des chaînes, dans global.css
         }
       };
       screen.addEventListener('close', () => { for (const { el } of rows) el.style.transform = el.style.filter = el.style.opacity = ''; });
@@ -144,7 +139,7 @@ const { name } = Astro.props;
         const past = Math.max(0, now - begin);
         if (past >= settle) return screen.close();
         const k = Math.min(1, past / time);
-        draw(0.5 * k + 0.5 * k * k * (3 - 2 * k), past / 1000);
+        draw(k, past / 1000);
         mirage(past / settle, past / 1000);
         requestAnimationFrame(step);
       };
