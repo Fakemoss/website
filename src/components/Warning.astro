@@ -1,5 +1,5 @@
 ---
-// L'avertissement en pixels qui s'ouvre sur « Bookings », avant l'e-mail. Ses textes sont dans `warning`, dans site.json.
+// L'avertissement en pixels qui s'ouvre sur « Bookings », après un léger décrochage de l'écran et avant l'e-mail. Ses textes sont dans `warning`, dans site.json.
 // Sans JavaScript, le lien « Bookings » ouvre l'e-mail directement.
 import '../styles/pixel.css';
 import { getSite } from '../lib/content';
@@ -26,6 +26,56 @@ const { warning } = await getSite();
     dialog.classList.add('ready');
     dialog.querySelector<HTMLElement>('[data-yes]')!.focus();
   };
+  /** Avant la fenêtre, l'écran décroche : quelques bandes de la page (des copies) glissent de côté, par à-coups. */
+  const BURSTS = [[0, 170, 5], [400, 520, 8], [680, 900, 15]]; // début, fin (ms), décalage maximum (px)
+  let glitching = false;
+  const glitch = (then: () => void) => {
+    const layer = document.createElement('div');
+    layer.className = 'glitch';
+    layer.inert = true;
+    const parts = [...document.querySelectorAll('body > .top, body > main')];
+    const bands = [0, 1, 2, 3].map(() => {
+      const band = document.createElement('div');
+      for (const part of parts) {
+        const copy = part.cloneNode(true) as HTMLElement;
+        copy.querySelectorAll('dialog, script').forEach((el) => el.remove());
+        const drawn = part.querySelectorAll('canvas'); // une copie de canvas est vide : la chaîne est redessinée
+        copy.querySelectorAll('canvas').forEach((canvas, i) => { if (drawn[i].width) canvas.getContext('2d')!.drawImage(drawn[i], 0, 0); });
+        band.append(copy);
+      }
+      layer.append(band);
+      return band;
+    });
+    const top = -scrollY;
+    const low = Math.min(innerHeight, parts[1].firstElementChild!.getBoundingClientRect().bottom) - 20; // là où il y a du texte
+    glitching = true;
+    document.body.append(layer);
+    const start = performance.now();
+    let last = -1;
+    const frame = (now: number) => {
+      const t = now - start;
+      if (t >= BURSTS.at(-1)![1] || !parts[1].isConnected) {
+        layer.remove();
+        glitching = false;
+        return then();
+      }
+      const step = Math.floor(t / 55);
+      if (step !== last) {
+        last = step;
+        const burst = BURSTS.find(([from, to]) => t >= from && t < to);
+        layer.hidden = !burst;
+        if (burst) for (const band of bands) {
+          const y = Math.random() * low;
+          const high = 4 + Math.random() ** 2 * 70;
+          band.style.top = `${top}px`;
+          band.style.clipPath = `inset(${y - top}px 0 calc(100% - ${y - top + high}px) 0)`;
+          band.style.transform = `translateX(${Math.round((Math.random() * 2 - 1) * burst[2])}px)`;
+        }
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  };
   const open = (dialog: HTMLDialogElement) => {
     const line = dialog.querySelector('#warning-text')!.textContent!;
     const typed = dialog.querySelector('[data-typed]')!;
@@ -47,7 +97,9 @@ const { warning } = await getSite();
     if (target.closest('[data-warning]')) {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      open(dialog);
+      if (glitching) return;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) open(dialog);
+      else glitch(() => { if (dialog.isConnected) open(dialog); });
     } else if (dialog.open) {
       const { left, right, top, bottom } = dialog.getBoundingClientRect();
       const beside = target === dialog && e.detail > 0 && (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom);
@@ -71,6 +123,9 @@ const { warning } = await getSite();
   .warning { width: min(480px, 100vw - 32px); max-width: none; margin: auto; padding: 30px 28px 14px; overflow: visible; color: var(--ink); }
   .warning:focus { outline: none; }
   .warning::backdrop { background: rgb(8 10 7 / 0.55); }
+  .glitch { position: fixed; inset: 0; z-index: 3; overflow: hidden; }
+  .glitch[hidden] { display: none; }
+  .glitch > div { position: absolute; left: 0; display: flex; flex-direction: column; width: 100%; min-height: 100%; background: var(--paper); }
   .warning-text { min-height: 1.2em; margin-bottom: 12px; line-height: 1.2; }
   .warning:not(.ready) .talk-choice { visibility: hidden; }
   .warning .talk-choice a { display: inline-flex; align-items: center; text-decoration: none; }
