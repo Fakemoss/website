@@ -180,7 +180,11 @@ const start = async (root: HTMLElement) => {
   if (signal.aborted) return;
   const ctx = canvas.getContext('2d')!;
   const [mw, mh] = [open.width, open.height];
-  let scene: { page: Layer; body: Layer; x: number; y: number } | null = null;
+  /** Ce que la brise fait bouger : les tiges brunes (`tall` pixels de haut) et des brins qui s'éclairent au passage (`tall` = 0). */
+  interface Blade { x: number; y: number; tall: number; at: number }
+  let scene: { page: Layer; body: Layer; blades: Blade[]; x: number; y: number } | null = null;
+  /** Force du vent, de 0 à 1 : de lentes rafales qui traversent l'écran. */
+  const wind = (px: number, py: number, t: number) => Math.max(0, Math.min(1, (noise(px - t * 24 + 90000, py + t * 3, 52, 21) * 0.75 + noise(px - t * 34 + 90000, py, 19, 22) * 0.25 - 0.45) * 3.4));
 
   const build = () => {
     const [vw, vh] = [document.documentElement.clientWidth, innerHeight];
@@ -214,6 +218,7 @@ const start = async (root: HTMLElement) => {
       return false;
     };
 
+    const blades: Blade[] = [];
     const header = Math.ceil(64 / scale);
     const far = Math.hypot(w - right, feet - header);
     for (let py = 0; py < h; py++) {
@@ -228,8 +233,8 @@ const start = async (root: HTMLElement) => {
         // Quelques tiges brunes, comme sur la vraie mousse.
         if (hash(px, py, 7) < 0.0035 && py > header + 12) {
           const tall = 3 + Math.floor(hash(px, py, 8) * 4);
-          for (let k = 0; k < tall; k++) if (!links.has((py - k) * w + px)) page.plan(px, py - k, Math.min(0.995, at + 0.05 + k * 0.004), rgb(k === tall - 1 ? '#8a5a2c' : '#a88a54'));
-        }
+          if (!links.has((py - tall + 1) * w + px)) blades.push({ x: px, y: py, tall, at: Math.min(0.97, at + 0.05) });
+        } else if (lit > 0.04 && hash(px, py, 9) < 0.16) blades.push({ x: px, y: py, tall: 0, at });
       }
     }
     for (let py = 0; py < mh; py++) {
@@ -243,23 +248,39 @@ const start = async (root: HTMLElement) => {
     }
     page.sort();
     body.sort();
-    scene = { page, body, x, y };
+    scene = { page, body, blades, x, y };
   };
 
   let shown = '';
   const draw = (force = false) => {
     if (!scene) return;
-    const { page, body, x, y } = scene;
+    const { page, body, blades, x, y } = scene;
     const now = performance.now();
     const p = progress();
     const grown = [page.grow(p), body.grow(p)].some(Boolean);
     const breath = still ? 0 : Number(now % 5200 > 2600);
     const blink = !still && now % 6100 < 220;
     const look = `${breath}${blink}`;
-    if (!force && !grown && look === shown) return;
+    if (!force && !grown && look === shown && (still || !p)) return;
     shown = look;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(page.canvas, 0, 0);
+    for (const blade of blades) {
+      if (blade.at > p) continue;
+      const force = still ? 0 : wind(blade.x, blade.y, now / 1000);
+      if (!blade.tall) {
+        if (force < 0.4) continue;
+        ctx.fillStyle = MOSS[4];
+        ctx.fillRect(blade.x + Math.round(force), blade.y, 1, 1);
+        continue;
+      }
+      const lean = still ? 0 : force * 2.6 + (0.25 + force) * 0.7 * Math.sin(now / 310 + blade.x * 1.7 + blade.y); // elle frémit, même sans rafale
+      const grownUp = Math.min(blade.tall, 1 + Math.floor((p - blade.at) / 0.004));
+      for (let k = 0; k < grownUp; k++) {
+        ctx.fillStyle = k === blade.tall - 1 ? '#8a5a2c' : '#a88a54';
+        ctx.fillRect(blade.x + Math.round(lean * (k / (blade.tall - 1)) ** 1.5), blade.y - k, 1, 1);
+      }
+    }
     ctx.fillStyle = 'rgb(0 0 0 / 0.16)';
     ctx.fillRect(x + 6, y + mh - 2, mw - 12, 2);
     ctx.fillRect(x + 14, y + mh, mw - 28, 1);
@@ -270,7 +291,7 @@ const start = async (root: HTMLElement) => {
 
   build();
   draw(true);
-  timers.add(window.setInterval(draw, 200));
+  timers.add(window.setInterval(draw, 120));
   let wait = 0;
   addEventListener('resize', () => { clearTimeout(wait); wait = window.setTimeout(() => { if (!signal.aborted) { build(); draw(true); } }, 150); }, { signal });
 };
