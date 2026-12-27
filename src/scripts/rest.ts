@@ -79,9 +79,9 @@ const start = async (root: HTMLElement) => {
   const timers = new Set<number>();
   const audio = new Audio();
   audio.preload = 'none';
-  // Les versions ×2 et ×3 sont des fichiers à part : changer la vitesse d'un son en cours le coupe sur téléphone.
+  // Les versions ×2, ×3 et ×6 sont des fichiers à part : changer la vitesse d'un son en cours le coupe sur téléphone.
   const tracks: Record<number, HTMLAudioElement> = { 1: audio };
-  for (const n of [2, 3]) if (rest.fast[n]) { tracks[n] = new Audio(); tracks[n].preload = 'none'; }
+  for (const n of [2, 3, 6]) if (rest.fast[n]) { tracks[n] = new Audio(); tracks[n].preload = 'none'; }
   const players = Object.values(tracks);
 
   document.addEventListener('astro:before-swap', () => {
@@ -161,7 +161,7 @@ const start = async (root: HTMLElement) => {
     if (rest.audio && !audio.src) audio.src = rest.audio;
     if (audio.error) audio.load();
     audio.play().catch((e: Error) => { if (e.name !== 'AbortError') failed(); });
-    for (const n of [2, 3]) {
+    for (const n of [2, 3, 6]) {
       const player = tracks[n];
       if (!player || player.src) continue;
       // Lancées un instant sans le son pendant ce clic : les téléphones acceptent ensuite de les jouer.
@@ -187,7 +187,11 @@ const start = async (root: HTMLElement) => {
   const where = () => live.currentTime * pace;
   const label = () => (pause.textContent = live.paused ? 'Play' : wanted > 1 ? `×${wanted}` : 'Pause');
   const failing = () => { if (live.paused || live.error) failed(); };
-  pause.addEventListener('click', () => { if (live.paused) void live.play().catch(failed); else live.pause(); }, { signal });
+  pause.addEventListener('click', () => {
+    if (live.paused) void live.play().catch(failed);
+    else if (locked > 1) lock(1); // le bouton montre « ×2 » : il ramène à la vitesse normale
+    else live.pause();
+  }, { signal });
   audio.addEventListener('error', () => { if (live === audio) failing(); }, { signal });
   for (const player of players) {
     for (const type of ['play', 'pause']) player.addEventListener(type, () => {
@@ -205,7 +209,7 @@ const start = async (root: HTMLElement) => {
   }
 
   const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-  const lag: Record<number, number> = { 1: 0.3, 2: 0.3, 3: 0.3 }; // le temps que chaque lecteur met à partir, mesuré à chaque fois
+  const lag: Record<number, number> = { 1: 0.3, 2: 0.3, 3: 0.3, 6: 0.3 }; // le temps que chaque lecteur met à partir, mesuré à chaque fois
   /** Place un lecteur là où en sera le morceau quand il partira. */
   const place = (n: number) => {
     const at = where() + (live.paused ? 0 : lag[n] * pace);
@@ -254,40 +258,64 @@ const start = async (root: HTMLElement) => {
     if (busy) return;
     busy = true;
     while (!signal.aborted && !over && pace !== wanted) {
-      if (await swap(wanted) === 'stuck') wanted = pace; // cette version ne part pas : on reste à la vitesse actuelle
+      if (await swap(wanted) === 'stuck') locked = wanted = pace; // cette version ne part pas : on reste à la vitesse actuelle
     }
     busy = false;
     label();
   };
 
-  /* ---- Appui long : sur Mors (ou flèche droite) le morceau et la mousse avancent en ×2, sur la chaîne en ×3 ---- */
+  /* ---- Mors : ×2, la chaîne : ×3 (la mousse suit). Un appui long le temps qu'on appuie, un double clic pour que ça reste.
+     Les deux ensemble se multiplient : ×6.      Au clavier, la flèche droite fait comme Mors. ---- */
   const holds = [...root.querySelectorAll<HTMLElement>('[data-hold]')];
+  let locked = 1; // la vitesse gardée par un double clic
   let pressing = 0;
+  let held = false; // l'appui est devenu long
+  let tapped = { rate: 0, at: 0 };
   const speed = (rate: number) => {
-    if (rate > 1 && (live.paused || !talk.hidden || !tracks[rate])) return;
+    if (!tracks[rate]) return;
     wanted = rate;
     label();
     void follow();
   };
+  const lock = (rate: number) => speed((locked = tracks[rate] ? rate : 1));
+  const on = (rate: number) => locked % rate === 0; // Mors (2) ou la chaîne (3) est-il déjà enclenché ?
+  const plus = (rate: number) => (on(rate) ? locked : locked * rate);
   const press = (rate: number) => {
     if (pressing || !resting) return;
-    if (tracks[rate] && !busy && !live.paused) place(rate); // il se charge déjà pendant l'appui
-    pressing = window.setTimeout(speed, 250, rate);
+    held = false;
+    const n = plus(rate);
+    if (tracks[n] && tracks[n] !== live && !busy && !live.paused) place(n); // il se charge déjà pendant l'appui
+    pressing = window.setTimeout(() => {
+      held = true;
+      if (!live.paused && talk.hidden) speed(plus(rate));
+    }, 250);
     timers.add(pressing);
   };
   const release = () => {
     if (!pressing) return;
     clearTimeout(pressing);
     pressing = 0;
-    speed(1);
+    if (held) speed(locked);
+  };
+  /** Fin d'un appui : s'il était court, c'est un clic, et deux de suite au même endroit font un double clic. */
+  const lift = (rate: number) => {
+    const short = pressing && !held;
+    release();
+    if (!short || live.paused || !talk.hidden) return;
+    const now = performance.now();
+    const twice = tapped.rate === rate && now - tapped.at < 450;
+    tapped = { rate: twice ? 0 : rate, at: now };
+    if (twice) lock(on(rate) ? locked / rate : locked * rate);
   };
   for (const hold of holds) {
-    hold.addEventListener('pointerdown', (e) => { if (e.button) return; hold.setPointerCapture(e.pointerId); press(hold.dataset.hold === 'chain' ? 3 : 2); }, { signal });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) hold.addEventListener(type, release, { signal });
+    const rate = hold.dataset.hold === 'chain' ? 3 : 2;
+    hold.addEventListener('pointerdown', (e) => { if (e.button) return; hold.setPointerCapture(e.pointerId); press(rate); }, { signal });
+    hold.addEventListener('pointerup', () => lift(rate), { signal });
+    for (const type of ['pointercancel', 'lostpointercapture']) hold.addEventListener(type, release, { signal });
     hold.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
   }
-  document.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' && talk.hidden) press(2); }, { signal });
-  document.addEventListener('keyup', (e) => { if (e.key === 'ArrowRight') release(); }, { signal });
+  document.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' && !e.repeat && talk.hidden) press(2); }, { signal });
+  document.addEventListener('keyup', (e) => { if (e.key === 'ArrowRight') lift(2); }, { signal });
   addEventListener('blur', release, { signal });
 
   const progress = () => (over ? 1 : audio.duration ? Math.min(1, where() / audio.duration) : 0);
