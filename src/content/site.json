@@ -60,9 +60,20 @@
       "audioLabel": "Trailer"
     },
     {
+      "title": "Selected Sets",
+      "slug": "dj-sets",
+      "order": 20,
+      "group": "previous",
+      "explicit": false,
+      "playlist": "https://soundcloud.com/fake-moss/sets/fake-moss-kiosk-radio",
+      "presentations": [],
+      "events": [],
+      "description": "DJ sets by Fake Moss on Kiosk Radio and GIMIC"
+    },
+    {
       "title": "Apolemia",
       "slug": "apolemia",
-      "order": 30,
+      "order": 25,
       "group": "previous",
       "year": "2024 – ongoing",
       "explicit": false,
@@ -138,20 +149,9 @@
       }
     },
     {
-      "title": "Selected Sets",
-      "slug": "dj-sets",
-      "order": 25,
-      "group": "previous",
-      "explicit": false,
-      "playlist": "https://soundcloud.com/fake-moss/sets/fake-moss-kiosk-radio",
-      "presentations": [],
-      "events": [],
-      "description": "DJ sets by Fake Moss on Kiosk Radio and GIMIC"
-    },
-    {
       "title": "It’s Never Too Late to Stan",
       "slug": "its-never-too-late-to-stan",
-      "order": 20,
+      "order": 30,
       "group": "previous",
       "year": "2025 – ongoing",
       "explicit": false,
