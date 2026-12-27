@@ -79,9 +79,9 @@ const start = async (root: HTMLElement) => {
   const timers = new Set<number>();
   const audio = new Audio();
   audio.preload = 'none';
-  // Les versions ×2 et ×3 sont des fichiers à part : changer la vitesse d'un son en cours le coupe sur téléphone.
+  // Les versions ×2, ×3 et ×6 sont des fichiers à part : changer la vitesse d'un son en cours le coupe sur téléphone.
   const tracks: Record<number, HTMLAudioElement> = { 1: audio };
-  for (const n of [2, 3]) if (rest.fast[n]) { tracks[n] = new Audio(); tracks[n].preload = 'none'; }
+  for (const n of [2, 3, 6]) if (rest.fast[n]) { tracks[n] = new Audio(); tracks[n].preload = 'none'; }
   const players = Object.values(tracks);
 
   document.addEventListener('astro:before-swap', () => {
@@ -161,7 +161,7 @@ const start = async (root: HTMLElement) => {
     if (rest.audio && !audio.src) audio.src = rest.audio;
     if (audio.error) audio.load();
     audio.play().catch((e: Error) => { if (e.name !== 'AbortError') failed(); });
-    for (const n of [2, 3]) {
+    for (const n of [2, 3, 6]) {
       const player = tracks[n];
       if (!player || player.src) continue;
       // Lancées un instant sans le son pendant ce clic : les téléphones acceptent ensuite de les jouer.
@@ -209,7 +209,7 @@ const start = async (root: HTMLElement) => {
   }
 
   const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-  const lag: Record<number, number> = { 1: 0.3, 2: 0.3, 3: 0.3 }; // le temps que chaque lecteur met à partir, mesuré à chaque fois
+  const lag: Record<number, number> = { 1: 0.3, 2: 0.3, 3: 0.3, 6: 0.3 }; // le temps que chaque lecteur met à partir, mesuré à chaque fois
   /** Place un lecteur là où en sera le morceau quand il partira. */
   const place = (n: number) => {
     const at = where() + (live.paused ? 0 : lag[n] * pace);
@@ -265,7 +265,7 @@ const start = async (root: HTMLElement) => {
   };
 
   /* ---- Mors : ×2, la chaîne : ×3 (la mousse suit). Un appui long le temps qu'on appuie, un double clic pour que ça reste.
-     Au clavier, la flèche droite fait comme Mors. ---- */
+     Les deux ensemble se multiplient : ×6.      Au clavier, la flèche droite fait comme Mors. ---- */
   const holds = [...root.querySelectorAll<HTMLElement>('[data-hold]')];
   let locked = 1; // la vitesse gardée par un double clic
   let pressing = 0;
@@ -278,13 +278,16 @@ const start = async (root: HTMLElement) => {
     void follow();
   };
   const lock = (rate: number) => speed((locked = tracks[rate] ? rate : 1));
+  const on = (rate: number) => locked % rate === 0; // Mors (2) ou la chaîne (3) est-il déjà enclenché ?
+  const plus = (rate: number) => (on(rate) ? locked : locked * rate);
   const press = (rate: number) => {
     if (pressing || !resting) return;
     held = false;
-    if (tracks[rate] && tracks[rate] !== live && !busy && !live.paused) place(rate); // il se charge déjà pendant l'appui
+    const n = plus(rate);
+    if (tracks[n] && tracks[n] !== live && !busy && !live.paused) place(n); // il se charge déjà pendant l'appui
     pressing = window.setTimeout(() => {
       held = true;
-      if (!live.paused && talk.hidden) speed(rate);
+      if (!live.paused && talk.hidden) speed(plus(rate));
     }, 250);
     timers.add(pressing);
   };
@@ -302,7 +305,7 @@ const start = async (root: HTMLElement) => {
     const now = performance.now();
     const twice = tapped.rate === rate && now - tapped.at < 450;
     tapped = { rate: twice ? 0 : rate, at: now };
-    if (twice) lock(locked === rate ? 1 : rate);
+    if (twice) lock(on(rate) ? locked / rate : locked * rate);
   };
   for (const hold of holds) {
     const rate = hold.dataset.hold === 'chain' ? 3 : 2;
