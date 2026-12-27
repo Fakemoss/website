@@ -95,18 +95,20 @@ const start = async (root: HTMLElement) => {
   let after: (() => void) | null = null;
   let typing = 0;
   let text = '';
+  let pass = 0;
   const finish = () => {
     clearInterval(typing);
     timers.delete(typing);
     typing = 0;
     typed.textContent = text;
     if (after) talk.classList.add('ready');
+    if (after && pass) timers.add(window.setTimeout(after, pass));
     else choice.hidden = false;
   };
-  /** `then` : ce qui suit au clic. Sans lui, la phrase est une question. */
-  const say = (line: string, then: (() => void) | null) => {
+  /** `then` : ce qui suit au clic, ou tout seul après `wait` ms. Sans lui, la phrase est une question. */
+  const say = (line: string, then: (() => void) | null, wait = 0) => {
     clearInterval(typing);
-    [text, after] = [line, then];
+    [text, after, pass] = [line, then, wait];
     talk.hidden = false;
     talk.classList.remove('ready');
     choice.hidden = true;
@@ -156,10 +158,8 @@ const start = async (root: HTMLElement) => {
     timers.add(window.setTimeout(() => { if (after === leave) leave(); }, 8000));
   }, { signal });
   $('[data-no]').addEventListener('click', () => {
-    // Il raccompagne le visiteur : au clic, ou tout seul un peu après sa phrase.
-    const back = () => { after = null; void navigate('/biography/'); };
-    say(rest.refused, back);
-    timers.add(window.setTimeout(() => { if (after === back) back(); }, 8000));
+    // Il raccompagne le visiteur : au clic, ou tout seul dès que sa phrase est lue.
+    say(rest.refused, () => void navigate('/biography/'), 2000);
   }, { signal });
   pause.addEventListener('click', () => { if (audio.paused) void audio.play().catch(failed); else audio.pause(); }, { signal });
   for (const type of ['play', 'pause']) audio.addEventListener(type, () => (pause.textContent = audio.paused ? 'Play' : 'Pause'), { signal });
