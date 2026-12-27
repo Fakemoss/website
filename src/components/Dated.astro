@@ -1,0 +1,6 @@
+---
+// Une ligne « 14 – 15.03.2026, Lieu » : la date, ou la période, en gras italique comme sur l'accueil.
+interface Props { text: string }
+const [, date = '', rest] = Astro.props.text.match(/^((?:\d{2}(?:\.\d{2})? – )?\d{2}\.\d{2}\.\d{4})?(.*)$/s)!;
+---
+{date && <b>{date}</b>}{rest}
