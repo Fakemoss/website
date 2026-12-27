@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import Chain from '../components/Chain.astro';
 import Picture from '../components/Picture.astro';
 import Prose from '../components/Prose.astro';
 import Title from '../components/Title.astro';
@@ -12,8 +13,9 @@ const { settings, biography } = site;
   <div class="page">
     <Title>Biography</Title>
     <div class="columns">
-      <div class="text prose">
-        <Prose text={biography.text} />
+      <div class="text">
+        <div class="prose"><Prose text={biography.text} /></div>
+        <Chain />
       </div>
       {biography.image && <Picture image={biography.image} label={`${settings.realName} aka ${settings.artistName}`} tint />}
     </div>
