@@ -303,11 +303,12 @@ const start = async (root: HTMLElement) => {
     angry.hidden = false;
     above();
     if (rate === 6) angry.classList.add('furious');
-    const stay = line.length + Math.round(3500 / LETTER); // la phrase entière reste 3,5 secondes
+    const letter = rate === 6 ? LETTER / 2 : LETTER; // en ×6, il crie : les mots sortent deux fois plus vite
+    const stay = line.length + Math.round(3500 / letter); // la phrase entière reste 3,5 secondes
     saying = window.setInterval(() => {
       if (++n <= line.length) show();
       else if (n > stay + (still ? line.length : 0)) hush();
-    }, LETTER);
+    }, letter);
     timers.add(saying);
   };
   const speed = (rate: number) => {
