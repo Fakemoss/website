@@ -174,31 +174,31 @@ const start = async (root: HTMLElement) => {
     tell(rest.end, () => navigate('/'));
   }, { signal });
 
-  /* ---- Appui long sur Mors ou sur la chaîne (ou flèche droite) : le morceau et la mousse avancent plus vite ---- */
+  /* ---- Appui long : sur Mors (ou flèche droite) le morceau et la mousse avancent en ×2, sur la chaîne en ×3 ---- */
   const holds = [...root.querySelectorAll<HTMLElement>('[data-hold]')];
-  let pressing: number[] = [];
+  let pressing = 0;
   const speed = (rate: number) => {
     if (rate > 1 && (audio.paused || !talk.hidden)) return;
     audio.playbackRate = rate;
     pause.textContent = rate > 1 ? `×${rate}` : audio.paused ? 'Play' : 'Pause';
   };
-  const press = () => {
-    if (pressing.length || !resting) return;
-    pressing = [[250, 2], [3000, 3]].map(([ms, rate]) => window.setTimeout(speed, ms, rate)); // ×2, puis ×3 si on insiste
-    pressing.forEach((timer) => timers.add(timer));
+  const press = (rate: number) => {
+    if (pressing || !resting) return;
+    pressing = window.setTimeout(speed, 250, rate);
+    timers.add(pressing);
   };
   const release = () => {
-    if (!pressing.length) return;
-    pressing.forEach(clearTimeout);
-    pressing = [];
+    if (!pressing) return;
+    clearTimeout(pressing);
+    pressing = 0;
     speed(1);
   };
   for (const hold of holds) {
-    hold.addEventListener('pointerdown', (e) => { if (e.button) return; hold.setPointerCapture(e.pointerId); press(); }, { signal });
+    hold.addEventListener('pointerdown', (e) => { if (e.button) return; hold.setPointerCapture(e.pointerId); press(hold.dataset.hold === 'chain' ? 3 : 2); }, { signal });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) hold.addEventListener(type, release, { signal });
     hold.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
   }
-  document.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' && talk.hidden) press(); }, { signal });
+  document.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' && talk.hidden) press(2); }, { signal });
   document.addEventListener('keyup', (e) => { if (e.key === 'ArrowRight') release(); }, { signal });
   addEventListener('blur', release, { signal });
   for (const type of ['pause', 'ended']) audio.addEventListener(type, release, { signal });
