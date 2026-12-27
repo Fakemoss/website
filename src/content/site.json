@@ -459,16 +459,16 @@
     }
   },
   "rest": {
-    "name": "Minotaur",
+    "name": "Mors",
     "audio": "Fake_Moss_-_Alay.mp3",
     "title": "Alay",
-    "intro": ["Oh. You followed the chain.", "I never thought you’d find me. I have been guarding this place for a while."],
-    "question": "Would you like to rest for the next 25 minutes?",
-    "yes": "Yes",
-    "no": "No",
-    "accepted": "Good. Put everything down. I will stay with you.",
-    "refused": "That’s all right. I am patient.",
-    "end": "25 minutes have passed. Time to go back to the outside world.",
-    "error": "The music is asleep. Come back a little later."
+    "intro": ["Halt, traveller. So you followed the chain.", "I never thought you’d find me. I have been guarding this place for a while.", "Your road was long, and your strength is low."],
+    "question": "Will you rest here for 25 minutes?",
+    "yes": "Rest",
+    "no": "Not yet",
+    "accepted": "Then lay down your burdens. Nothing will reach you while I stand guard.",
+    "refused": "As you wish, traveller. The moss can wait. So can I.",
+    "end": ["25 minutes have passed. Your strength is restored.", "Time to go back to the outside world."],
+    "error": "The song sleeps too deeply to be woken. Return later, traveller."
   }
 }

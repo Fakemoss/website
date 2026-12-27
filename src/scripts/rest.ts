@@ -1,7 +1,7 @@
 // La page cachée /rest/ : le minotaure, son dialogue, la musique et la mousse qui pousse pendant qu'elle joue.
 import { navigate } from 'astro:transitions/client';
 
-interface Rest { audio?: string; title: string; intro: string[]; question: string; accepted: string; refused: string; end: string; error: string; images: string[] }
+interface Rest { audio?: string; title: string; intro: string[]; question: string; accepted: string; refused: string; end: string[]; error: string; images: string[] }
 
 const MOSS = ['#7d8c50', '#8d9b5c', '#a0ac6e', '#b0ba81', '#bfc896']; // sur la page
 const BODY = ['#2f3a1d', '#435127', '#5b6c36', '#7a8a47', '#9dab61']; // sur le minotaure et la chaîne
@@ -121,6 +121,8 @@ const start = async (root: HTMLElement) => {
     timers.add(typing);
   };
   const advance = () => { if (typing) finish(); else after?.(); };
+  /** Plusieurs phrases à la suite, puis `then`. */
+  const tell = (lines: string[], then: () => void): void => (lines.length ? say(lines[0], () => tell(lines.slice(1), then)) : then());
   const ask = () => say(rest.question, null);
 
   talk.addEventListener('click', (e) => { if (!(e.target as Element).closest('[data-choice] button')) advance(); }, { signal });
@@ -159,12 +161,11 @@ const start = async (root: HTMLElement) => {
   audio.addEventListener('error', failed, { signal });
   audio.addEventListener('ended', () => {
     pause.hidden = true;
-    say(rest.end, () => navigate('/'));
+    tell(rest.end, () => navigate('/'));
   }, { signal });
   const progress = () => (audio.ended ? 1 : audio.duration ? Math.min(1, audio.currentTime / audio.duration) : 0);
 
-  const greet = (i = 0) => (i < rest.intro.length ? say(rest.intro[i], () => greet(i + 1)) : ask());
-  greet();
+  tell(rest.intro, ask);
 
   /* ---- Scène : dessinée en petit, agrandie sans lissage ---- */
   const [open, closed, chain] = await Promise.all(rest.images.map(load));
