@@ -5,7 +5,7 @@ interface Props { image: Image; label: string }
 const { image, label } = Astro.props;
 const size = { widths: [480, 800, 1240, 1860], sizes: '(min-width: 780px) 50vw, calc(100vw - 48px)', quality: 80 };
 ---
-<figure>
+<figure style={image.veil !== undefined && `--veil: ${image.veil}`}>
   {image.back
     ? (
       <label class="flip">

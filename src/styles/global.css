@@ -85,7 +85,7 @@ a.listen[data-playing]::before { clip-path: none; background: linear-gradient(90
 .columns figure { max-width: 620px; margin: 0; }
 .columns figcaption { margin-top: 8px; font-size: 14px; color: var(--grey); }
 /* Voile léger sur toutes les photos : le fond de la page passe à travers. */
-.columns figure img { opacity: 0.75; }
+.columns figure img { opacity: calc(1 - var(--veil, 0.25)); }
 .facts { margin-bottom: 24px; }
 .dates { margin-top: 24px; }
 .dates li { margin-top: 6px; }
