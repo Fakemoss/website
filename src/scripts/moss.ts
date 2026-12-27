@@ -2,7 +2,7 @@
 const DURATION = 120000; // temps pour que la mousse couvre la chaîne, en ms
 const SOFT = 0.32; // part de ce temps que met chaque brin à apparaître
 const SMALL = 0.4; // ampleur du mouvement de la petite chaîne sous « Fake Moss », 1 pour les autres
-// La chaîne qui mène à la page cachée est un mirage : hauteur en px, ondulations d'un bout à l'autre, temps d'une ondulation en ms…
+// La chaîne qui mène à la page cachée et celle de l'écran d'entrée sont des mirages : hauteur en px, ondulations d'un bout à l'autre, temps d'une ondulation en ms…
 const LINK = { height: 5, turns: 1.3, period: 6500 };
 const HAZE = 2.3; // … tremblement de l'air, en px…
 const GLITCH = { every: [2200, 6500], shift: 9 }; // … et l'image qui décroche un instant : entre deux fois, en ms, et de combien, en px.
@@ -81,7 +81,7 @@ const grow = async (img: HTMLImageElement) => {
   // La chaîne et sa mousse sont peintes à part ; le canvas visible la recopie en mouvement, avec un peu de marge en haut et en bas.
   const chain = Object.assign(document.createElement('canvas'), { width: w, height: h });
   const ctx = chain.getContext('2d')!;
-  const link = !!img.closest('.chain a');
+  const link = !!img.closest('.chain a, .enter');
   const size = img.closest('.brand-chain') ? SMALL : 1;
   const sway = link ? swim(img.width) : water(size);
   const pad = link ? LINK.height + 4 : Math.ceil(3 * size);
