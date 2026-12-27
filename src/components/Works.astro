@@ -1,6 +1,5 @@
 ---
 import type { Work } from '../lib/content';
-import Listen from './Listen.astro';
 interface Props { items: Work[] }
 const { items } = Astro.props;
 ---
@@ -8,7 +7,6 @@ const { items } = Astro.props;
   {items.map((w) => (
     <li>
       <a href={`/work/${w.slug}/`}><span class="line" data-progress={w.slug}><b>{w.title}</b>{w.year && <>, <span class="nowrap">{w.year}</span></>}</span></a>
-      <Listen work={w} label={w.audioLabel} />
       {w.explicit && <span class="note">18+</span>}
     </li>
   ))}

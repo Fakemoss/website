@@ -56,7 +56,7 @@ La chaîne apparaît nue, puis se couvre lentement de mousse. Elle bouge très l
 
 ### Ajouter un morceau
 
-- MP3 : le déposer de la même façon dans `public/audio` (25 Mo au maximum), puis ajouter à l'œuvre `"audio": "nom.mp3"`. Le lien « Listen » apparaît dès que le fichier est là. `audioLabel` change ce mot sur l’accueil.
+- MP3 : le déposer de la même façon dans `public/audio` (25 Mo au maximum), puis ajouter à l'œuvre `"audio": "nom.mp3"`. Le lien « Listen » apparaît sur la page de l’œuvre dès que le fichier est là.
 - SoundCloud : mettre l'adresse de la playlist dans `playlist`. Pour afficher le lecteur SoundCloud directement dans la page de l'œuvre (comme Selected Sets), mettre en plus l'adresse `src` du code d'intégration SoundCloud dans `embed`.
 
 ## Hébergement (Cloudflare)
