@@ -9,7 +9,7 @@ export interface Work {
   title: string; slug: string; group: 'previous' | 'collaboration'; year?: string; explicit?: boolean;
   facts?: string[]; text?: string; description?: string; presentations?: Link[]; link?: Link;
   events?: { date: string; name: string; lines?: string }[];
-  image?: Image; audio?: string; audioLabel?: string; playlist?: string; tracksLabel?: string; tracks?: Link[];
+  image?: Image; audio?: string; audioLabel?: string; playlist?: string; tracksLabel?: string; tracks?: Link[]; upcoming?: string[];
 }
 export interface Upcoming { dateLabel: string; startDate: string; confirmed?: boolean; title: string; place?: string; city?: string; url?: string }
 export interface Gig { dateLabel: string; title: string; url?: string }
@@ -48,7 +48,7 @@ export const getSite = async (): Promise<Site> => {
   const today = new Date().toISOString().slice(0, 10);
   const ready = <T extends { image?: Image }>(item: T): T => (item.image && !find(Object.keys(photos), item.image.file) ? { ...item, image: undefined } : item);
   const past = site.upcoming.filter((u) => u.startDate < today).sort((a, b) => b.startDate.localeCompare(a.startDate));
-  return { ...site, works: site.works.map(ready), biography: ready(site.biography), upcoming: site.upcoming.filter((u) => u.startDate >= today), past: [...past, ...site.past] };
+  return { ...site, works: site.works.map((w) => ({ ...ready(w), upcoming: w.upcoming?.filter((d) => d.slice(0, 10).split('.').reverse().join('-') >= today) })), biography: ready(site.biography), upcoming: site.upcoming.filter((u) => u.startDate >= today), past: [...past, ...site.past] };
 };
 
 /** Lien dans un texte : [mot](https://adresse). */
