@@ -1,0 +1,59 @@
+---
+// L'écran d'entrée, sur l'accueil seulement : une fois par visite, à l'arrivée sur le site. Il ne revient ni d'une page à l'autre ni après un rechargement.
+// Il est en dehors de #main : en revenant sur l'accueil depuis une autre page, il n'est pas rejoué (Player.astro).
+import '@fontsource/jersey-10/latin-400.css'; // les pixels de Mors, comme sur /rest/
+import bare from '../assets/chains-moss/chain-2-bare.webp';
+import moss from '../assets/chains-moss/chain-2-moss.webp';
+import growth from '../assets/chains-moss/chain-2-growth.webp';
+interface Props { name: string }
+const { name } = Astro.props;
+---
+<dialog class="enter" aria-label={name}>
+  <p class="enter-name" aria-hidden="true">{name}</p>
+  <div class="enter-chain" aria-hidden="true"><img data-src={bare.src} data-moss={moss.src} data-growth={growth.src} data-duration="14000" data-ratio={bare.width / bare.height} alt="" /></div>
+  <button type="button"><span class="enter-key">Enter</span><span class="enter-tap">Tap to enter</span></button>
+</dialog>
+<script is:inline>
+  (() => {
+    const screen = document.querySelector('.enter');
+    // Nouvelle visite : arrivée par un lien extérieur ou par l'adresse (comme dans BrandChain.astro).
+    const arrived = performance.getEntriesByType('navigation')[0]?.type === 'navigate' && !document.referrer.startsWith(`${location.origin}/`);
+    if (!arrived || !screen.showModal) return screen.remove();
+    const img = screen.querySelector('img');
+    img.width = innerWidth < 600 ? 290 : 460;
+    img.height = Math.round(img.width / img.dataset.ratio);
+    img.src = img.dataset.src;
+    const bar = document.querySelector('meta[name="theme-color"]'); // la barre du navigateur, sur téléphone
+    const paper = bar.content;
+    bar.content = '#080a07';
+    const leave = () => {
+      if (screen.classList.contains('leave')) return;
+      screen.classList.add('leave');
+      bar.content = paper;
+      setTimeout(() => screen.close(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1800);
+    };
+    screen.querySelector('button').addEventListener('click', leave);
+    screen.addEventListener('cancel', (e) => { e.preventDefault(); leave(); }); // Échap
+    screen.addEventListener('close', () => { bar.content = paper; screen.remove(); });
+    screen.showModal();
+  })();
+</script>
+<style>
+  .enter { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: #080a07; color: var(--paper); transition: opacity 1.8s ease; }
+  .enter[open] { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .enter::backdrop { background: none; }
+  .enter.leave { opacity: 0; }
+  .enter-name { font-size: clamp(44px, 6vw, 68px); line-height: 1; font-weight: 700; font-style: italic; letter-spacing: -0.02em; animation: enter-in 1.4s 0.3s both; }
+  .enter-chain { margin-top: 20px; animation: enter-in 1.4s 0.1s both; }
+  .enter-chain :global(:is(img, canvas)) { display: block; max-width: none; }
+  button { margin-top: 48px; padding: 10px 16px; font: 27px/1 'Jersey 10', monospace; letter-spacing: 0.02em; animation: enter-in 0.8s 1.5s both, enter-pulse 2.2s 2.3s ease-in-out infinite alternate; }
+  button::after { content: ''; position: absolute; inset: 0; } /* tout l'écran est cliquable */
+  button:hover { color: inherit; }
+  button:focus-visible { outline: none; } /* le seul bouton de l'écran : pas besoin de le montrer du doigt */
+  .enter-tap { display: none; }
+  @media (hover: none) and (pointer: coarse) { .enter-key { display: none; } .enter-tap { display: inline; } }
+  :global(html:has(.enter[open]:not(.leave))) { overflow: hidden; }
+  @keyframes enter-in { from { opacity: 0; } }
+  @keyframes enter-pulse { to { opacity: 0.3; } }
+  @media (prefers-reduced-motion: reduce) { .enter, .enter * { animation: none; transition: none; } }
+</style>

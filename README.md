@@ -40,6 +40,10 @@ Toutes les photos ont un léger voile de la couleur du fond. Pour l'alléger sur
 
 Les différentes tailles et l’image de partage sont créées automatiquement. Rien ne s’affiche tant que le fichier n’est pas dans le dossier.
 
+### L'écran d'entrée
+
+En arrivant sur l'accueil, un écran sombre montre « Fake Moss », une chaîne que la mousse gagne, et « Enter » (« Tap to enter » sur téléphone). On le voit une fois par visite : il ne revient pas en changeant de page ni en rechargeant, seulement quand on quitte le site et qu'on y revient. Un lien direct vers une autre page ne le montre pas. Tout est dans `src/components/Enter.astro`.
+
 ### Les chaînes
 
 Chaque titre de page (sauf l'accueil) est posé sur une chaîne de `src/assets/chains-moss`, tirée au sort à chaque chargement. Les pages Contact et Biography en ont une deuxième, différente : entre Bookings et les réseaux, et à la fin du texte. Sur l'accueil, deux chaînes différentes, tirées au sort de la même façon avec en plus celles de `chains-moss/home`, encadrent la liste des œuvres : la première œuvre de `site.json` s'affiche tout en haut, dans le menu Works, avant Releases et Collaborations, et les suivantes entre les deux chaînes. Position, décalage et opacité : `.chain` dans `src/styles/global.css`.

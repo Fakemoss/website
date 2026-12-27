@@ -154,7 +154,8 @@ const grow = async (img: HTMLImageElement) => {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // La petite chaîne sous « Fake Moss » donne son heure de départ ; les autres partent de zéro à chaque page.
   const start = Number(img.dataset.start) || Date.now();
-  const progress = () => Math.min(1, Math.max(0, (Date.now() - start) / DURATION));
+  const duration = Number(img.dataset.duration) || DURATION; // plus court sur l'écran d'entrée
+  const progress = () => Math.min(1, Math.max(0, (Date.now() - start) / duration));
   let time = still ? 1 : progress();
   paint(time);
   show(0, 0);
