@@ -1,7 +1,7 @@
 // La page cachée /rest/ : le minotaure, son dialogue, la musique et la mousse qui pousse pendant qu'elle joue.
 import { navigate } from 'astro:transitions/client';
 
-interface Rest { audio?: string; fast: Record<number, string | undefined>; title: string; intro: string[]; question: string; accepted: string; refused: string; end: string[]; error: string; images: string[] }
+interface Rest { audio?: string; fast: Record<number, string | undefined>; title: string; intro: string[]; question: string; accepted: string; angry: Record<number, string[]>; refused: string; end: string[]; error: string; images: string[] }
 
 const MOSS = ['#7d8c50', '#8d9b5c', '#a0ac6e', '#b0ba81', '#bfc896']; // sur la page
 const BODY = ['#2f3a1d', '#435127', '#5b6c36', '#7a8a47', '#9dab61']; // sur le minotaure et la chaîne
@@ -185,12 +185,13 @@ const start = async (root: HTMLElement) => {
   let wanted = 1;
   let over = false;
   const where = () => live.currentTime * pace;
-  const label = () => (pause.textContent = live.paused ? 'Play' : wanted > 1 ? `×${wanted}` : 'Pause');
+  let back = 0; // de retour à la vitesse normale : « ×1 » pendant 2 secondes, puis « Pause »
+  const label = () => (pause.textContent = live.paused ? 'Play' : wanted > 1 || back ? `×${wanted}` : 'Pause');
   const failing = () => { if (live.paused || live.error) failed(); };
   pause.addEventListener('click', () => {
     if (live.paused) void live.play().catch(failed);
     else if (locked > 1) lock(1); // le bouton montre « ×2 » : il ramène à la vitesse normale
-    else live.pause();
+    else if (!back) live.pause();
   }, { signal });
   audio.addEventListener('error', () => { if (live === audio) failing(); }, { signal });
   for (const player of players) {
@@ -202,6 +203,7 @@ const start = async (root: HTMLElement) => {
     player.addEventListener('ended', () => {
       if (player !== live || over) return;
       over = true;
+      hush();
       pause.hidden = true;
       holds.forEach((hold) => (hold.hidden = true));
       tell(rest.end, () => navigate('/'));
@@ -270,9 +272,53 @@ const start = async (root: HTMLElement) => {
   let locked = 1; // la vitesse gardée par un double clic
   let pressing = 0;
   let held = false; // l'appui est devenu long
+  let twice = false; // un deuxième appui juste après un clic au même endroit : un double clic, même si le doigt s'attarde
   let tapped = { rate: 0, at: 0 };
+  /* Quand on accélère, Mors s'énerve : ses phrases (`angry`, dans site.json) montent d'un ton à chaque vitesse, et partent toutes seules.
+     Leur ordre est tiré au sort à chaque visite. Chacune n'est dite qu'une fois, et recliquer pendant qu'il parle ne relance rien ; une autre vitesse, elle, le fait réagir aussitôt. */
+  const [angry, said, unsaid, aloud] = ['[data-angry]', '[data-said]', '[data-unsaid]', '[data-angry-full]'].map((s) => $(s)) as HTMLElement[];
+  const left: Record<number, string[]> = {}; // ce qu'il n'a pas encore dit
+  for (const rate in rest.angry) left[rate] = [...rest.angry[rate]];
+  let scolding = 0; // la vitesse dont il se plaint en ce moment
+  let horns = 0; // le haut de Mors à l'écran, en pixels
+  let saying = 0;
+  const hush = () => { clearInterval(saying); angry.hidden = true; scolding = 0; };
+  /** Juste au-dessus de ses cornes, sans toucher « Fake Moss ». */
+  const above = () => {
+    const box = angry.getBoundingClientRect();
+    const name = document.querySelector('.top .brand')?.getBoundingClientRect();
+    const lowest = name && box.left < name.right + 12 ? name.bottom + 24 : 18;
+    angry.style.top = `${Math.max(lowest, horns - box.height - 12)}px`;
+  };
+  const scold = (rate: number) => {
+    if (!left[rate]?.length || rate === scolding) return;
+    const [line] = left[rate].splice(Math.floor(Math.random() * left[rate].length), 1);
+    scolding = rate;
+    clearInterval(saying);
+    let n = still ? line.length : 0;
+    const show = () => { [said.textContent, unsaid.textContent] = [line.slice(0, n), line.slice(n)]; };
+    show();
+    aloud.textContent = line;
+    angry.classList.remove('furious');
+    angry.hidden = false;
+    above();
+    if (rate === 6) angry.classList.add('furious');
+    const letter = rate === 6 ? LETTER / 2 : LETTER; // en ×6, il crie : les mots sortent deux fois plus vite
+    const stay = line.length + Math.round(3500 / letter); // la phrase entière reste 3,5 secondes
+    saying = window.setInterval(() => {
+      if (++n <= line.length) show();
+      else if (n > stay + (still ? line.length : 0)) hush();
+    }, letter);
+    timers.add(saying);
+  };
   const speed = (rate: number) => {
     if (!tracks[rate]) return;
+    if (rate > wanted) scold(rate);
+    if (rate > 1 || wanted > 1) {
+      clearTimeout(back);
+      back = rate > 1 || live.paused ? 0 : window.setTimeout(() => { back = 0; label(); }, 2000);
+      timers.add(back);
+    }
     wanted = rate;
     label();
     void follow();
@@ -283,6 +329,7 @@ const start = async (root: HTMLElement) => {
   const press = (rate: number) => {
     if (pressing || !resting) return;
     held = false;
+    twice = tapped.rate === rate && performance.now() - tapped.at < 500;
     const n = plus(rate);
     if (tracks[n] && tracks[n] !== live && !busy && !live.paused) place(n); // il se charge déjà pendant l'appui
     pressing = window.setTimeout(() => {
@@ -297,15 +344,15 @@ const start = async (root: HTMLElement) => {
     pressing = 0;
     if (held) speed(locked);
   };
-  /** Fin d'un appui : s'il était court, c'est un clic, et deux de suite au même endroit font un double clic. */
+  /** Fin d'un appui : un double clic garde ou enlève la vitesse. */
   const lift = (rate: number) => {
-    const short = pressing && !held;
-    release();
-    if (!short || live.paused || !talk.hidden) return;
-    const now = performance.now();
-    const twice = tapped.rate === rate && now - tapped.at < 450;
-    tapped = { rate: twice ? 0 : rate, at: now };
-    if (twice) lock(on(rate) ? locked / rate : locked * rate);
+    if (!pressing) return;
+    const able = !live.paused && talk.hidden;
+    tapped = { rate: able && !held && !twice ? rate : 0, at: performance.now() };
+    if (!able || !twice) return release();
+    clearTimeout(pressing);
+    pressing = 0;
+    lock(on(rate) ? locked / rate : locked * rate);
   };
   for (const hold of holds) {
     const rate = hold.dataset.hold === 'chain' ? 3 : 2;
@@ -344,6 +391,8 @@ const start = async (root: HTMLElement) => {
     Object.assign(canvas.style, { width: `${w * scale}px`, height: `${h * scale}px` });
     const [x, y] = [Math.round(w / 2 - mw / 2), Math.floor(floor / scale) - mh];
     const feet = y + mh;
+    horns = y * scale;
+    if (!angry.hidden) above();
     const area = (hold: HTMLElement, left: number, top: number, wide: number, high: number) => Object.assign(hold.style, { left: `${left * scale}px`, top: `${top * scale}px`, width: `${wide * scale}px`, height: `${high * scale}px` });
     area(holds[0], x, y, mw, mh);
     area(holds[1], 0, feet - chain.height - 7, x + 56, chain.height + 12);
