@@ -4,7 +4,7 @@ import type { ImageMetadata } from 'astro';
 import content from '../content/site.json';
 
 export interface Link { label: string; url?: string }
-export interface Image { file: string; alt?: string; credit?: string; /** Voile de la couleur du fond, 0.25 par défaut, moins pour une photo très sombre. */ veil?: number; /** Photo au dos, de même format : un clic retourne la première. */ back?: Image }
+export interface Image { file: string; alt?: string; credit?: string; /** Voile de la couleur du fond, 0.25 par défaut, moins pour une photo très sombre. */ veil?: number; /** Partie gardée au recadrage en 3:4 : « gauche-droite haut-bas », 50% 50% par défaut. */ focus?: string; /** Photos suivantes : un clic retourne la photo et montre la suivante. */ more?: Image[] }
 export interface Work {
   title: string; slug: string; group: 'previous' | 'collaboration'; year?: string; explicit?: boolean;
   facts?: string[]; text?: string; description?: string; presentations?: Link[]; link?: Link;
@@ -47,7 +47,8 @@ export const audio = (file: string) => {
 export const getSite = async (): Promise<Site> => {
   const site = content as unknown as Site;
   const today = new Date().toISOString().slice(0, 10);
-  const ready = <T extends { image?: Image }>(item: T): T => (item.image && !find(Object.keys(photos), item.image.file) ? { ...item, image: undefined } : item);
+  const there = ({ file }: Image) => !!find(Object.keys(photos), file);
+  const ready = <T extends { image?: Image }>(item: T): T => (item.image ? { ...item, image: there(item.image) ? { ...item.image, more: item.image.more?.filter(there) } : undefined } : item);
   const past = site.upcoming.filter((u) => u.startDate < today).sort((a, b) => b.startDate.localeCompare(a.startDate));
   return { ...site, works: site.works.map((w) => ({ ...ready(w), upcoming: w.upcoming?.filter((d) => d.slice(0, 10).split('.').reverse().join('-') >= today) })), biography: ready(site.biography), upcoming: site.upcoming.filter((u) => u.startDate >= today), past: [...past, ...site.past] };
 };
