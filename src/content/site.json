@@ -56,10 +56,7 @@
       "image": {
         "file": "one-night-only.jpg",
         "alt": "Green toilets with two rows of white urinals and, taped to the closed door at the end, a portrait of a person in a black lace balaclava",
-        "back": {
-          "file": "one-night-only-2.jpg",
-          "alt": "A person seen from behind in an Apolemia T-shirt, standing in an open green toilet cubicle, next to a door with the same portrait taped to it"
-        }
+        "more": [{ "file": "one-night-only-2.jpg", "alt": "A person seen from behind in an Apolemia T-shirt, standing in an open green toilet cubicle, next to a door with the same portrait taped to it" }]
       },
       "audioLabel": "Trailer"
     },
@@ -332,10 +329,13 @@
       },
       "events": [],
       "image": {
-        "file": "relics.jpg",
+        "file": "relics-2.jpg",
         "veil": 0.15,
-        "focus": "25% 50%",
-        "alt": "A performer in metal armour, one arm outstretched, holding a glowing tube of light in the mouth, in deep blue light"
+        "alt": "A performer in profile, standing in front of an audience in the dark, ringed by long rays of white light",
+        "more": [
+          { "file": "relics-3.jpg", "veil": 0.15, "alt": "A performer in a pale mask, incense sticks smoking in the mouth, reaching towards a hanging sculpture of dark horns" },
+          { "file": "relics.jpg", "veil": 0.15, "focus": "25% 50%", "alt": "A performer in metal armour, one arm outstretched, holding a glowing tube of light in the mouth, in deep blue light" }
+        ]
       }
     },
     {
