@@ -483,7 +483,7 @@
     "hint": "(Volume up)",
     "accepted": "Then lay down your burdens. The temple sings for those who rest.",
     "refused": "They all say that. Go. You know where the chain leads.",
-    "end": ["An eternity has passed. Out there, only 25 minutes. Your strength is restored.", "Time to go back to the outside world."],
+    "end": ["An eternity has passed. Out there, only 25 minutes. Your strength is restored.", "Go, before the moss takes you too."],
     "error": "The song sleeps too deeply to be woken. Return later, traveller."
   }
 }
