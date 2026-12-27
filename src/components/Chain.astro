@@ -3,9 +3,13 @@
 // Elle apparaît nue, puis sa mousse la gagne très lentement. Trois images superposées par chaîne :
 // -bare (nue), -moss (couverte de mousse) et -growth (l'ordre de pousse : le noir en premier, le blanc en dernier).
 import type { ImageMetadata } from 'astro';
-// `href` : la chaîne devient un lien discret (page cachée /rest/).
+import gate from '../assets/rest/gate.png';
+import gate2x from '../assets/rest/gate@2x.png';
+// `href` : la chaîne devient un lien discret (page cachée /rest/), et la souris un portail en pixels.
 interface Props { home?: boolean; href?: string; label?: string }
 const { home, href, label } = Astro.props;
+// Pointe au bord gauche de l'image : un curseur qui dépasse de la fenêtre serait remplacé par la main.
+const cursor = `cursor: url(${gate.src}) 2 51, pointer; cursor: image-set(url(${gate.src}) 1x, url(${gate2x.src}) 2x) 2 51, pointer`;
 const files = home
   ? import.meta.glob<{ default: ImageMetadata }>('../assets/chains-moss/**/*.webp', { eager: true })
   : import.meta.glob<{ default: ImageMetadata }>('../assets/chains-moss/*.webp', { eager: true });
@@ -18,7 +22,7 @@ const chains = Object.entries(files).filter(([name]) => name.endsWith('-bare.web
   height: Math.round(height / 3)
 }));
 ---
-{href ? <div class="chain"><a href={href} aria-label={label}></a></div> : <div class="chain" aria-hidden="true"></div>}
+{href ? <div class="chain"><a href={href} aria-label={label} style={cursor}></a></div> : <div class="chain" aria-hidden="true"></div>}
 <script is:inline data-astro-rerun define:vars={{ chains }}>
   const free = chains.filter(({ src }) => !document.querySelector(`.chain img[src="${src}"]`));
   const chain = free[Math.floor(Math.random() * free.length)];
