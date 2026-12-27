@@ -481,7 +481,7 @@
     "yes": "Rest",
     "no": "Not yet",
     "accepted": "Then lay down your burdens. Nothing will reach you while I stand guard.",
-    "refused": "As you wish, traveller. Go back the way you came. The moss can wait, and so can I.",
+    "refused": "So be it, traveller. They all say that. Go. You know where the chain leads.",
     "end": ["25 minutes have passed. Your strength is restored.", "Time to go back to the outside world."],
     "error": "The song sleeps too deeply to be woken. Return later, traveller."
   }
