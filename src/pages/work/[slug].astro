@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import Dated from '../../components/Dated.astro';
 import Listen from '../../components/Listen.astro';
 import Picture from '../../components/Picture.astro';
 import Prose from '../../components/Prose.astro';
@@ -31,19 +32,19 @@ const og = work.image && new URL(`/og/${work.slug}.jpg`, Astro.site).href;
         {!!work.tracks?.length && (
           <section class="dates">
             <h2 class="label">{work.tracksLabel}</h2>
-            <ul>{work.tracks.map((t) => <li>{t.url ? <a href={t.url}>{t.label}</a> : t.label}</li>)}</ul>
+            <ul>{work.tracks.map((t) => <li>{t.url ? <a href={t.url}><Dated text={t.label} /></a> : <Dated text={t.label} />}</li>)}</ul>
           </section>
         )}
         {!!work.upcoming?.length && (
           <section class="dates">
             <h2 class="label">Upcoming</h2>
-            <ul>{work.upcoming.map((d) => <li>{d}</li>)}</ul>
+            <ul>{work.upcoming.map((d) => <li><Dated text={d} /></li>)}</ul>
           </section>
         )}
         {!!work.presentations?.length && (
           <section class="dates">
             <h2 class="label">Previous presentations</h2>
-            <ul>{work.presentations.map((d) => <li>{d.url ? <a href={d.url}>{d.label}</a> : d.label}</li>)}</ul>
+            <ul>{work.presentations.map((d) => <li>{d.url ? <a href={d.url}><Dated text={d.label} /></a> : <Dated text={d.label} />}</li>)}</ul>
           </section>
         )}
         {work.link?.url && <p class="out"><a href={work.link.url}>{work.link.label}</a></p>}
