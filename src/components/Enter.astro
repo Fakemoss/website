@@ -31,7 +31,44 @@ const { name } = Astro.props;
       if (screen.classList.contains('leave')) return;
       screen.classList.add('leave');
       bar.content = paper;
-      setTimeout(() => screen.close(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1800);
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) screen.close(); else open();
+    };
+    // On entre dans le jeu : le noir s'ouvre depuis le centre en gros pixels, et une fine lisière de mousse passe devant.
+    const open = () => {
+      const [cell, time] = [innerWidth < 600 ? 10 : 14, 1900]; // taille d'un pixel, et durée en ms
+      const moss = ['#2f3a1d', '#5b6c36', '#8d9b5c', '#b0ba81']; // les verts de la page de Mors
+      const [w, h] = [Math.ceil(innerWidth / cell), Math.ceil(innerHeight / cell)];
+      const canvas = Object.assign(document.createElement('canvas'), { className: 'enter-pixels', width: w, height: h });
+      canvas.style.cssText = `width: ${w * cell}px; height: ${h * cell}px`;
+      const ctx = canvas.getContext('2d');
+      const phase = Math.random() * 6.28;
+      const cells = Array.from({ length: w * h }, (_, i) => {
+        const [x, y] = [i % w, Math.floor(i / w)];
+        const [dx, dy] = [(x + 0.5) / w * 2 - 1, (y + 0.5) / h * 2 - 1];
+        const lobes = Math.sin(x * 0.21 + phase) * Math.cos(y * 0.27 - phase) + 0.6 * Math.sin(x * 0.09 - y * 0.13 + phase * 2);
+        return { x, y, at: Math.max(0, Math.hypot(dx, dy) / 1.42 * 0.7 + lobes * 0.06 + Math.random() * 0.12) };
+      });
+      const last = Math.max(...cells.map(({ at }) => at)) + 0.13;
+      const draw = (front) => {
+        ctx.clearRect(0, 0, w, h);
+        for (const { x, y, at } of cells) {
+          const age = Math.floor((front - at) / 0.03);
+          if (age >= moss.length) continue;
+          ctx.fillStyle = age < 0 ? '#080a07' : moss[age];
+          ctx.fillRect(x, y, 1, 1);
+        }
+      };
+      draw(-1);
+      screen.prepend(canvas);
+      const begin = performance.now();
+      const step = (now) => {
+        const t = Math.max(0, now - begin) / time;
+        if (t >= 1) return screen.close();
+        draw((t * t * (3 - 2 * t)) * (last + 0.1) - 0.1);
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+      setTimeout(() => screen.open && screen.close(), time + 1500); // au cas où l'onglet passe en arrière-plan
     };
     screen.querySelector('button').addEventListener('click', leave);
     screen.addEventListener('cancel', (e) => { e.preventDefault(); leave(); }); // Échap
@@ -40,21 +77,25 @@ const { name } = Astro.props;
   })();
 </script>
 <style>
-  .enter { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: #080a07; color: var(--paper); transition: opacity 1.8s ease; }
+  .enter { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: #080a07; color: var(--paper); }
   .enter[open] { display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .enter::backdrop { background: none; }
-  .enter.leave { opacity: 0; }
+  .enter.leave { background: none; }
+  .enter.leave > :not(:global(.enter-pixels)) { animation: enter-out 0.7s ease-in both; }
+  .enter :global(.enter-pixels) { position: absolute; left: 0; top: 0; max-width: none; image-rendering: pixelated; }
+  .enter > :not(:global(.enter-pixels)) { position: relative; }
   .enter-name { font-size: clamp(44px, 6vw, 68px); line-height: 1; font-weight: 700; font-style: italic; letter-spacing: -0.02em; animation: enter-in 1.4s 0.3s both; }
   .enter-chain { margin-top: 20px; animation: enter-in 1.4s 0.1s both; }
   .enter-chain :global(:is(img, canvas)) { display: block; max-width: none; }
-  button { margin-top: 48px; padding: 10px 16px; font: 27px/1 'Jersey 10', monospace; letter-spacing: 0.02em; animation: enter-in 0.8s 1.5s both, enter-pulse 2.2s 2.3s ease-in-out infinite alternate; }
-  button::after { content: ''; position: absolute; inset: 0; } /* tout l'écran est cliquable */
+  button { -webkit-tap-highlight-color: transparent; margin-top: 48px; padding: 10px 16px; font: 27px/1 'Jersey 10', monospace; letter-spacing: 0.02em; animation: enter-in 0.8s 1.5s both, enter-pulse 2.2s 2.3s ease-in-out infinite alternate; }
+  button::after { content: ''; position: fixed; inset: 0; } /* tout l'écran est cliquable */
   button:hover { color: inherit; }
   button:focus-visible { outline: none; } /* le seul bouton de l'écran : pas besoin de le montrer du doigt */
   .enter-tap { display: none; }
   @media (hover: none) and (pointer: coarse) { .enter-key { display: none; } .enter-tap { display: inline; } }
   :global(html:has(.enter[open]:not(.leave))) { overflow: hidden; }
   @keyframes enter-in { from { opacity: 0; } }
+  @keyframes enter-out { to { opacity: 0; scale: 1.12; } }
   @keyframes enter-pulse { to { opacity: 0.3; } }
   @media (prefers-reduced-motion: reduce) { .enter, .enter * { animation: none; transition: none; } }
 </style>
