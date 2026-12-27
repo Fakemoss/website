@@ -453,7 +453,7 @@
     "name": "Minotaur",
     "audio": "Fake_Moss_-_Alay.mp3",
     "title": "Alay",
-    "intro": ["Oh. You followed the chain.", "I am the Minotaur. I have been guarding this place for a while."],
+    "intro": ["Oh. You followed the chain.", "I never thought you’d find me. I have been guarding this place for a while."],
     "question": "Would you like to rest for the next 25 minutes?",
     "yes": "Yes",
     "no": "No",
