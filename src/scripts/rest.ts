@@ -70,7 +70,7 @@ class Layer {
 const start = async (root: HTMLElement) => {
   const rest: Rest = JSON.parse(root.dataset.rest!);
   const $ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
-  const [talk, full, typed, choice, pause] = ['.talk', '[data-full]', '[data-typed]', '[data-choice]', '[data-pause]'].map((s) => $(s)) as HTMLElement[];
+  const [talk, full, typed, choice, hint, pause] = ['.talk', '[data-full]', '[data-typed]', '[data-choice]', '[data-hint]', '[data-pause]'].map((s) => $(s)) as HTMLElement[];
   const canvas = $<HTMLCanvasElement>('canvas');
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const life = new AbortController();
@@ -145,7 +145,7 @@ const start = async (root: HTMLElement) => {
   const failed = () => {
     if (!resting) return;
     resting = false;
-    pause.hidden = true;
+    pause.hidden = hint.hidden = true;
     say(rest.error, ask);
   };
   $('[data-yes]').addEventListener('click', () => {
@@ -154,8 +154,9 @@ const start = async (root: HTMLElement) => {
     if (audio.error) audio.load();
     audio.play().catch((e: Error) => { if (e.name !== 'AbortError') failed(); });
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: rest.title, artist: 'Fake Moss' });
-    const leave = () => { if (resting) { talk.hidden = true; pause.hidden = false; } };
+    const leave = () => { if (resting) { talk.hidden = hint.hidden = true; pause.hidden = false; } };
     say(rest.accepted, leave);
+    hint.hidden = false; // la musique commence : « (Volume up) »
     timers.add(window.setTimeout(() => { if (after === leave) leave(); }, 8000));
   }, { signal });
   $('[data-no]').addEventListener('click', () => {
