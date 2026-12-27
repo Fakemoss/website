@@ -8,8 +8,7 @@ import gate2x from '../assets/rest/gate@2x.png';
 // `href` : la chaîne devient un lien discret (page cachée /rest/), et la souris un portail en pixels.
 interface Props { home?: boolean; href?: string; label?: string }
 const { home, href, label } = Astro.props;
-// Pointe au bord gauche de l'image : un curseur qui dépasse de la fenêtre serait remplacé par la main.
-const cursor = `cursor: url(${gate.src}) 2 51, pointer; cursor: image-set(url(${gate.src}) 1x, url(${gate2x.src}) 2x) 2 51, pointer`;
+const cursor = `cursor: url(${gate.src}) 12 13, pointer; cursor: image-set(url(${gate.src}) 1x, url(${gate2x.src}) 2x) 12 13, pointer`;
 const files = home
   ? import.meta.glob<{ default: ImageMetadata }>('../assets/chains-moss/**/*.webp', { eager: true })
   : import.meta.glob<{ default: ImageMetadata }>('../assets/chains-moss/*.webp', { eager: true });
