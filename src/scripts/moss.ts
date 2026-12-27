@@ -2,6 +2,7 @@
 const DURATION = 120000; // temps pour que la mousse couvre la chaîne, en ms
 const SOFT = 0.32; // part de ce temps que met chaque brin à apparaître
 const SMALL = 0.4; // ampleur du mouvement de la petite chaîne sous « Fake Moss », 1 pour les autres
+const LINK = { force: 2.3, speed: 1.6 }; // la chaîne qui mène à la page cachée bouge plus, et plus vite
 const EASE = 3000; // le mouvement commence en douceur
 
 /** Bruit doux entre -1 et 1, qui varie selon la position et le temps. */
@@ -31,7 +32,8 @@ const grow = async (img: HTMLImageElement) => {
   const chain = Object.assign(document.createElement('canvas'), { width: w, height: h });
   const ctx = chain.getContext('2d')!;
   const size = img.closest('.brand-chain') ? SMALL : 1;
-  const pad = Math.ceil(3 * size);
+  const { force, speed } = img.closest('.chain a') ? LINK : { force: size, speed: 1 };
+  const pad = Math.ceil(3 * force);
   const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h + 2 * pad * ratio });
   Object.assign(canvas.style, { width: `${img.getAttribute('width')}px`, position: 'relative', top: `${-pad}px`, marginBottom: `${-2 * pad}px` });
   const view = canvas.getContext('2d')!;
@@ -61,10 +63,10 @@ const grow = async (img: HTMLImageElement) => {
   const ripple = (now: number, strength: number) => {
     // Chaque partie dérive à son propre rythme, de côté et en hauteur.
     const move = (x: number) => {
-      const [at, force] = [x / ratio / size, strength * size * ratio];
+      const [at, reach, t] = [x / ratio / size, strength * force * ratio, now * speed];
       return [
-        force * 1.8 * side(at / 150, now / 5200) * Math.min(1, x / w * 8, (1 - x / w) * 8),
-        force * (2 * rise(at / 120, now / 3600) + 0.6 * detail(at / 55, now / 2500))
+        reach * 1.8 * side(at / 150, t / 5200) * Math.min(1, x / w * 8, (1 - x / w) * 8),
+        reach * (2 * rise(at / 120, t / 3600) + 0.6 * detail(at / 55, t / 2500))
       ];
     };
     view.clearRect(0, 0, canvas.width, canvas.height);
