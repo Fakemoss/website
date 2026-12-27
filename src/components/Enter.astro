@@ -22,6 +22,7 @@ const { name } = Astro.props;
     const img = screen.querySelector('img');
     img.width = innerWidth < 600 ? 290 : 460;
     img.height = Math.round(img.width / img.dataset.ratio);
+    img.parentElement.style.width = `${img.width}px`; // reste centrée même quand l'image décroche
     img.src = img.dataset.src;
     const bar = document.querySelector('meta[name="theme-color"]'); // la barre du navigateur, sur téléphone
     const paper = bar.content;
