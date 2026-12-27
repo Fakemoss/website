@@ -155,7 +155,12 @@ const start = async (root: HTMLElement) => {
     say(rest.accepted, leave);
     timers.add(window.setTimeout(() => { if (after === leave) leave(); }, 8000));
   }, { signal });
-  $('[data-no]').addEventListener('click', () => say(rest.refused, ask), { signal });
+  $('[data-no]').addEventListener('click', () => {
+    // Il raccompagne le visiteur : au clic, ou tout seul un peu après sa phrase.
+    const back = () => { after = null; void navigate('/biography/'); };
+    say(rest.refused, back);
+    timers.add(window.setTimeout(() => { if (after === back) back(); }, 8000));
+  }, { signal });
   pause.addEventListener('click', () => { if (audio.paused) void audio.play().catch(failed); else audio.pause(); }, { signal });
   for (const type of ['play', 'pause']) audio.addEventListener(type, () => (pause.textContent = audio.paused ? 'Play' : 'Pause'), { signal });
   audio.addEventListener('error', failed, { signal });
