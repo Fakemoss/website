@@ -15,7 +15,7 @@ const { settings, biography } = site;
     <div class="columns">
       <div class="text">
         <div class="prose"><Prose text={biography.text} /></div>
-        <Chain />
+        <Chain href="/rest/" label="Follow the chain" />
       </div>
       {biography.image && <Picture image={biography.image} label={`${settings.realName} aka ${settings.artistName}`} tint />}
     </div>

@@ -9,8 +9,8 @@ import BrandChain from '../components/BrandChain.astro';
 import Player from '../components/Player.astro';
 import { getSite } from '../lib/content';
 
-interface Props { title?: string; description?: string; image?: string; schema?: object | object[]; noindex?: boolean }
-const { title, description, image, schema, noindex } = Astro.props;
+interface Props { title?: string; description?: string; image?: string; schema?: object | object[]; noindex?: boolean; bare?: boolean }
+const { title, description, image, schema, noindex, bare } = Astro.props;
 const { settings } = await getSite();
 const name = `${settings.realName} aka ${settings.artistName}`;
 const fullTitle = title ? `${title} | ${name}` : settings.seoTitle;
@@ -47,10 +47,10 @@ const here = Astro.url.pathname;
     <a class="skip" href="#main">Skip to content</a>
     <header class="top">
       {here === '/' ? <h1><a class="brand" href="/" aria-current="page">{settings.artistName}<BrandChain /></a></h1> : <a class="brand" href="/">{settings.artistName}<BrandChain /></a>}
-      <nav aria-label="Main">
+      {!bare && <nav aria-label="Main">
         <a href="/biography/" aria-current={here === '/biography/' ? 'page' : undefined}>Bio</a>
         <a href="/contact/" aria-current={here === '/contact/' ? 'page' : undefined}>Contact</a>
-      </nav>
+      </nav>}
     </header>
     <main id="main"><slot /></main>
     <Player />

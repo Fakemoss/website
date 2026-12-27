@@ -40,6 +40,8 @@ Chaque titre de page (sauf l'accueil) est posé sur une chaîne de `src/assets/c
 
 Une petite chaîne, toujours la même, souligne « Fake Moss » sur toutes les pages (`src/components/BrandChain.astro`). Sa mousse a son propre temps : elle continue de page en page et après un rechargement, reste au maximum une fois couverte, et repart de zéro à la visite suivante.
 
+La chaîne à la fin de Biography mène à une page cachée, `/rest/` : un minotaure en pixels propose 25 minutes de repos en musique, et la mousse envahit la page pendant l'écoute. Ses phrases et le nom du fichier audio (dans `public/audio`) sont dans `rest`, dans `site.json` ; le dessin et la pousse dans `src/scripts/rest.ts`, les images dans `src/assets/rest`. Elle n'est ni dans le plan du site ni dans Google.
+
 La chaîne apparaît nue, puis se couvre lentement de mousse. La durée se règle en haut de `src/scripts/moss.ts`. Chaque chaîne a donc trois images de même taille, exactement superposées : `-bare` (nue), `-moss` (couverte) et `-growth` (ordre de pousse, du noir au blanc). Pour retirer une chaîne, supprimer ses trois fichiers. Les images d'origine sont gardées dans `src/assets/chains` et `src/assets/chains-home` ; le site ne les utilise plus.
 
 ### Ajouter un morceau

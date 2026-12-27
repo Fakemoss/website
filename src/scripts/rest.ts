@@ -1,0 +1,266 @@
+// La page cachée /rest/ : le minotaure, son dialogue, la musique et la mousse qui pousse pendant qu'elle joue.
+import { navigate } from 'astro:transitions/client';
+
+interface Rest { audio?: string; title: string; intro: string[]; question: string; accepted: string; refused: string; end: string; error: string; images: string[] }
+
+const MOSS = ['#7d8c50', '#8d9b5c', '#a0ac6e', '#b0ba81', '#bfc896']; // sur la page
+const BODY = ['#2f3a1d', '#435127', '#5b6c36', '#7a8a47', '#9dab61']; // sur le minotaure et la chaîne
+const WAIST = 88; // la respiration bouge les lignes au-dessus
+const LETTER = 38; // temps entre deux lettres, en ms
+
+const load = async (src: string) => {
+  const image = Object.assign(new Image(), { src });
+  await image.decode();
+  return image;
+};
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const [mossRgb, bodyRgb] = [MOSS, BODY].map((ramp) => ramp.map(rgb));
+
+/** Hasard toujours identique, pour que la mousse repousse au même endroit après un redimensionnement. */
+const hash = (x: number, y: number, seed: number) => {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+const noise = (x: number, y: number, size: number, seed: number) => {
+  const [a, b] = [x / size, y / size], [i, j] = [Math.floor(a), Math.floor(b)];
+  const s = (t: number) => t * t * (3 - 2 * t), [u, v] = [s(a - i), s(b - j)];
+  const mix = (p: number, q: number, t: number) => p + (q - p) * t;
+  return mix(mix(hash(i, j, seed), hash(i + 1, j, seed), u), mix(hash(i, j + 1, seed), hash(i + 1, j + 1, seed), u), v);
+};
+/** Relief en petits coussins : distance au centre le plus proche, sur une grille irrégulière. */
+const mound = (x: number, y: number, size: number, seed: number) => {
+  const [i, j] = [Math.floor(x / size), Math.floor(y / size)];
+  let near = 9;
+  for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) near = Math.min(near, Math.hypot(x / size - a - hash(a, b, seed), (y / size - b - hash(a, b, seed + 20)) * 1.2));
+  return Math.sqrt(Math.max(0, 1 - near * near));
+};
+const cushion = (x: number, y: number) => mound(x + noise(x, y, 5, 12) * 5, y + noise(x, y, 5, 13) * 5, 11, 1) * 0.62 + noise(x, y, 4, 2) * 0.2 + hash(x, y, 3) * 0.18;
+
+/** Une image dont les pixels sont recouverts un à un, dans l'ordre de pousse. */
+class Layer {
+  canvas = document.createElement('canvas');
+  ctx: CanvasRenderingContext2D;
+  data: ImageData;
+  private steps: { at: number; i: number; color: number[] }[] = [];
+  private done = 0;
+  constructor(width: number, height: number, draw?: (ctx: CanvasRenderingContext2D) => void) {
+    Object.assign(this.canvas, { width, height });
+    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
+    this.ctx.imageSmoothingEnabled = false;
+    draw?.(this.ctx);
+    this.data = this.ctx.getImageData(0, 0, width, height);
+  }
+  filled(x: number, y: number) { return this.data.data[(y * this.canvas.width + x) * 4 + 3] > 0; }
+  light(x: number, y: number) { const i = (y * this.canvas.width + x) * 4, d = this.data.data; return (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255; }
+  plan(x: number, y: number, at: number, color: number[]) { this.steps.push({ at, i: (y * this.canvas.width + x) * 4, color }); }
+  sort() { this.steps.sort((a, b) => a.at - b.at); }
+  grow(progress: number) {
+    const from = this.done;
+    while (this.done < this.steps.length && this.steps[this.done].at <= progress) {
+      const { i, color } = this.steps[this.done++];
+      this.data.data.set([color[0], color[1], color[2], 255], i);
+    }
+    if (this.done === from) return false;
+    this.ctx.putImageData(this.data, 0, 0);
+    return true;
+  }
+}
+
+const start = async (root: HTMLElement) => {
+  const rest: Rest = JSON.parse(root.dataset.rest!);
+  const $ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+  const [talk, full, typed, choice, pause] = ['.talk', '[data-full]', '[data-typed]', '[data-choice]', '[data-pause]'].map((s) => $(s)) as HTMLElement[];
+  const canvas = $<HTMLCanvasElement>('canvas');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const life = new AbortController();
+  const { signal } = life;
+  const timers = new Set<number>();
+  const audio = new Audio();
+  audio.preload = 'none';
+
+  document.addEventListener('astro:before-swap', () => {
+    life.abort();
+    timers.forEach(clearInterval);
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
+  }, { once: true });
+
+  // Une musique lancée ailleurs sur le site s'arrête en entrant.
+  document.querySelector<HTMLElement>('[data-player-close]')?.click();
+
+  /* ---- Dialogue ---- */
+  let after: (() => void) | null = null;
+  let typing = 0;
+  let text = '';
+  const finish = () => {
+    clearInterval(typing);
+    timers.delete(typing);
+    typing = 0;
+    typed.textContent = text;
+    if (after) talk.classList.add('ready');
+    else choice.hidden = false;
+  };
+  /** `then` : ce qui suit au clic. Sans lui, la phrase est une question. */
+  const say = (line: string, then: (() => void) | null) => {
+    clearInterval(typing);
+    [text, after] = [line, then];
+    talk.hidden = false;
+    talk.classList.remove('ready');
+    choice.hidden = true;
+    full.textContent = line;
+    typed.textContent = '';
+    if (still) { finish(); return; }
+    let n = 0;
+    typing = window.setInterval(() => {
+      typed.textContent = line.slice(0, ++n);
+      if (n >= line.length) finish();
+    }, LETTER);
+    timers.add(typing);
+  };
+  const advance = () => { if (typing) finish(); else after?.(); };
+  const ask = () => say(rest.question, null);
+
+  talk.addEventListener('click', (e) => { if (!(e.target as Element).closest('[data-choice] button')) advance(); }, { signal });
+  document.addEventListener('keydown', (e) => {
+    if (talk.hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!choice.hidden && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+      e.preventDefault();
+      $(document.activeElement === $('[data-no]') || !choice.contains(document.activeElement) && e.key === 'ArrowLeft' ? '[data-yes]' : '[data-no]').focus();
+    } else if ((e.key === 'Enter' || e.key === ' ') && !(e.target as Element).closest('a, button')) {
+      e.preventDefault();
+      if (choice.hidden) advance(); else if (!e.repeat) $('[data-yes]').click();
+    }
+  }, { signal });
+
+  /* ---- Musique ---- */
+  let resting = false;
+  const failed = () => {
+    if (!resting) return;
+    resting = false;
+    pause.hidden = true;
+    say(rest.error, ask);
+  };
+  $('[data-yes]').addEventListener('click', () => {
+    resting = true;
+    if (rest.audio && !audio.src) audio.src = rest.audio;
+    if (audio.error) audio.load();
+    audio.play().catch((e: Error) => { if (e.name !== 'AbortError') failed(); });
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: rest.title, artist: 'Fake Moss' });
+    const leave = () => { if (resting) { talk.hidden = true; pause.hidden = false; } };
+    say(rest.accepted, leave);
+    timers.add(window.setTimeout(() => { if (after === leave) leave(); }, 8000));
+  }, { signal });
+  $('[data-no]').addEventListener('click', () => say(rest.refused, ask), { signal });
+  pause.addEventListener('click', () => { if (audio.paused) void audio.play().catch(failed); else audio.pause(); }, { signal });
+  for (const type of ['play', 'pause']) audio.addEventListener(type, () => (pause.textContent = audio.paused ? 'Play' : 'Pause'), { signal });
+  audio.addEventListener('error', failed, { signal });
+  audio.addEventListener('ended', () => {
+    pause.hidden = true;
+    say(rest.end, () => navigate('/'));
+  }, { signal });
+  const progress = () => (audio.ended ? 1 : audio.duration ? Math.min(1, audio.currentTime / audio.duration) : 0);
+
+  const greet = (i = 0) => (i < rest.intro.length ? say(rest.intro[i], () => greet(i + 1)) : ask());
+  greet();
+
+  /* ---- Scène : dessinée en petit, agrandie sans lissage ---- */
+  const [open, closed, chain] = await Promise.all(rest.images.map(load));
+  if (signal.aborted) return;
+  const ctx = canvas.getContext('2d')!;
+  const [mw, mh] = [open.width, open.height];
+  let scene: { page: Layer; body: Layer; x: number; y: number } | null = null;
+
+  const build = () => {
+    const [vw, vh] = [document.documentElement.clientWidth, innerHeight];
+    const style = getComputedStyle(talk);
+    const box = parseFloat(style.minHeight) + parseFloat(style.bottom);
+    const floor = vh - box - 26;
+    const scale = Math.max(1, Math.min(6, Math.floor((floor - 58) / mh), Math.floor(vw / (mw + 6))));
+    const [w, h] = [Math.ceil(vw / scale), Math.ceil(vh / scale)];
+    Object.assign(canvas, { width: w, height: h });
+    Object.assign(canvas.style, { width: `${w * scale}px`, height: `${h * scale}px` });
+    const [x, y] = [Math.round(w / 2 - mw / 2), Math.floor(floor / scale) - mh];
+    const feet = y + mh;
+
+    const page = new Layer(w, h, (c) => {
+      // La chaîne arrive du bord gauche de l'écran et s'arrête entre ses pieds.
+      const top = feet - chain.height - 1;
+      const link = 118; // partie de la chaîne sans maillon cassé
+      const right = x + 56;
+      c.drawImage(chain, right - chain.width, top);
+      for (let left = right - chain.width; left > 0; left -= link - 7) c.drawImage(chain, 0, 0, link, chain.height, left - link + 7, top, link, chain.height);
+    });
+    const body = new Layer(mw, mh, (c) => c.drawImage(open, 0, 0));
+
+    const header = Math.ceil(64 / scale);
+    const far = Math.hypot(w / 2, feet - header);
+    for (let py = 0; py < h; py++) {
+      for (let px = 0; px < w; px++) {
+        const c = cushion(px, py);
+        const away = Math.hypot((px - w / 2) * 0.92, py > feet ? (py - feet) * 1.6 : feet - py) / far;
+        const at = 0.015 + away * 0.8 + noise(px, py, 17, 4) * 0.12 + noise(px, py, 4, 5) * 0.05;
+        if (page.filled(px, py)) { page.plan(px, py, at * 0.8, bodyRgb[Math.min(4, Math.floor(page.light(px, py) * 4.2 + c * 1.2))]); continue; }
+        if (py < header + noise(px, 0, 7, 6) * 5) continue; // « Fake Moss » reste lisible
+        const lit = c - cushion(px + 1, py + 2);
+        page.plan(px, py, at, mossRgb[Math.max(0, Math.min(4, Math.round(1.9 + lit * 4.5 + (c - 0.62) * 3.4)))]);
+        // Quelques tiges brunes, comme sur la vraie mousse.
+        if (hash(px, py, 7) < 0.0035 && py > header + 12) {
+          const tall = 3 + Math.floor(hash(px, py, 8) * 4);
+          for (let k = 0; k < tall; k++) page.plan(px, py - k, Math.min(0.995, at + 0.05 + k * 0.004), rgb(k === tall - 1 ? '#8a5a2c' : '#a88a54'));
+        }
+      }
+    }
+    for (let py = 0; py < mh; py++) {
+      for (let px = 0; px < mw; px++) {
+        if (!body.filled(px, py)) continue;
+        const face = Math.hypot((px - 30.5) / 7.5, (py - 28) / 6.5) + (noise(px, py, 3, 14) - 0.5) * 0.35 < 1;
+        if (face) continue; // son visage reste visible
+        const at = 0.03 + ((mh - py) / mh) * 0.74 + noise(px, py, 9, 10) * 0.16 + noise(px, py, 3, 11) * 0.05;
+        body.plan(px, py, at, bodyRgb[Math.min(4, Math.floor(body.light(px, py) * 3.6 + cushion(px, py) * 1.3))]);
+      }
+    }
+    page.sort();
+    body.sort();
+    scene = { page, body, x, y };
+  };
+
+  let shown = '';
+  const draw = (force = false) => {
+    if (!scene) return;
+    const { page, body, x, y } = scene;
+    const now = performance.now();
+    const p = progress();
+    const grown = [page.grow(p), body.grow(p)].some(Boolean);
+    const breath = still ? 0 : Number(now % 5200 > 2600);
+    const blink = !still && now % 6100 < 220;
+    const look = `${breath}${blink}`;
+    if (!force && !grown && look === shown) return;
+    shown = look;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(page.canvas, 0, 0);
+    ctx.fillStyle = 'rgb(0 0 0 / 0.16)';
+    ctx.fillRect(x + 6, y + mh - 2, mw - 12, 2);
+    ctx.fillRect(x + 14, y + mh, mw - 28, 1);
+    ctx.drawImage(body.canvas, 0, WAIST, mw, mh - WAIST, x, y + WAIST, mw, mh - WAIST);
+    ctx.drawImage(body.canvas, 0, 0, mw, WAIST, x, y + breath, mw, WAIST);
+    if (blink) ctx.drawImage(closed, 24, 23, 14, 4, x + 24, y + 23 + breath, 14, 4);
+  };
+
+  build();
+  draw(true);
+  timers.add(window.setInterval(draw, 200));
+  let wait = 0;
+  addEventListener('resize', () => { clearTimeout(wait); wait = window.setTimeout(() => { if (!signal.aborted) { build(); draw(true); } }, 150); }, { signal });
+};
+
+const init = () => {
+  const root = document.querySelector<HTMLElement>('[data-rest]:not([data-started])');
+  if (!root) return;
+  root.dataset.started = '';
+  start(root).catch(console.error); // sans les images, le dialogue et la musique marchent quand même
+};
+document.addEventListener('astro:page-load', init);
+init(); // en venant d'une autre page, ce script peut arriver après « page-load »
