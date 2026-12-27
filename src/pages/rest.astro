@@ -1,0 +1,52 @@
+---
+// Page cachée : on y arrive par la chaîne en bas de la page Biography. Les textes et la musique sont dans `rest`, dans site.json.
+import Base from '../layouts/Base.astro';
+import '@fontsource/jersey-10/latin-400.css';
+import open from '../assets/rest/minotaur.png';
+import closed from '../assets/rest/minotaur-closed.png';
+import chain from '../assets/rest/chain.png';
+import { audio, getSite } from '../lib/content';
+const { rest } = await getSite();
+---
+<Base title="Rest" noindex bare>
+  <div class="rest" data-rest={JSON.stringify({ ...rest, audio: audio(rest.audio), images: [open.src, closed.src, chain.src] })}>
+    <h1 class="sr">Rest</h1>
+    <canvas aria-hidden="true"></canvas>
+    <section class="talk" aria-label={rest.name}>
+      <p class="talk-name">{rest.name}</p>
+      <p class="sr" aria-live="polite" data-full></p>
+      <p class="talk-text" aria-hidden="true" data-typed></p>
+      <div class="talk-choice" data-choice hidden>
+        <button type="button" data-yes>{rest.yes}</button>
+        <button type="button" data-no>{rest.no}</button>
+      </div>
+      <button class="talk-next" type="button" data-next aria-label="Continue"></button>
+    </section>
+    <button class="rest-pause" type="button" data-pause hidden>Pause</button>
+    <script>
+      // Ici et pas en fin de fichier : d'une page à l'autre, seuls l'en-tête et le contenu sont remplacés (Player.astro).
+      import '../scripts/rest';
+    </script>
+  </div>
+</Base>
+
+<style is:global>
+  .rest canvas { position: fixed; left: 0; top: 0; image-rendering: pixelated; pointer-events: none; }
+  .talk, .rest-pause { font-family: 'Jersey 10', monospace; font-size: 27px; line-height: 1.2; }
+  .talk { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(660px, 100vw - 32px); min-height: 134px; padding: 24px 28px 18px; background: var(--paper); border: 4px solid var(--ink); cursor: pointer; }
+  .talk[hidden], .talk [hidden], .rest-pause[hidden] { display: none; }
+  .talk-name { position: absolute; left: 20px; top: -21px; padding: 2px 12px; background: var(--paper); border: 4px solid var(--ink); font-size: 22px; }
+  .talk-choice { display: flex; gap: 12px; margin-top: 2px; }
+  .talk-choice button { min-height: 44px; padding: 0 16px 0 0; }
+  .talk-choice button::before { content: ''; display: inline-block; width: 9px; height: 15px; margin-right: 10px; background: currentColor; clip-path: polygon(0 0, 33% 0, 33% 20%, 67% 20%, 67% 40%, 100% 40%, 100% 60%, 67% 60%, 67% 80%, 33% 80%, 33% 100%, 0 100%); }
+  .talk-choice button:hover { color: inherit; }
+  .talk-choice:has([data-no]:is(:hover, :focus)) [data-yes]::before, .talk-choice [data-no]:not(:hover, :focus)::before { opacity: 0; }
+  .talk-next { position: absolute; right: 10px; bottom: 6px; width: 44px; height: 36px; visibility: hidden; }
+  .talk-next::before { content: ''; display: block; width: 20px; height: 12px; margin: auto; background: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 33%, 80% 33%, 80% 67%, 60% 67%, 60% 100%, 40% 100%, 40% 67%, 20% 67%, 20% 33%, 0 33%); animation: talk-next 1s steps(2, jump-none) infinite alternate; }
+  .talk.ready .talk-next { visibility: visible; }
+  .rest-pause { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); min-width: 96px; min-height: 44px; padding: 0 14px; font-size: 22px; }
+  .rest-pause:hover { color: inherit; }
+  @keyframes talk-next { to { transform: translateY(4px); } }
+  @media (max-width: 600px) { .talk { bottom: 16px; min-height: 164px; padding-inline: 20px; } .talk-name { left: 12px; } }
+  @media (prefers-reduced-motion: reduce) { .talk-next::before { animation: none; } }
+</style>

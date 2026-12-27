@@ -6,5 +6,5 @@ export default defineConfig({
   trailingSlash: 'always',
   // Mise en page incluse dans chaque page : elle ne peut pas manquer pendant une mise en ligne.
   build: { inlineStylesheets: 'always' },
-  integrations: [sitemap()]
+  integrations: [sitemap({ filter: (page) => !page.endsWith('/rest/') })]
 });
