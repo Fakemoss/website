@@ -6,6 +6,7 @@ import roman from '@fontsource-variable/libre-franklin/files/libre-franklin-lati
 import italic from '@fontsource-variable/libre-franklin/files/libre-franklin-latin-wght-italic.woff2?url';
 import { ClientRouter } from 'astro:transitions';
 import BrandChain from '../components/BrandChain.astro';
+import Enter from '../components/Enter.astro';
 import Player from '../components/Player.astro';
 import { getSite } from '../lib/content';
 
@@ -44,6 +45,7 @@ const here = Astro.url.pathname;
     <ClientRouter />
   </head>
   <body>
+    {here === '/' && <Enter name={settings.artistName} />}
     <a class="skip" href="#main">Skip to content</a>
     <header class="top">
       {here === '/' ? <h1><a class="brand" href="/" aria-current="page">{settings.artistName}<BrandChain /></a></h1> : <a class="brand" href="/">{settings.artistName}<BrandChain /></a>}
