@@ -1,9 +1,9 @@
 // La mousse qui gagne lentement les chaînes, et la vague qui les parcourt (Chain.astro et BrandChain.astro).
+import { sways } from './sway';
+
 const DURATION = 120000; // temps pour que la mousse couvre la chaîne, en ms
 const SOFT = 0.32; // part de ce temps que met chaque brin à apparaître
-const WAVE = { height: 1.5, length: 260 }; // de part et d'autre de la position de repos, et d'une crête à l'autre, en px
-const SMALL = { height: 0.6, length: 90 }; // la petite chaîne sous « Fake Moss »
-const PERIOD = 7000; // temps d'une vague, en ms
+const SMALL = 0.4; // ampleur du mouvement de la petite chaîne sous « Fake Moss », 1 pour les autres
 const EASE = 3000; // le mouvement commence en douceur
 
 const load = async (src: string) => {
@@ -20,8 +20,8 @@ const grow = async (img: HTMLImageElement) => {
   // La chaîne et sa mousse sont peintes à part ; le canvas visible la recopie avec la vague, et un peu de marge en haut et en bas.
   const chain = Object.assign(document.createElement('canvas'), { width: w, height: h });
   const ctx = chain.getContext('2d')!;
-  const wave = img.closest('.brand-chain') ? SMALL : WAVE;
-  const pad = Math.ceil(wave.height) + 1;
+  const size = img.closest('.brand-chain') ? SMALL : 1;
+  const pad = Math.ceil(3 * size);
   const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h + 2 * pad * ratio });
   Object.assign(canvas.style, { width: `${img.getAttribute('width')}px`, position: 'relative', top: `${-pad}px`, marginBottom: `${-2 * pad}px` });
   const view = canvas.getContext('2d')!;
@@ -46,14 +46,20 @@ const grow = async (img: HTMLImageElement) => {
     ctx.putImageData(out, 0, 0);
   };
 
-  const phase = Math.random() * 6.28;
-  /** Recopie la chaîne par fines colonnes, chacune à la hauteur de la vague. */
+  const sway = sways[(new URLSearchParams(location.search).get('m') ?? 'a') as keyof typeof sways](size, w / ratio);
+  /** Recopie la chaîne par fines colonnes, chacune un peu déplacée. Les deux bouts ne bougent pas de côté. */
   const ripple = (now: number, strength: number) => {
-    const at = (x: number, length: number, period: number) => Math.sin(6.283 * (x / ratio / length - now / period) + phase);
+    const at = sway(now);
+    const move = (x: number) => {
+      const [side, lift] = at(x / ratio);
+      return [side * strength * ratio * Math.min(1, x / w * 8, (1 - x / w) * 8), lift * strength * ratio];
+    };
     view.clearRect(0, 0, canvas.width, canvas.height);
+    let [side, lift] = move(0);
     for (let x = 0; x < w; x += 4) {
-      const lift = strength * wave.height * (0.7 * at(x, wave.length, PERIOD) + 0.3 * at(x, wave.length * 0.58, PERIOD * 1.6));
-      view.drawImage(chain, x, 0, 4, h, x, (pad + lift) * ratio, 4, h);
+      const [after, up] = move(Math.min(w, x + 4));
+      view.drawImage(chain, x - side, 0, 4 + side - after, h, x, pad * ratio + lift, 4, h);
+      [side, lift] = [after, up];
     }
   };
 
