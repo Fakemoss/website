@@ -19,8 +19,8 @@ const { rest } = await getSite();
       <div class="talk-choice" data-choice hidden>
         <button type="button" data-yes>{rest.yes}</button>
         <button type="button" data-no>{rest.no}</button>
-        <span class="talk-hint">{rest.hint}</span>
       </div>
+      <p class="talk-hint" data-hint hidden>{rest.hint}</p>
       <button class="talk-next" type="button" data-next aria-label="Continue"></button>
     </section>
     <button class="rest-pause" type="button" data-pause hidden>Pause</button>
@@ -37,18 +37,19 @@ const { rest } = await getSite();
   .talk { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(660px, 100vw - 32px); min-height: 134px; padding: 24px 28px 18px; background: var(--paper); border: 4px solid var(--ink); cursor: pointer; }
   .talk[hidden], .talk [hidden], .rest-pause[hidden] { display: none; }
   .talk-name { position: absolute; left: 20px; top: -21px; padding: 2px 12px; background: var(--paper); border: 4px solid var(--ink); font-size: 22px; }
-  .talk-choice { display: flex; flex-wrap: wrap; gap: 0 12px; white-space: nowrap; margin-top: 2px; }
+  .talk-choice { display: flex; gap: 12px; margin-top: 2px; }
   .talk-choice button { min-height: 44px; padding: 0 16px 0 0; }
   .talk-choice button::before { content: ''; display: inline-block; width: 9px; height: 15px; margin-right: 10px; background: currentColor; clip-path: polygon(0 0, 33% 0, 33% 20%, 67% 20%, 67% 40%, 100% 40%, 100% 60%, 67% 60%, 67% 80%, 33% 80%, 33% 100%, 0 100%); }
   .talk-choice button:hover { color: inherit; }
   .talk-choice:has([data-no]:is(:hover, :focus)) [data-yes]::before, .talk-choice [data-no]:not(:hover, :focus)::before { opacity: 0; }
-  .talk-hint { align-self: center; margin-left: auto; font-size: 20px; color: var(--grey); }
+  .talk-hint { position: absolute; left: 28px; bottom: 12px; font-size: 20px; color: var(--grey); }
+  .talk:has(.talk-hint:not([hidden])) { padding-bottom: 42px; }
   .talk-next { position: absolute; right: 10px; bottom: 6px; width: 44px; height: 36px; visibility: hidden; }
   .talk-next::before { content: ''; display: block; width: 20px; height: 12px; margin: auto; background: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 33%, 80% 33%, 80% 67%, 60% 67%, 60% 100%, 40% 100%, 40% 67%, 20% 67%, 20% 33%, 0 33%); animation: talk-next 1s steps(2, jump-none) infinite alternate; }
   .talk.ready .talk-next { visibility: visible; }
   .rest-pause { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); min-width: 96px; min-height: 44px; padding: 0 14px; font-size: 22px; }
   .rest-pause:hover { color: inherit; }
   @keyframes talk-next { to { transform: translateY(4px); } }
-  @media (max-width: 600px) { .talk { bottom: 16px; min-height: 164px; padding-inline: 20px; } .talk-name { left: 12px; } }
+  @media (max-width: 600px) { .talk { bottom: 16px; min-height: 164px; padding-inline: 20px; } .talk-name { left: 12px; } .talk-hint { left: 20px; } }
   @media (prefers-reduced-motion: reduce) { .talk-next::before { animation: none; } }
 </style>
