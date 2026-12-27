@@ -35,6 +35,74 @@ const { name } = Astro.props;
       open();
     };
 
+    /** Des racines qui poussent depuis « Enter » vers des points semés sur tout l'écran, comme de vraies racines vers l'eau. Rend leurs tronçons, prêts à dessiner. */
+    const grow = ([x0, y0], w, h, thin) => {
+      const far = Math.hypot(Math.max(x0, w - x0), Math.max(y0, h - y0));
+      const pace = Math.max(8, far / 75);
+      const nodes = [];
+      const add = (x, y, from, dx, dy) => nodes.push({ x, y, from, dx, dy, long: from ? from.long + Math.hypot(x - from.x, y - from.y) : 0, pull: from?.pull, load: 0, hair: false });
+      const turn = Math.random() * 6.3;
+      for (let i = 0; i < 7; i++) {
+        const a = turn + (i + Math.random() * 0.6) * 0.9;
+        const heart = nodes[add(x0, y0, null, Math.cos(a), Math.sin(a)) - 1];
+        heart.pull = 0.8 + Math.random() * 0.4; // chaque grande racine se retire à son rythme
+        add(x0 + Math.cos(a) * pace, y0 + Math.sin(a) * pace, heart, Math.cos(a), Math.sin(a));
+      }
+      const spot = () => [(Math.random() * 1.16 - 0.08) * w, (Math.random() * 1.16 - 0.08) * h];
+      const pools = Array.from({ length: 16 }, spot); // l'eau est surtout dans quelques poches : des touffes et des vides, rien de régulier
+      let water = Array.from({ length: 620 }, (_, i) => {
+        const [x, y] = i % 3 ? pools[i % 16].map((v) => v + (Math.random() + Math.random() + Math.random() - 1.5) * far * 0.3) : spot();
+        return { x, y, near: null, d: Infinity };
+      });
+      let seen = 0;
+      for (let round = 0; round < 160 && water.length; round++) {
+        const fresh = nodes.slice(seen);
+        seen = nodes.length;
+        const pulls = new Map();
+        water = water.filter((drop) => {
+          for (const n of fresh) {
+            const d = Math.hypot(drop.x - n.x, drop.y - n.y);
+            if (d < drop.d) [drop.d, drop.near] = [d, n];
+          }
+          if (drop.d < pace * 1.6) return false;
+          const sum = pulls.get(drop.near) ?? [0, 0];
+          pulls.set(drop.near, [sum[0] + (drop.x - drop.near.x) / drop.d, sum[1] + (drop.y - drop.near.y) / drop.d]);
+          return true;
+        });
+        for (const [n, [px, py]] of pulls) {
+          const l = Math.hypot(px, py) || 1;
+          const bend = 1.1 * Math.sin(n.long / (pace * 2.3) + n.pull * 50) + 0.9 * Math.sin(n.long / (pace * 5.7) + n.x * 0.02) + (Math.random() - 0.5) * 1.8; // elle serpente
+          const [dx, dy] = [n.dx * 0.9 + px / l - (py / l) * bend * 0.6, n.dy * 0.9 + py / l + (px / l) * bend * 0.6];
+          const m = Math.hypot(dx, dy) || 1;
+          add(n.x + (dx / m) * pace, n.y + (dy / m) * pace, n, dx / m, dy / m);
+        }
+      }
+      // Les radicelles : de petits poils fins sur les côtés.
+      for (const n of nodes.slice(14)) {
+        if (Math.random() > 0.7) continue;
+        let [at, a] = [n, Math.atan2(n.dy, n.dx) + (Math.random() < 0.5 ? -1 : 1) * (0.6 + Math.random() * 0.7)];
+        for (let i = 1 + Math.random() * 4; i > 0; i--) {
+          a += (Math.random() - 0.5) * 0.9;
+          at = nodes[add(at.x + Math.cos(a) * pace * 0.6, at.y + Math.sin(a) * pace * 0.6, at, 0, 0) - 1];
+          at.hair = true;
+        }
+      }
+      // Plus une racine en porte d'autres, plus elle est épaisse.
+      const order = nodes.filter((n) => n.from).sort((a, b) => b.long - a.long);
+      for (const n of order) {
+        n.load ||= 1;
+        if (!n.hair) n.from.load += n.load;
+      }
+      for (const n of nodes) n.knot = 0.75 + Math.random() * 0.55; // des nœuds et des creux
+      const thick = (n) => n.knot * (n.hair ? thin * 0.6 : thin * (0.6 + 0.5 * Math.sqrt(n.load)));
+      const longest = order[0].long;
+      return new Float32Array(order.flatMap((n) => {
+        const a = n.from.from ? n.from : { ...n.from, load: n.load, knot: 1 };
+        const line = [a.x, a.y, n.x, n.y, Math.min(thick(a), thick(n) * 1.6), thick(n), (a.long / longest) * n.pull, (n.long / longest) * n.pull];
+        return [[0, -1], [0, 1], [1, -1], [1, -1], [0, 1], [1, 1]].flatMap((corner) => [...line, ...corner]);
+      }));
+    };
+
     /** L'écran devient de l'encre, aspirée par « Enter ». Rend la fonction qui dessine, ou rien si l'appareil ne sait pas faire. */
     const ink = () => {
       const [w, h] = [innerWidth, innerHeight];
@@ -42,7 +110,8 @@ const { name } = Astro.props;
       const make = (k, name = '') => Object.assign(document.createElement('canvas'), { className: name, width: Math.ceil(w * k), height: Math.ceil(h * k) });
       const canvas = make(ratio, 'enter-ink');
       const gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false });
-      if (!gl) return;
+      const most = gl?.getExtension('EXT_blend_minmax');
+      if (!most) return;
 
       // Deux images du moment du clic, sur fond transparent : le nom et la chaîne, qui sont aspirés, et « Enter », qui ne bouge pas.
       const [look, mouth] = [make(ratio), make(ratio)];
@@ -79,58 +148,68 @@ const { name } = Astro.props;
         // D'où vient ce qui est maintenant en p : tout rétrécit vers « Enter » en ondulant.
         vec2 source(vec2 p, float force) {
           vec2 w = p / 230. + seed;
-          vec2 sway = 90. * (vec2(noise(w + t * .4), noise(w + 31. - t * .35)) - .5) * smoothstep(0., .2, q);
+          vec2 sway = 70. * (vec2(noise(w + t * .4), noise(w + 31. - t * .35)) - .5) * smoothstep(0., .2, q);
           return start + (p - start + sway * smoothstep(0., 160., length(p - start))) * (1. + force * q * q);
-        }`;
-      const compile = (source) => {
+        }
+        // La taille de la masse noire autour de « Enter ».
+        float body() { return mix(1.36, .045, pow(smoothstep(-.2, .7, q), .85)) - .12 * smoothstep(.8, 1., q); }`;
+      const compile = (source, vertex = 'attribute vec2 a; void main() { gl_Position = vec4(a, 0., 1.); }', names = ['a']) => {
         const program = gl.createProgram();
-        for (const [type, text] of [[gl.VERTEX_SHADER, 'attribute vec2 a; void main() { gl_Position = vec4(a, 0., 1.); }'], [gl.FRAGMENT_SHADER, `${common.replaceAll('VARIANT', window.VAR ?? 1)}${source.replaceAll('VARIANT', window.VAR ?? 1)}`]]) {
+        for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, source]]) {
           const shader = gl.createShader(type);
-          gl.shaderSource(shader, text);
+          gl.shaderSource(shader, common + text);
           gl.compileShader(shader);
           gl.attachShader(program, shader);
         }
-        gl.bindAttribLocation(program, 0, 'a');
+        names.forEach((name, i) => gl.bindAttribLocation(program, i, name));
         gl.linkProgram(program);
         return gl.getProgramParameter(program, gl.LINK_STATUS) && program;
       };
-      // 1. La densité de l'encre, calculée en petit : elle se retire des bords, en filaments étirés vers le centre.
-      const flow = compile(`
-        float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.; a *= .5; } return s; }
+      // Les deux premiers dessins écrivent, pour chaque point, à combien de pixels il est à l'intérieur du noir ; le plus grand l'emporte.
+      // 1. La masse noire, qui se retire des bords et met les racines à nu.
+      const mass = compile(`
         void main() {
           vec2 p = vec2(gl_FragCoord.x, size.y * scale - gl_FragCoord.y) / scale;
-          vec2 u = (source(p, VARIANT == 2 ? .5 : .9) - start) / clamp(min(size.x, size.y) / 3., 150., 250.) + seed;
-          float d = length(p - start) / reach();
-          float dense;
-          if (VARIANT == 1) { // encre qui se replie
-            vec2 f = vec2(fbm(u + vec2(0., t * .16)), fbm(u + vec2(5.2, 1.3 - t * .14)));
-            vec2 g = vec2(fbm(u * 1.3 + 2.6 * f + vec2(1.7 + t * .12, 9.2)), fbm(u * 1.3 + 2.6 * f + vec2(8.3, 2.8 - t * .1)));
-            float n = fbm(u * 1.25 + 3. * g);
-            float s = mix(1.35, -.12, pow(q, .8)) - d - (n - .47) * mix(1.7, .5, q);
-            dense = 6. * smoothstep(-.02, .4, s) + .9 * smoothstep(-.4, .1, s) * smoothstep(.34, .64, n);
-          } else if (VARIANT == 2) { // liquide épais
-            vec2 f = vec2(noise(u * .8 + t * .25), noise(u * .8 + vec2(5.2, 1.3 - t * .22)));
-            float n = .72 * noise(u * .9 + 1.6 * f) + .28 * noise(u * 2.1 + 1.2 * f + 4.);
-            float s = mix(1.4, -.1, pow(q, .8)) - d - (n - .47) * mix(1.7, .3, q);
-            dense = 6. * smoothstep(0., .09, s);
-          } else { // racines
-            vec2 f = vec2(fbm(u * .9 + t * .06), fbm(u * .9 + vec2(5.2, 1.3 - t * .05)));
-            float a = abs(noise(u * 1.1 + 2.2 * f) - .5) * 2., b = abs(noise(u * 2.6 + 2.4 * f + 11.) - .5) * 2.;
-            float gap = min(a, b * .8 + .16);
-            float s = mix(1.85, -.06, pow(q, .65)) - d - pow(gap, .6) * mix(1.5, 1.1, q);
-            dense = 6. * smoothstep(0., .16, s) + .5 * smoothstep(-.3, .05, s);
-          }
-          dense = mix(6., dense, smoothstep(0., .06, q)) * (1. - smoothstep(.94, 1., q));
-          gl_FragColor = vec4(sqrt(dense / 7.), 0., 0., 1.);
+          vec2 u = (p - start) / 170. * (1. + .7 * q) + seed;
+          vec2 f = vec2(noise(u + t * .3), noise(u + vec2(5.2, 1.3 - t * .25)));
+          float n = .6 * noise(u * 1.1 + 1.8 * f) + .28 * noise(u * 2.6 + 2. * f + 4.) + .12 * noise(u * 6. + 3. * f);
+          float s = (body() - length(p - start) / reach() - (n - .5) * mix(1.1, .12, smoothstep(0., .7, q))) * reach();
+          gl_FragColor = vec4(.5 + mix(40., s * .5, smoothstep(0., .05, q)) / 40.);
         }`);
-      // 2. L'encre à l'écran. Plus elle est fine, plus elle laisse passer le vert, comme une vraie encre diluée.
+      // 2. Les racines, qui s'amincissent et se rétractent par la pointe.
+      const roots = compile(`
+        varying vec2 at; varying vec4 ab; varying vec4 wide;
+        void main() {
+          vec2 v = ab.zw - ab.xy;
+          float k = clamp(dot(at - ab.xy, v) / max(dot(v, v), .01), 0., 1.);
+          gl_FragColor = vec4(.5 + (mix(wide.x, wide.y, k) - distance(at, ab.xy + v * k)) / 40. - wide.z);
+        }`, `
+        attribute vec4 a; attribute vec4 b; attribute vec2 corner;
+        varying vec2 at; varying vec4 ab; varying vec4 wide;
+        void main() {
+          float tip = mix(1.35, -.12, smoothstep(.3, .97, q)); // jusqu'où vont encore les racines
+          vec2 left = clamp((tip - b.zw) / .2, 0., 1.);
+          vec2 d = vec2(distance(a.xy, start), distance(a.zw, start)) / reach();
+          vec2 near = smoothstep(-.3, .05, body() - d); // plus grosses là où elles sortent de la masse
+          vec2 w = b.xy * sqrt(left) * mix(1.35, .8, q) + 5. * near * near;
+          ab = a; wide = vec4(w, left.x > 0. ? 0. : 1., 0.);
+          vec2 way = normalize(a.zw - a.xy + .001);
+          float edge = max(w.x, w.y) + 7.;
+          at = (corner.x > .5 ? a.zw + way * edge : a.xy - way * edge) + vec2(-way.y, way.x) * corner.y * edge;
+          gl_Position = left.x > 0. ? vec4(at.x / size.x * 2. - 1., 1. - at.y / size.y * 2., 0., 1.) : vec4(2., 2., 0., 1.);
+        }`, ['a', 'b', 'corner']);
+      // 3. L'encre à l'écran, qui ondule. Plus elle est fine, plus elle laisse passer le vert, comme une vraie encre diluée.
       const paint = compile(`
         uniform sampler2D look, mouth, field;
         void main() {
           vec2 at = gl_FragCoord.xy / (size * scale);
           vec2 p = vec2(at.x, 1. - at.y) * size;
-          float dense = texture2D(field, at).r;
-          dense *= dense * 7. * (1. + .03 * (hash(gl_FragCoord.xy) - .5));
+          vec2 rim = min(p, size - p);
+          vec2 swayed = mix(p, source(p, 0.), smoothstep(0., 90., min(rim.x, rim.y))) / size;
+          float deep = (texture2D(field, vec2(swayed.x, 1. - swayed.y)).r - .5) * 40.;
+          deep = mix(20., deep, smoothstep(0., .05, q));
+          float dense = (1.7 * smoothstep(-1., 1.2, deep) + 5.3 * smoothstep(.7, 6., deep)) * mix(1., .55 + .9 * noise(p / 9. + seed), smoothstep(9., 3., deep)) * (1. + .03 * (hash(gl_FragCoord.xy) - .5));
+          dense *= 1. - smoothstep(.93, 1., q);
           vec3 through = exp(-dense * vec3(1.12, .97, 1.5));
           float alpha = 1. - min(through.r, through.b);
           vec3 color = vec3(.816, .859, .769) * (through - (1. - alpha)) + vec3(.031, .039, .027) * (1. - through);
@@ -141,14 +220,10 @@ const { name } = Astro.props;
           vec4 text = (pulled * (1. - still.a) + still) * smoothstep(.3, .9, alpha);
           gl_FragColor = vec4(text.rgb + color * (1. - text.a), text.a + alpha * (1. - text.a));
         }`);
-      if (!flow || !paint) return;
+      if (!mass || !roots || !paint) return;
 
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      const small = Math.min(1, 1000 / Math.max(w, h));
+      const small = Math.min(1, 1300 / Math.max(w, h));
       const [fw, fh] = [Math.ceil(w * small), Math.ceil(h * small)];
       [look, mouth, null].forEach((image, i) => {
         gl.activeTexture(gl.TEXTURE0 + i);
@@ -164,16 +239,26 @@ const { name } = Astro.props;
       });
       const target = gl.getParameter(gl.FRAMEBUFFER_BINDING);
       const seed = 3 + Math.random() * 40;
-      const passes = [[flow, target, fw, fh, small], [paint, null, canvas.width, canvas.height, ratio]].map(([program, buffer, pw, ph, scale]) => {
-        const place = (name) => gl.getUniformLocation(program, name);
-        gl.useProgram(program);
-        gl.uniform2f(place('size'), pw / scale, ph / scale);
+      const lines = grow(start, w, h, Math.max(0.9, 0.75 / small));
+      const passes = [
+        { program: mass, buffer: target, pw: fw, ph: fh, scale: small, shape: new Float32Array([-1, -1, 3, -1, -1, 3]), parts: [2] },
+        { program: roots, buffer: target, pw: fw, ph: fh, scale: small, shape: lines, parts: [4, 4, 2] },
+        { program: paint, buffer: null, pw: canvas.width, ph: canvas.height, scale: ratio, shape: new Float32Array([-1, -1, 3, -1, -1, 3]), parts: [2] },
+      ];
+      for (const pass of passes) {
+        const place = (name) => gl.getUniformLocation(pass.program, name);
+        gl.useProgram(pass.program);
+        gl.uniform2f(place('size'), pass.pw / pass.scale, pass.ph / pass.scale);
         gl.uniform2f(place('start'), ...start);
-        gl.uniform1f(place('scale'), scale);
+        gl.uniform1f(place('scale'), pass.scale);
         gl.uniform1f(place('seed'), seed);
         ['look', 'mouth', 'field'].forEach((name, i) => gl.uniform1i(place(name), i));
-        return { program, buffer, pw, ph, q: place('q'), t: place('t') };
-      });
+        [pass.q, pass.t, pass.points] = [place('q'), place('t'), gl.createBuffer()];
+        gl.bindBuffer(gl.ARRAY_BUFFER, pass.points);
+        gl.bufferData(gl.ARRAY_BUFFER, pass.shape, gl.STATIC_DRAW);
+        pass.stride = pass.parts.reduce((a, b) => a + b);
+      }
+      gl.blendEquation(most.MAX_EXT);
       const draw = (q, t) => {
         for (const pass of passes) {
           gl.bindFramebuffer(gl.FRAMEBUFFER, pass.buffer);
@@ -181,7 +266,14 @@ const { name } = Astro.props;
           gl.useProgram(pass.program);
           gl.uniform1f(pass.q, q);
           gl.uniform1f(pass.t, t);
-          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          gl.bindBuffer(gl.ARRAY_BUFFER, pass.points);
+          for (let i = 0, from = 0; i < 3; from += pass.parts[i++] ?? 0) {
+            if (!pass.parts[i]) { gl.disableVertexAttribArray(i); continue; }
+            gl.enableVertexAttribArray(i);
+            gl.vertexAttribPointer(i, pass.parts[i], gl.FLOAT, false, pass.stride * 4, from * 4);
+          }
+          gl[pass.program === roots ? 'enable' : 'disable'](gl.BLEND);
+          gl.drawArrays(gl.TRIANGLES, 0, pass.shape.length / pass.stride);
         }
       };
       draw(0, 0);
@@ -190,9 +282,9 @@ const { name } = Astro.props;
       return draw;
     };
 
-    // On entre : le noir se retire des bords, aspiré par « Enter », et les textes du site ondulent derrière avant de se poser.
+    // On entre : le noir se retire des bords, met à nu des racines qui se rétractent dans « Enter », et les textes du site ondulent derrière avant de se poser.
     const open = () => {
-      const time = 2000; // durée, en ms
+      const time = 2200; // durée, en ms
       const ease = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
       const rows = [...document.querySelectorAll('.top .brand, .top nav a, main summary, main .chain, main li')]
         .filter((el) => !el.matches('details:not([open]) li'))
@@ -214,8 +306,8 @@ const { name } = Astro.props;
       const step = (now) => {
         const past = Math.max(0, now - begin);
         if (past >= time) return screen.close();
-        const k = Math.min(1, past / (time * 0.85));
-        drain(0.65 * k + 0.35 * k * k, past / 600);
+        const k = Math.min(1, past / (time * 0.96));
+        drain(k, past / 700);
         float(past / time, past / 1000);
         requestAnimationFrame(step);
       };
