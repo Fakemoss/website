@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import Dated from '../../components/Dated.astro';
+import Linked from '../../components/Linked.astro';
 import Listen from '../../components/Listen.astro';
 import Picture from '../../components/Picture.astro';
 import Prose from '../../components/Prose.astro';
@@ -27,7 +28,7 @@ const og = work.image && new URL(`/og/${work.slug}.jpg`, Astro.site).href;
       : <Listen work={work} />}
     <div class="columns">
       <div class="text">
-        {!!work.facts?.length && <ul class="facts">{work.facts.map((f) => <li>{f}</li>)}</ul>}
+        {!!work.facts?.length && <ul class="facts">{work.facts.map((f) => <li><Linked text={f} /></li>)}</ul>}
         <div class="prose"><Prose text={work.text} /></div>
         {!!work.tracks?.length && (
           <section class="dates">

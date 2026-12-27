@@ -24,7 +24,7 @@ Connecter GitHub à Claude, puis demander par exemple :
 | `past` | Les dates passées (menu « Past Dates »), la plus récente en premier : `dateLabel` et `title` |
 | `biography` | La biographie |
 
-Dans les textes longs, `\n\n` sépare deux paragraphes et `[mot](https://adresse)` fait un lien. Une date passée va de « Next Dates » à « Past Dates » à la mise à jour suivante du site.
+Dans les textes longs, `\n\n` sépare deux paragraphes. Dans ces textes et dans les crédits (`facts`), `[mot](https://adresse)` fait un lien. Une date passée va de « Next Dates » à « Past Dates » à la mise à jour suivante du site.
 
 ### Ajouter une photo
 
