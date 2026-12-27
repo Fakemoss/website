@@ -471,6 +471,12 @@
       ]
     }
   },
+  "warning": {
+    "name": "! WARNING",
+    "text": "There's no coming back. Proceed?",
+    "yes": "Proceed",
+    "no": "Turn back"
+  },
   "rest": {
     "name": "Mors",
     "audio": "Fake_Moss_-_Alay.mp3",

@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import Chain from '../components/Chain.astro';
 import Title from '../components/Title.astro';
+import Warning from '../components/Warning.astro';
 import { getSite } from '../lib/content';
 import { artist } from '../lib/schema';
 const site = await getSite();
@@ -12,11 +13,12 @@ const { settings } = site;
     <Title>Contact</Title>
     <ul>
       {settings.email && <li><a href={`mailto:${settings.email}`}>Email</a></li>}
-      {settings.bookingEmail && <li><a href={`mailto:${settings.bookingEmail}`}>Bookings</a></li>}
+      {settings.bookingEmail && <li><a href={`mailto:${settings.bookingEmail}`} data-warning>Bookings</a></li>}
     </ul>
     <Chain />
     <ul>
       {(settings.socials ?? []).map((s) => <li><a href={s.url} rel="me">{s.label}</a></li>)}
     </ul>
+    {settings.bookingEmail && <Warning href={`mailto:${settings.bookingEmail}`} />}
   </div>
 </Base>

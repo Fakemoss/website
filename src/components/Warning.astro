@@ -1,0 +1,78 @@
+---
+// L'avertissement en pixels qui s'ouvre sur « Bookings », avant l'e-mail. Ses textes sont dans `warning`, dans site.json.
+// Sans JavaScript, le lien « Bookings » ouvre l'e-mail directement.
+import '../styles/pixel.css';
+import { getSite } from '../lib/content';
+interface Props { href: string }
+const { href } = Astro.props;
+const { warning } = await getSite();
+---
+<dialog class="warning" aria-labelledby="warning-name" aria-describedby="warning-text" tabindex="-1" autofocus>
+  <p class="talk-name" id="warning-name">{warning.name}</p>
+  <p class="sr" id="warning-text">{warning.text}</p>
+  <p class="warning-text" aria-hidden="true" data-typed></p>
+  <div class="talk-choice" data-choice>
+    <a href={href} data-yes>{warning.yes}</a>
+    <button type="button" data-no>{warning.no}</button>
+  </div>
+</dialog>
+<script>
+  let typing = 0;
+  const box = () => document.querySelector<HTMLDialogElement>('.warning');
+  const finish = (dialog: HTMLDialogElement) => {
+    clearInterval(typing);
+    typing = 0;
+    dialog.querySelector('[data-typed]')!.textContent = dialog.querySelector('#warning-text')!.textContent;
+    dialog.classList.add('ready');
+    dialog.querySelector<HTMLElement>('[data-yes]')!.focus();
+  };
+  const open = (dialog: HTMLDialogElement) => {
+    const line = dialog.querySelector('#warning-text')!.textContent!;
+    const typed = dialog.querySelector('[data-typed]')!;
+    typed.textContent = '';
+    dialog.classList.remove('ready');
+    dialog.showModal();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return finish(dialog);
+    let n = 0;
+    clearInterval(typing);
+    typing = window.setInterval(() => {
+      typed.textContent = line.slice(0, ++n);
+      if (n >= line.length || !dialog.open) finish(dialog);
+    }, 34);
+  };
+  // Sur le document : d'une page à l'autre, le contenu est remplacé (Player.astro), pas ce script.
+  document.addEventListener('click', (e) => {
+    const [target, dialog] = [e.target as Element, box()];
+    if (!dialog) return;
+    if (target.closest('[data-warning]')) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      open(dialog);
+    } else if (dialog.open) {
+      const { left, right, top, bottom } = dialog.getBoundingClientRect();
+      const beside = target === dialog && e.detail > 0 && (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom);
+      if (beside || target.closest('[data-yes], [data-no]')) dialog.close(); // « Proceed » est un vrai lien : l'e-mail s'ouvre aussi
+      else if (typing) finish(dialog);
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    const dialog = box();
+    if (!dialog?.open) return;
+    if (typing && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      if (!e.repeat) finish(dialog);
+    } else if (!typing && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+      e.preventDefault();
+      dialog.querySelector<HTMLElement>(document.activeElement?.matches('[data-yes]') ? '[data-no]' : '[data-yes]')!.focus();
+    }
+  });
+</script>
+<style is:global>
+  .warning { width: min(480px, 100vw - 32px); max-width: none; margin: auto; padding: 30px 28px 14px; overflow: visible; color: var(--ink); }
+  .warning:focus { outline: none; }
+  .warning::backdrop { background: rgb(8 10 7 / 0.55); }
+  .warning-text { min-height: 1.2em; margin-bottom: 12px; line-height: 1.2; }
+  .warning:not(.ready) .talk-choice { visibility: hidden; }
+  .warning .talk-choice a { display: inline-flex; align-items: center; text-decoration: none; }
+  @media (max-width: 480px) { .warning { padding-inline: 20px; } .warning-text { min-height: 2.4em; } }
+</style>

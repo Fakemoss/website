@@ -1,0 +1,10 @@
+/* Les fenêtres en pixels, comme dans un vieux jeu : le dialogue de Mors (rest.astro) et l'avertissement de « Bookings » (Warning.astro). */
+@import '@fontsource/jersey-10/latin-400.css';
+.talk, .warning { background: var(--paper); border: 4px solid var(--ink); font-family: 'Jersey 10', monospace; font-size: 27px; line-height: 1.2; }
+.talk-name { position: absolute; left: 20px; top: -21px; padding: 2px 12px; background: var(--paper); border: 4px solid var(--ink); font-size: 22px; }
+.talk-choice { display: flex; gap: 12px; margin-top: 2px; }
+.talk-choice :is(button, a) { min-height: 44px; padding: 0 16px 0 0; }
+.talk-choice :is(button, a)::before { content: ''; display: inline-block; width: 9px; height: 15px; margin-right: 10px; background: currentColor; clip-path: polygon(0 0, 33% 0, 33% 20%, 67% 20%, 67% 40%, 100% 40%, 100% 60%, 67% 60%, 67% 80%, 33% 80%, 33% 100%, 0 100%); }
+.talk-choice :is(button, a):hover { color: inherit; }
+.talk-choice:has([data-no]:is(:hover, :focus)) [data-yes]::before, .talk-choice [data-no]:not(:hover, :focus)::before { opacity: 0; }
+@media (max-width: 600px) { .talk-name { left: 12px; } }
