@@ -32,6 +32,8 @@ Dans les textes longs, `\n\n` sépare deux paragraphes. Dans ces textes et dans 
 2. Dans l'œuvre (ou `biography`), ajouter :
    `"image": { "file": "relics.jpg", "credit": "Photo: Nom du photographe", "alt": "Description courte en anglais" }`
 
+   Pour une deuxième photo au dos, de même format, ajouter `"back": { "file": "…", "alt": "…" }` dans `image` : un clic retourne la photo (One Night Only).
+
 Les différentes tailles et l’image de partage sont créées automatiquement. Rien ne s’affiche tant que le fichier n’est pas dans le dossier.
 
 ### Les chaînes
