@@ -1,0 +1,7 @@
+---
+// Une ligne de texte. Un lien s'écrit [mot](https://adresse).
+import { LINK } from '../lib/content';
+interface Props { text: string }
+const parts = Astro.props.text.split(LINK).map((text, i, all) => (i % 3 === 0 ? { text } : i % 3 === 1 ? { text, url: all[i + 1] } : null)).filter((x) => x !== null);
+---
+{parts.map(({ text, url }) => (url ? <a href={url}>{text}</a> : text))}
