@@ -42,7 +42,7 @@ Les différentes tailles et l’image de partage sont créées automatiquement. 
 
 ### L'écran d'entrée
 
-En arrivant sur l'accueil, un écran sombre montre « Fake Moss », une chaîne que la mousse gagne, et « Enter » (« Tap to enter » sur téléphone). En entrant, tout l'écran ondule et glisse comme la chaîne, et le noir se déchire doucement jusqu'à laisser le site. On le voit une fois par visite : il ne revient pas en changeant de page ni en rechargeant, seulement quand on quitte le site et qu'on y revient. Un lien direct vers une autre page ne le montre pas. Tout est dans `src/components/Enter.astro`.
+En arrivant sur l'accueil, un écran sombre montre « Fake Moss », une chaîne que la mousse gagne, et « Enter » (« Tap to enter » sur téléphone). En entrant, tout l'écran ondule et glisse comme la chaîne, et le noir devient une brume verte qui se déchire doucement jusqu'à laisser le site. On le voit une fois par visite : il ne revient pas en changeant de page ni en rechargeant, seulement quand on quitte le site et qu'on y revient. Un lien direct vers une autre page ne le montre pas. Tout est dans `src/components/Enter.astro`.
 
 ### Les chaînes
 
