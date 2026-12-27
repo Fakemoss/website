@@ -74,8 +74,8 @@
         },
         {
           "date": "20.03.2027, upcoming",
-          "name": "Apolemia at The Swamp",
-          "lines": "Brussels, Belgium"
+          "name": "Apolemia V.",
+          "lines": "The Swamp, Brussels, Belgium"
         },
         {
           "date": "05.02.2027, upcoming",
@@ -384,7 +384,7 @@
       "dateLabel": "20.03.2027",
       "startDate": "2027-03-20",
       "confirmed": true,
-      "title": "Apolemia at The Swamp, Brussels",
+      "title": "Apolemia V at The Swamp, Brussels",
       "place": "The Swamp",
       "city": "Brussels"
     },
@@ -392,7 +392,7 @@
       "dateLabel": "08.05.2027",
       "startDate": "2027-05-08",
       "confirmed": true,
-      "title": "Apolemia at Horst Arts & Music Festival, Vilvoorde",
+      "title": "Apolemia x Horst Arts & Music Festival, Vilvoorde (b2b Slim Soledad)",
       "place": "Horst Arts & Music Festival",
       "city": "Vilvoorde"
     }
@@ -419,7 +419,7 @@
     { "dateLabel": "09.08.2025", "title": "09h30-05h30 Pride, Antwerp" },
     { "dateLabel": "26.06.2025", "title": "Cerdos, Mexico City" },
     { "dateLabel": "20.06.2025", "title": "Cantina SieteSeis, Mexico City (b2b MIMI)" },
-    { "dateLabel": "22.03.2025", "title": "Homoteka, São Paulo" },
+    { "dateLabel": "22.03.2025", "title": "Homoteka, Zig Studio, São Paulo" },
     { "dateLabel": "15.03.2025", "title": "Apolemia III, Zig Studio, São Paulo" },
     { "dateLabel": "01.03.2025", "title": "Kevin, São Paulo" },
     { "dateLabel": "22.02.2025", "title": "Gloom Club, Ancienne Belgique, Brussels" },
