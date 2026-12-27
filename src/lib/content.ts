@@ -4,7 +4,7 @@ import type { ImageMetadata } from 'astro';
 import content from '../content/site.json';
 
 export interface Link { label: string; url?: string }
-export interface Image { file: string; alt?: string; credit?: string }
+export interface Image { file: string; alt?: string; credit?: string; /** Photo au dos, de même format : un clic retourne la première. */ back?: Image }
 export interface Work {
   title: string; slug: string; group: 'previous' | 'collaboration'; year?: string; explicit?: boolean;
   facts?: string[]; text?: string; description?: string; presentations?: Link[]; link?: Link;

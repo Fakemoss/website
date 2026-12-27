@@ -3,8 +3,20 @@ import { Image as Img } from 'astro:assets';
 import { photo, type Image } from '../lib/content';
 interface Props { image: Image; label: string; tint?: boolean }
 const { image, label, tint } = Astro.props;
+const size = { widths: [480, 800, 1240, 1860], sizes: '(min-width: 780px) 50vw, calc(100vw - 48px)', quality: 80 };
 ---
 <figure class:list={{ tint }}>
-  <Img src={photo(image)} widths={[480, 800, 1240, 1860]} sizes="(min-width: 780px) 50vw, calc(100vw - 48px)" quality={80} alt={image.alt ?? label} loading="eager" fetchpriority="high" />
+  {image.back
+    ? (
+      <label class="flip">
+        <input class="sr" type="checkbox" aria-label="Turn the photo over" />
+        <span class="sides">
+          <Img src={photo(image)} {...size} alt={image.alt ?? label} loading="eager" fetchpriority="high" />
+          <Img src={photo(image.back)} {...size} alt={image.back.alt ?? label} loading="eager" />
+        </span>
+        <svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><path d="M1 8h25M19 1l7 7-7 7" /></svg>
+      </label>
+    )
+    : <Img src={photo(image)} {...size} alt={image.alt ?? label} loading="eager" fetchpriority="high" />}
   {image.credit && <figcaption>{image.credit}</figcaption>}
 </figure>
