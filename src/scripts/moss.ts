@@ -2,8 +2,10 @@
 const DURATION = 120000; // temps pour que la mousse couvre la chaîne, en ms
 const SOFT = 0.32; // part de ce temps que met chaque brin à apparaître
 const SMALL = 0.4; // ampleur du mouvement de la petite chaîne sous « Fake Moss », 1 pour les autres
-// La chaîne qui mène à la page cachée bouge plus : hauteur en px, ondulations d'un bout à l'autre, temps d'une ondulation en ms.
-const LINK = { height: 8.5, turns: 1.3, period: 4600 };
+// La chaîne qui mène à la page cachée est un mirage : hauteur en px, ondulations d'un bout à l'autre, temps d'une ondulation en ms…
+const LINK = { height: 5, turns: 1.3, period: 6500 };
+const HAZE = 2.3; // … tremblement de l'air, en px…
+const GLITCH = { every: [2200, 6500], shift: 9 }; // … et l'image qui décroche un instant : entre deux fois, en ms, et de combien, en px.
 const EASE = 3000; // le mouvement commence en douceur
 
 /** Bruit doux entre -1 et 1, qui varie selon la position et le temps. */
@@ -43,6 +45,28 @@ const swim = (width: number): Sway => {
   };
 };
 
+const between = (a: number, b: number) => a + Math.random() * (b - a);
+
+type Slip = { top: number; bottom: number; by: number };
+/** Le décrochage : quelques bandes de l'image sautent de côté, deux à cinq fois de suite, puis tout revient. */
+const glitch = () => {
+  let [next, until, left] = [0, 0, 0];
+  let slips: Slip[] = [];
+  return (now: number, height: number) => {
+    next ||= now + between(1500, 3500);
+    if (now > next && !left) left = Math.round(between(2, 5));
+    if (left && now > until) {
+      until = now + between(50, 130);
+      slips = --left ? Array.from({ length: Math.round(between(1, 3)) }, () => {
+        const top = between(0.1, 0.8) * height;
+        return { top, bottom: top + between(0.08, 0.3) * height, by: (Math.random() < 0.5 ? -1 : 1) * between(0.35, 1) * GLITCH.shift };
+      }) : [];
+      if (!left) next = now + between(GLITCH.every[0], GLITCH.every[1]);
+    }
+    return slips;
+  };
+};
+
 const load = async (src: string) => {
   const image = Object.assign(new Image(), { src });
   await image.decode();
@@ -60,9 +84,10 @@ const grow = async (img: HTMLImageElement) => {
   const link = !!img.closest('.chain a');
   const size = img.closest('.brand-chain') ? SMALL : 1;
   const sway = link ? swim(img.width) : water(size);
-  const pad = link ? LINK.height + 1.5 : Math.ceil(3 * size);
-  const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h + 2 * pad * ratio });
-  Object.assign(canvas.style, { width: `${img.getAttribute('width')}px`, position: 'relative', top: `${-pad}px`, marginBottom: `${-2 * pad}px` });
+  const pad = link ? LINK.height + 4 : Math.ceil(3 * size);
+  const edge = link ? GLITCH.shift + 4 : 0; // de la place à droite pour ce qui dépasse
+  const canvas = Object.assign(document.createElement('canvas'), { width: w + edge * ratio, height: h + 2 * pad * ratio });
+  Object.assign(canvas.style, { width: `${Number(img.getAttribute('width')) + edge}px`, position: 'relative', top: `${-pad}px`, marginBottom: `${-2 * pad}px` });
   const view = canvas.getContext('2d')!;
   const pixels = (image: HTMLImageElement) => {
     ctx.clearRect(0, 0, w, h);
@@ -86,17 +111,42 @@ const grow = async (img: HTMLImageElement) => {
   };
 
   /** Recopie la chaîne par fines colonnes, chacune un peu déplacée. Les deux bouts ne bougent pas de côté. */
-  const ripple = (now: number, strength: number) => {
+  const ripple = (c: CanvasRenderingContext2D, now: number, strength: number) => {
     const move = (x: number) => {
       const [side, lift] = sway(x / ratio, now);
       return [side * strength * ratio * Math.min(1, x / w * 8, (1 - x / w) * 8), lift * strength * ratio];
     };
-    view.clearRect(0, 0, canvas.width, canvas.height);
+    c.clearRect(0, 0, canvas.width, canvas.height);
     let [shift, lift] = move(0);
     for (let x = 0; x < w; x += 4) {
       const [after, up] = move(Math.min(w, x + 4));
-      view.drawImage(chain, x - shift, 0, 4 + shift - after, h, x, pad * ratio + lift, 4, h);
+      c.drawImage(chain, x - shift, 0, 4 + shift - after, h, x, pad * ratio + lift, 4, h);
       [shift, lift] = [after, up];
+    }
+  };
+
+  // Le mirage : la chaîne en mouvement est peinte à part, puis recopiée ligne par ligne à travers l'air qui tremble.
+  const air = link ? Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height }).getContext('2d')! : null;
+  const slip = glitch();
+  const show = (now: number, strength: number) => {
+    if (!air) return ripple(view, now, strength);
+    ripple(air, now, strength);
+    view.clearRect(0, 0, canvas.width, canvas.height);
+    const t = now / 1000;
+    const slips = strength < 1 ? [] : slip(now, canvas.height / ratio);
+    for (let row = 0; row < canvas.height; row += 2) {
+      const y = row / ratio;
+      const gust = strength * HAZE * (0.6 + 0.4 * Math.sin(0.05 * y + 0.7 * t));
+      let dx = gust * (Math.sin(0.21 * y + 3.1 * t) + 0.3 * Math.sin(0.46 * y + 4.7 * t + 1));
+      for (const { top, bottom, by } of slips) if (y > top && y < bottom) dx += by;
+      const dy = gust * 0.7 * Math.sin(0.3 * y + 2.3 * t);
+      view.drawImage(air.canvas, 0, Math.max(0, row + dy * ratio), canvas.width, 2, dx * ratio, row, canvas.width, 2);
+    }
+    // Pendant le décrochage, une image fantôme se détache à peine.
+    if (slips.length) {
+      view.globalAlpha = 0.3;
+      view.drawImage(air.canvas, slips[0].by * ratio * 0.9, -ratio);
+      view.globalAlpha = 1;
     }
   };
 
@@ -107,7 +157,7 @@ const grow = async (img: HTMLImageElement) => {
   const progress = () => Math.min(1, Math.max(0, (Date.now() - start) / DURATION));
   let time = still ? 1 : progress();
   paint(time);
-  ripple(0, 0);
+  show(0, 0);
   img.replaceWith(canvas);
   if (still) return;
 
@@ -124,7 +174,7 @@ const grow = async (img: HTMLImageElement) => {
     if (now - drawn > 30) {
       drawn = now;
       const k = Math.min(1, (now - begin) / EASE);
-      ripple(now, k * k * (3 - 2 * k));
+      show(now, k * k * (3 - 2 * k));
     }
     frame = requestAnimationFrame(step);
   };
