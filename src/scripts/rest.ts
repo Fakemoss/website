@@ -275,7 +275,7 @@ const start = async (root: HTMLElement) => {
   let twice = false; // un deuxième appui juste après un clic au même endroit : un double clic, même si le doigt s'attarde
   let tapped = { rate: 0, at: 0 };
   /* Quand on accélère, Mors s'énerve : ses phrases (`angry`, dans site.json) se suivent, vitesse par vitesse, et partent toutes seules.
-     Chacune n'est dite qu'une fois, et recliquer pendant qu'il parle ne relance rien, sauf pour une vitesse plus grande. */
+     Chacune n'est dite qu'une fois, et recliquer pendant qu'il parle ne relance rien ; une autre vitesse, elle, le fait réagir aussitôt. */
   const [angry, said, unsaid, aloud] = ['[data-angry]', '[data-said]', '[data-unsaid]', '[data-angry-full]'].map((s) => $(s)) as HTMLElement[];
   const told: Record<number, number> = {};
   let scolding = 0; // la vitesse dont il se plaint en ce moment
@@ -291,7 +291,7 @@ const start = async (root: HTMLElement) => {
   };
   const scold = (rate: number) => {
     const line = rest.angry[rate]?.[told[rate] ?? 0];
-    if (!line || rate <= scolding) return;
+    if (!line || rate === scolding) return;
     told[rate] = (told[rate] ?? 0) + 1;
     scolding = rate;
     clearInterval(saying);
