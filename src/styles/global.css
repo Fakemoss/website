@@ -56,6 +56,9 @@ a.listen { display: inline-flex; align-items: center; text-decoration: none; }
 .listen, .note { font-size: 16px; color: var(--grey); }
 .listen { min-height: 44px; color: var(--grey); font-variant-numeric: tabular-nums; }
 .listen:hover { color: var(--ink); }
+/* Triangle « lecture » devant les liens d'écoute, deux barres « pause » pendant l'écoute. */
+a.listen::before { content: ''; width: 8px; height: 10px; margin-right: 8px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+a.listen[data-playing]::before { clip-path: none; background: linear-gradient(90deg, currentColor 3px, transparent 3px 5px, currentColor 5px); }
 /* Menu dépliant « Collaborations » */
 .fold { margin-bottom: 28px; }
 .fold:has(+ .fold, + .chain) { margin-bottom: 0; }
