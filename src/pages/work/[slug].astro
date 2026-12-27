@@ -32,6 +32,12 @@ const og = work.image && new URL(`/og/${work.slug}.jpg`, Astro.site).href;
             <ul>{work.tracks.map((t) => <li>{t.url ? <a href={t.url}>{t.label}</a> : t.label}</li>)}</ul>
           </section>
         )}
+        {!!work.upcoming?.length && (
+          <section class="dates">
+            <h2 class="label">Upcoming</h2>
+            <ul>{work.upcoming.map((d) => <li>{d}</li>)}</ul>
+          </section>
+        )}
         {!!work.presentations?.length && (
           <section class="dates">
             <h2 class="label">Previous presentations</h2>

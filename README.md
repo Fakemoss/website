@@ -18,7 +18,7 @@ Connecter GitHub à Claude, puis demander par exemple :
 | Élément de `site.json` | Contenu |
 |---|---|
 | `settings` | Nom, e-mails (`email`, `bookingEmail`), réseaux, titre et description pour Google |
-| `works` | Les œuvres. `description` (facultatif) : texte pour Google seulement, non affiché. `group` : `previous` (liste principale) ou `collaboration` (menu Collaborations). Le plus petit `order` vient en premier |
+| `works` | Les œuvres. `description` (facultatif) : texte pour Google seulement, non affiché. `group` : `previous` (liste principale) ou `collaboration` (menu Collaborations). Le plus petit `order` vient en premier. `upcoming` (facultatif) : prochaines dates, écrites « JJ.MM.AAAA, … », affichées sur la page de l'œuvre et retirées une fois passées |
 | `releases` | Les sorties (menu Releases) : `label` et `url` |
 | `upcoming` | Les dates à venir. `title` est le texte affiché ; `startDate` (AAAA-MM-JJ), `place` et `city` servent à Google |
 | `past` | Les dates passées (menu « Past Dates »), la plus récente en premier : `dateLabel` et `title` |
