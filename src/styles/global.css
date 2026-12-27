@@ -71,6 +71,19 @@ a.listen[data-playing]::before { clip-path: none; background: linear-gradient(90
 .fold summary::after { content: ''; width: 8px; height: 8px; margin: 0 2px; border: solid; border-width: 0 1.6px 1.6px 0; transform: translateY(-2px) rotate(45deg); }
 .fold[open] summary::after { transform: translateY(2px) rotate(225deg); }
 .fold summary:hover { color: var(--grey); }
+/* Accueil : le soulignement des onglets fermés et des liens pulse comme « Enter » (Enter.astro), l'un après l'autre, pour montrer qu'on peut cliquer. */
+@property --rule { syntax: '<color>'; inherits: false; initial-value: #000; }
+@keyframes rule-pulse { from { --rule: #000; } to { --rule: rgb(0 0 0 / 0.3); } }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.fold:not([open]) summary, main > .works a):not(:hover) .line { background-image: linear-gradient(currentColor, currentColor), linear-gradient(var(--rule), var(--rule)); animation: rule-pulse 2.2s calc(var(--turn, 0) * 0.55s) ease-in-out infinite alternate; }
+}
+.fold:nth-of-type(2) { --turn: 1; }
+.fold:nth-of-type(3) { --turn: 2; }
+main > .works li:nth-child(1) { --turn: 3; }
+main > .works li:nth-child(2) { --turn: 4; }
+main > .works li:nth-child(3) { --turn: 5; }
+.fold:nth-of-type(4) { --turn: 6; }
+.fold:nth-of-type(5) { --turn: 7; }
 .fold .works, .fold .plain { padding-left: 24px; }
 .fold .plain { padding-block: 2px 12px; }
 .fold .plain li + li { margin-top: 6px; }
