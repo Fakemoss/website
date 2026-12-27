@@ -9,7 +9,7 @@ import { audio, getSite } from '../lib/content';
 const { rest } = await getSite();
 ---
 <Base title="Rest" noindex bare>
-  <div class="rest" data-rest={JSON.stringify({ ...rest, audio: audio(rest.audio), images: [open.src, closed.src, chain.src] })}>
+  <div class="rest" data-rest={JSON.stringify({ ...rest, audio: audio(rest.audio), fast: { 2: audio(rest.audio.replace('.mp3', '_x2.mp3')), 3: audio(rest.audio.replace('.mp3', '_x3.mp3')) }, images: [open.src, closed.src, chain.src] })}>
     <h1 class="sr">Rest</h1>
     <canvas aria-hidden="true"></canvas>
     <div class="rest-hold" data-hold="mors" hidden></div>

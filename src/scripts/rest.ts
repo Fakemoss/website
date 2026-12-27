@@ -1,7 +1,7 @@
 // La page cachée /rest/ : le minotaure, son dialogue, la musique et la mousse qui pousse pendant qu'elle joue.
 import { navigate } from 'astro:transitions/client';
 
-interface Rest { audio?: string; title: string; intro: string[]; question: string; accepted: string; refused: string; end: string[]; error: string; images: string[] }
+interface Rest { audio?: string; fast: Record<number, string | undefined>; title: string; intro: string[]; question: string; accepted: string; refused: string; end: string[]; error: string; images: string[] }
 
 const MOSS = ['#7d8c50', '#8d9b5c', '#a0ac6e', '#b0ba81', '#bfc896']; // sur la page
 const BODY = ['#2f3a1d', '#435127', '#5b6c36', '#7a8a47', '#9dab61']; // sur le minotaure et la chaîne
@@ -79,13 +79,19 @@ const start = async (root: HTMLElement) => {
   const timers = new Set<number>();
   const audio = new Audio();
   audio.preload = 'none';
+  // Les versions ×2 et ×3 sont des fichiers à part : changer la vitesse d'un son en cours le coupe sur téléphone.
+  const tracks: Record<number, HTMLAudioElement> = { 1: audio };
+  for (const n of [2, 3]) if (rest.fast[n]) { tracks[n] = new Audio(); tracks[n].preload = 'none'; }
+  const players = Object.values(tracks);
 
   document.addEventListener('astro:before-swap', () => {
     life.abort();
     timers.forEach(clearInterval);
-    audio.pause();
-    audio.removeAttribute('src');
-    audio.load();
+    for (const player of players) {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    }
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
   }, { once: true });
 
@@ -155,6 +161,13 @@ const start = async (root: HTMLElement) => {
     if (rest.audio && !audio.src) audio.src = rest.audio;
     if (audio.error) audio.load();
     audio.play().catch((e: Error) => { if (e.name !== 'AbortError') failed(); });
+    for (const n of [2, 3]) {
+      const player = tracks[n];
+      if (!player || player.src) continue;
+      // Lancées un instant sans le son pendant ce clic : les téléphones acceptent ensuite de les jouer.
+      Object.assign(player, { src: rest.fast[n], muted: true });
+      player.play().then(() => { if (player !== live && player !== next) player.pause(); }).catch(() => player.pause());
+    }
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: rest.title, artist: 'Fake Moss' });
     const leave = () => { if (resting) { talk.hidden = hint.hidden = true; pause.hidden = false; holds.forEach((hold) => (hold.hidden = false)); } };
     say(rest.accepted, leave);
@@ -165,25 +178,100 @@ const start = async (root: HTMLElement) => {
     // Il raccompagne le visiteur : au clic, ou tout seul dès que sa phrase est lue.
     say(rest.refused, () => void navigate('/biography/'), 2000);
   }, { signal });
-  pause.addEventListener('click', () => { if (audio.paused) void audio.play().catch(failed); else audio.pause(); }, { signal });
-  for (const type of ['play', 'pause']) audio.addEventListener(type, () => (pause.textContent = audio.paused ? 'Play' : 'Pause'), { signal });
-  audio.addEventListener('error', failed, { signal });
-  audio.addEventListener('ended', () => {
-    pause.hidden = true;
-    holds.forEach((hold) => (hold.hidden = true));
-    tell(rest.end, () => navigate('/'));
-  }, { signal });
+  /* Un seul lecteur s'entend à la fois : `live`, qui avance de `pace` secondes du morceau par seconde de fichier. */
+  let live = audio;
+  let next: HTMLAudioElement | null = null; // celui qui prend le relais
+  let pace = 1;
+  let wanted = 1;
+  let over = false;
+  const where = () => live.currentTime * pace;
+  const label = () => (pause.textContent = live.paused ? 'Play' : wanted > 1 ? `×${wanted}` : 'Pause');
+  const failing = () => { if (live.paused || live.error) failed(); };
+  pause.addEventListener('click', () => { if (live.paused) void live.play().catch(failed); else live.pause(); }, { signal });
+  audio.addEventListener('error', () => { if (live === audio) failing(); }, { signal });
+  for (const player of players) {
+    for (const type of ['play', 'pause']) player.addEventListener(type, () => {
+      if (player !== live || player.ended) return; // à la fin du morceau, « pause » arrive juste avant « ended »
+      if (player.paused) release();
+      label();
+    }, { signal });
+    player.addEventListener('ended', () => {
+      if (player !== live || over) return;
+      over = true;
+      pause.hidden = true;
+      holds.forEach((hold) => (hold.hidden = true));
+      tell(rest.end, () => navigate('/'));
+    }, { signal });
+  }
+
+  const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  const lag: Record<number, number> = { 1: 0.3, 2: 0.3, 3: 0.3 }; // le temps que chaque lecteur met à partir, mesuré à chaque fois
+  /** Place un lecteur là où en sera le morceau quand il partira. */
+  const place = (n: number) => {
+    const at = where() + (live.paused ? 0 : lag[n] * pace);
+    tracks[n].currentTime = Math.max(0, Math.min(at, audio.duration - 0.3)) / n;
+  };
+  /** Le nouveau lecteur part sans le son, puis les deux se croisent en fondu : le son ne s'arrête jamais. */
+  const swap = async (n: number) => {
+    const [from, to] = [live, tracks[n]];
+    const since = performance.now();
+    next = to;
+    to.muted = true;
+    to.playbackRate = 1;
+    place(n);
+    if (from.paused) { [live, pace, next] = [to, n, null]; to.muted = false; return; }
+    let refused = false;
+    to.play().catch(() => (refused = true));
+    const begin = to.currentTime;
+    while (to.seeking || to.paused || to.readyState < 3 || to.currentTime <= begin + 0.02) {
+      const stuck = refused || !!to.error || performance.now() - since > 8000;
+      if (signal.aborted || over || from.paused || wanted !== n || (stuck && n > 1)) { to.pause(); next = null; return stuck ? 'stuck' : undefined; }
+      if (stuck) break; // retour à la vitesse normale : on y va quand même
+      await sleep(15);
+    }
+    lag[n] = Math.min(2, (performance.now() - since) / 1000);
+    to.volume = 0;
+    const fades = to.volume === 0; // sur iPhone, le volume ne se règle pas : les deux se chevauchent un instant
+    [live, pace, next] = [to, n, null];
+    to.muted = false;
+    if (fades) {
+      const start = performance.now();
+      for (let k = 0; k < 1;) {
+        await sleep(12);
+        k = Math.min(1, (performance.now() - start) / 260);
+        to.volume = Math.sin((k * Math.PI) / 2);
+        from.volume = Math.cos((k * Math.PI) / 2);
+      }
+    } else await sleep(70);
+    from.muted = true;
+    from.pause();
+    from.volume = 1;
+    if (to.paused && !signal.aborted && !over && refused) void to.play().catch(failed);
+    return;
+  };
+  let busy = false;
+  const follow = async () => {
+    if (busy) return;
+    busy = true;
+    while (!signal.aborted && !over && pace !== wanted) {
+      if (await swap(wanted) === 'stuck') wanted = pace; // cette version ne part pas : on reste à la vitesse actuelle
+    }
+    busy = false;
+    label();
+  };
 
   /* ---- Appui long : sur Mors (ou flèche droite) le morceau et la mousse avancent en ×2, sur la chaîne en ×3 ---- */
   const holds = [...root.querySelectorAll<HTMLElement>('[data-hold]')];
   let pressing = 0;
   const speed = (rate: number) => {
-    if (rate > 1 && (audio.paused || !talk.hidden)) return;
-    audio.playbackRate = rate;
-    pause.textContent = rate > 1 ? `×${rate}` : audio.paused ? 'Play' : 'Pause';
+    if (rate > 1 && (live.paused || !talk.hidden || !tracks[rate])) return;
+    wanted = rate;
+    label();
+    void follow();
   };
   const press = (rate: number) => {
     if (pressing || !resting) return;
+    if (tracks[rate] && !busy && !live.paused) place(rate); // il se charge déjà pendant l'appui
     pressing = window.setTimeout(speed, 250, rate);
     timers.add(pressing);
   };
@@ -201,9 +289,8 @@ const start = async (root: HTMLElement) => {
   document.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' && talk.hidden) press(2); }, { signal });
   document.addEventListener('keyup', (e) => { if (e.key === 'ArrowRight') release(); }, { signal });
   addEventListener('blur', release, { signal });
-  for (const type of ['pause', 'ended']) audio.addEventListener(type, release, { signal });
 
-  const progress = () => (audio.ended ? 1 : audio.duration ? Math.min(1, audio.currentTime / audio.duration) : 0);
+  const progress = () => (over ? 1 : audio.duration ? Math.min(1, where() / audio.duration) : 0);
 
   tell(rest.intro, ask);
 
@@ -293,7 +380,7 @@ const start = async (root: HTMLElement) => {
     const { page, body, blades, x, y } = scene;
     const now = performance.now();
     const p = progress();
-    air += Math.min(500, now - last) * audio.playbackRate;
+    air += Math.min(500, now - last) * pace;
     last = now;
     const grown = [page.grow(p), body.grow(p)].some(Boolean);
     const breath = still ? 0 : Number(now % 5200 > 2600);
