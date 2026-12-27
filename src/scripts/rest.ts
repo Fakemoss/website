@@ -185,12 +185,13 @@ const start = async (root: HTMLElement) => {
   let wanted = 1;
   let over = false;
   const where = () => live.currentTime * pace;
-  const label = () => (pause.textContent = live.paused ? 'Play' : wanted > 1 ? `×${wanted}` : 'Pause');
+  let back = 0; // de retour à la vitesse normale : « ×1 » pendant 2 secondes, puis « Pause »
+  const label = () => (pause.textContent = live.paused ? 'Play' : wanted > 1 || back ? `×${wanted}` : 'Pause');
   const failing = () => { if (live.paused || live.error) failed(); };
   pause.addEventListener('click', () => {
     if (live.paused) void live.play().catch(failed);
     else if (locked > 1) lock(1); // le bouton montre « ×2 » : il ramène à la vitesse normale
-    else live.pause();
+    else if (!back) live.pause();
   }, { signal });
   audio.addEventListener('error', () => { if (live === audio) failing(); }, { signal });
   for (const player of players) {
@@ -270,9 +271,15 @@ const start = async (root: HTMLElement) => {
   let locked = 1; // la vitesse gardée par un double clic
   let pressing = 0;
   let held = false; // l'appui est devenu long
+  let twice = false; // un deuxième appui juste après un clic au même endroit : un double clic, même si le doigt s'attarde
   let tapped = { rate: 0, at: 0 };
   const speed = (rate: number) => {
     if (!tracks[rate]) return;
+    if (rate > 1 || wanted > 1) {
+      clearTimeout(back);
+      back = rate > 1 || live.paused ? 0 : window.setTimeout(() => { back = 0; label(); }, 2000);
+      timers.add(back);
+    }
     wanted = rate;
     label();
     void follow();
@@ -283,6 +290,7 @@ const start = async (root: HTMLElement) => {
   const press = (rate: number) => {
     if (pressing || !resting) return;
     held = false;
+    twice = tapped.rate === rate && performance.now() - tapped.at < 500;
     const n = plus(rate);
     if (tracks[n] && tracks[n] !== live && !busy && !live.paused) place(n); // il se charge déjà pendant l'appui
     pressing = window.setTimeout(() => {
@@ -297,15 +305,15 @@ const start = async (root: HTMLElement) => {
     pressing = 0;
     if (held) speed(locked);
   };
-  /** Fin d'un appui : s'il était court, c'est un clic, et deux de suite au même endroit font un double clic. */
+  /** Fin d'un appui : un double clic garde ou enlève la vitesse. */
   const lift = (rate: number) => {
-    const short = pressing && !held;
-    release();
-    if (!short || live.paused || !talk.hidden) return;
-    const now = performance.now();
-    const twice = tapped.rate === rate && now - tapped.at < 450;
-    tapped = { rate: twice ? 0 : rate, at: now };
-    if (twice) lock(on(rate) ? locked / rate : locked * rate);
+    if (!pressing) return;
+    const able = !live.paused && talk.hidden;
+    tapped = { rate: able && !held && !twice ? rate : 0, at: performance.now() };
+    if (!able || !twice) return release();
+    clearTimeout(pressing);
+    pressing = 0;
+    lock(on(rate) ? locked / rate : locked * rate);
   };
   for (const hold of holds) {
     const rate = hold.dataset.hold === 'chain' ? 3 : 2;
