@@ -33,7 +33,7 @@ const { name } = Astro.props;
       bar.content = paper;
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) screen.close(); else open();
     };
-    // On entre : un glitch rapide emporte l'écran noir, bande par bande, et les textes du site se posent derrière comme un mirage.
+    // On entre : le noir devient vert clair, un glitch rapide emporte l'écran bande par bande, et les textes du site se posent derrière comme un mirage.
     const open = () => {
       const [time, settle] = [850, 2900]; // durée du glitch, puis moment où les textes du site sont posés, en ms
       const ratio = Math.min(devicePixelRatio || 1, 2);
@@ -44,12 +44,10 @@ const { name } = Astro.props;
       const fade = () => { screen.classList.add('fade'); setTimeout(() => screen.close(), 1800); };
       if (!gl) return fade();
 
-      // L'écran tel qu'il est au moment du clic, redessiné dans une image.
+      // L'écran tel qu'il est au moment du clic, redessiné sans son fond. Les textes sont en rouge pur : l'effet les repère et les colore lui-même.
       const still = make();
       const ctx = still.getContext('2d');
       ctx.scale(ratio, ratio);
-      ctx.fillStyle = '#080a07';
-      ctx.fillRect(0, 0, w, h);
       const chain = screen.querySelector('.enter-chain :is(canvas, img)');
       const box = chain.getBoundingClientRect();
       if (chain.width) ctx.drawImage(chain, box.x, box.y, box.width, box.height);
@@ -59,10 +57,10 @@ const { name } = Astro.props;
         range.selectNodeContents(el);
         const r = range.getBoundingClientRect();
         if (!r.width) continue;
-        const { fontStyle, fontWeight, fontSize, fontFamily, color } = getComputedStyle(el);
+        const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(el);
         ctx.save();
         ctx.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
-        ctx.fillStyle = color;
+        ctx.fillStyle = '#f00';
         ctx.globalAlpha = Number(getComputedStyle(el.closest('button') ?? el).opacity);
         const size = ctx.measureText(el.textContent);
         ctx.translate(r.x, r.y + (r.height + size.fontBoundingBoxAscent - size.fontBoundingBoxDescent) / 2);
@@ -87,11 +85,18 @@ const { name } = Astro.props;
           float dx = air * (step(.5, hash(vec2(wide, beat))) * (hash(vec2(beat, wide + 7.)) - .5) * 110. + step(.8, hash(vec2(thin, beat + 5.))) * (hash(vec2(beat + 2., thin)) - .5) * 60.);
           dx += 5. * air * sin(p.y * .05 + t * 9.);
           vec2 from = vec2(p.x + dx, p.y) / size;
-          vec3 color = max(texture2D(image, from).rgb, .4 * air * texture2D(image, from + vec2(dx * .5 + 7., 0.) / size).rgb);
-          // Chaque bande quitte l'écran une seule fois, en passant par les verts de la mousse : pas de clignotement.
-          float leave = .3 + .5 * (.6 * hash(vec2(floor(p.y / 41.), seed)) + .4 * hash(vec2(floor(p.y / 9.), seed + 4.)));
-          vec3 moss = mix(vec3(.24, .29, .15), vec3(.63, .69, .5), smoothstep(leave - .08, leave + .1, q));
-          color = mix(color, moss, .9 * smoothstep(leave - .2, leave, q));
+          vec4 look = texture2D(image, from);
+          vec4 ghost = texture2D(image, from + vec2(dx * .5 + 7., 0.) / size);
+          float text = max(max(0., look.r - look.g - .1) / .9, .35 * air * max(0., ghost.r - ghost.g - .1) / .9);
+          vec3 chain = look.r - look.g > .1 ? vec3(0.) : look.rgb;
+          float there = look.r - look.g > .1 ? 0. : look.a;
+          // Dès le clic, le noir devient un vert clair, et les textes passent du clair au noir : le glitch se joue dans les couleurs du site.
+          float day = smoothstep(0., .3, q);
+          float leave = .32 + .5 * (.6 * hash(vec2(floor(p.y / 41.), seed)) + .4 * hash(vec2(floor(p.y / 9.), seed + 4.)));
+          float tint = hash(vec2(floor(p.y / 9.), seed + 9.)) - .5;
+          vec3 back = mix(vec3(.031, .039, .027), vec3(.69, .75, .6) + .13 * tint, day);
+          vec3 color = mix(chain + back * (1. - there), mix(vec3(.816, .859, .769), vec3(.1, .13, .07), smoothstep(.12, .3, q)), text);
+          // Chaque bande quitte l'écran une seule fois : pas de clignotement.
           float alpha = 1. - smoothstep(leave, leave + .16, q);
           gl_FragColor = vec4(color * alpha, alpha);
         }`);
@@ -103,6 +108,7 @@ const { name } = Astro.props;
       const corner = gl.getAttribLocation(program, 'a');
       gl.enableVertexAttribArray(corner);
       gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
       for (const [key, value] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, still);
