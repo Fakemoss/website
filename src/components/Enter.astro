@@ -35,7 +35,7 @@ const { name } = Astro.props;
     };
     // On entre : tout l'écran ondule comme la chaîne, glisse par endroits, et le noir devient une brume verte qui se déchire doucement jusqu'à laisser le site.
     const open = () => {
-      const time = 2800; // durée, en ms
+      const [time, settle] = [2600, 3700]; // durée de la brume, puis moment où les textes du site sont posés, en ms
       const ratio = Math.min(devicePixelRatio || 1, 2);
       const [w, h] = [innerWidth, innerHeight];
       const make = () => Object.assign(document.createElement('canvas'), { className: 'enter-air', width: w * ratio, height: h * ratio });
@@ -95,7 +95,7 @@ const { name } = Astro.props;
           float veil = .62 * noise(vec2(p.x / 700. + t * .12, p.y / 120. - t * .22) + seed) + .28 * noise(vec2(p.x / 380. - t * .1, p.y / 42. + t * .18) + seed * 2.) + .1 * noise(vec2(p.x / 160., p.y / 15.) + seed);
           float edge = mix(.06, 1.12, q);
           float alpha = smoothstep(edge - .17, edge + .17, veil + .12 * (1. - q));
-          alpha = mix(1., alpha, smoothstep(0., .12, q)) * (1. - smoothstep(.9, 1., q));
+          alpha = mix(1., alpha * mix(1., .8, smoothstep(.3, .6, q)), smoothstep(0., .12, q)) * (1. - smoothstep(.9, 1., q));
           float light = smoothstep(.02, .42, q + .16 * (1. - veil) * smoothstep(0., .2, q));
           color = mix(color, mist, max(light * .94, (1. - alpha) * .8));
           gl_FragColor = vec4(color * alpha, alpha);
@@ -116,18 +116,40 @@ const { name } = Astro.props;
       set('ratio', ratio);
       set('seed', Math.random() * 40);
       const draw = (k, seconds) => { set('q', k); set('t', seconds); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+      // Les textes et les chaînes du site apparaissent comme un mirage : flous, chacun ondule et penche à sa hauteur, puis se pose.
+      const rows = [...document.querySelectorAll('.top .brand, .top nav a, main summary, main .chain, main li')]
+        .filter((el) => !el.matches('details:not([open]) li'))
+        .map((el) => ({ el, box: el.getBoundingClientRect() }))
+        .filter(({ box }) => box.height && box.top < h)
+        .map(({ el, box }) => ({ el, y: box.top + box.height / 2, late: Math.random() * 0.16 }));
+      const ease = (from, to, x) => { const k = Math.min(1, Math.max(0, (x - from) / (to - from))); return k * k * (3 - 2 * k); };
+      const mirage = (k, t) => {
+        for (const { el, y, late } of rows) {
+          const calm = 1 - ease(0.3 + late, 0.92 + late / 2, k);
+          const wave = 20 * Math.sin(y * 0.021 + t * 2.1) + 9 * Math.sin(y * 0.047 - t * 2.9);
+          const slope = 0.42 * Math.cos(y * 0.021 + t * 2.1) + 0.42 * Math.cos(y * 0.047 - t * 2.9);
+          el.style.transform = `translate(${calm * wave}px, ${calm * 4 * Math.sin(y * 0.03 + t * 1.8)}px) skewX(${calm * slope * 40}deg)`;
+          el.style.filter = calm > 0.02 ? `blur(${calm * calm * 7}px)` : '';
+          el.style.opacity = ease(0.1 + late, 0.5 + late, k) * (el.matches('.chain') ? 0.6 : 1); // 0.6 : l'opacité des chaînes, dans global.css
+        }
+      };
+      screen.addEventListener('close', () => { for (const { el } of rows) el.style.transform = el.style.filter = el.style.opacity = ''; });
+
       draw(0, 0);
+      mirage(0, 0);
       screen.append(canvas);
       screen.classList.add('open');
       const begin = performance.now();
       const step = (now) => {
-        const k = Math.max(0, now - begin) / time;
-        if (k >= 1) return screen.close();
-        draw(0.5 * k + 0.5 * k * k * (3 - 2 * k), k * time / 1000);
+        const past = Math.max(0, now - begin);
+        if (past >= settle) return screen.close();
+        const k = Math.min(1, past / time);
+        draw(0.5 * k + 0.5 * k * k * (3 - 2 * k), past / 1000);
+        mirage(past / settle, past / 1000);
         requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
-      setTimeout(() => screen.open && screen.close(), time + 1500); // au cas où l'onglet passe en arrière-plan
+      setTimeout(() => screen.open && screen.close(), settle + 1500); // au cas où l'onglet passe en arrière-plan
     };
     screen.querySelector('button').addEventListener('click', leave);
     screen.addEventListener('cancel', (e) => { e.preventDefault(); leave(); }); // Échap
@@ -153,6 +175,7 @@ const { name } = Astro.props;
   .enter-tap { display: none; }
   @media (hover: none) and (pointer: coarse) { .enter-key { display: none; } .enter-tap { display: inline; } }
   :global(html:has(.enter[open]:not(.leave))) { overflow: hidden; }
+  :global(html:has(.enter.leave)) { overflow-x: hidden; } /* les textes qui ondulent dépassent un peu */
   @keyframes enter-in { from { opacity: 0; } }
   @keyframes enter-pulse { to { opacity: 0.3; } }
   @media (prefers-reduced-motion: reduce) { .enter, .enter * { animation: none; transition: none; } }
