@@ -113,7 +113,7 @@
     showTracks(!isFile);
     draw();
     if (isFile) { openFile(link); return; }
-    const options = new URLSearchParams({ url: link.href, color: '#000000', auto_play: 'true', hide_related: 'true', show_comments: 'false', show_reposts: 'false', show_teaser: 'false', show_artwork: 'false' });
+    const options = new URLSearchParams({ url: link.href, color: '#d0dbc4', auto_play: 'true', hide_related: 'true', show_comments: 'false', show_reposts: 'false', show_teaser: 'false', show_artwork: 'false' });
     const iframe = document.createElement('iframe');
     iframe.title = `${link.dataset.title}, SoundCloud player`;
     iframe.allow = 'autoplay';
