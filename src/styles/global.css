@@ -15,9 +15,10 @@ ul { margin: 0; padding: 0; list-style: none; }
 h1, h2, p { margin: 0; }
 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 img { display: block; max-width: 100%; height: auto; }
-/* Relief caché dans le fond (scripts/relief.ts) : devant la couleur de la page, derrière tout le reste. */
-body { isolation: isolate; }
-.relief { position: fixed; z-index: -1; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; }
+/* Mousse dans le fond (scripts/relief.ts) : devant la couleur de la page, derrière tout le reste. */
+body { position: relative; isolation: isolate; }
+.relief { position: absolute; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; }
+.relief canvas { position: absolute; aspect-ratio: 1; translate: -50% -50%; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: absolute; left: 24px; top: -60px; padding: 8px 12px; background: var(--ink); color: var(--paper); z-index: 2; }
 .skip:focus { top: 8px; color: var(--paper); }
