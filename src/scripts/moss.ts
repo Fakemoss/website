@@ -2,7 +2,7 @@
 const DURATION = 120000; // temps pour que la mousse couvre la chaîne, en ms
 const SOFT = 0.32; // part de ce temps que met chaque brin à apparaître
 const SMALL = 0.4; // ampleur du mouvement de la petite chaîne sous « Fake Moss », 1 pour les autres
-const LINK = { force: 2.3, speed: 1.6 }; // la chaîne qui mène à la page cachée bouge plus, et plus vite
+const LINK = { force: 5.2, speed: 2.1 }; // la chaîne qui mène à la page cachée bouge plus, et plus vite
 const EASE = 3000; // le mouvement commence en douceur
 
 /** Bruit doux entre -1 et 1, qui varie selon la position et le temps. */
