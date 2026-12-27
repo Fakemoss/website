@@ -274,10 +274,11 @@ const start = async (root: HTMLElement) => {
   let held = false; // l'appui est devenu long
   let twice = false; // un deuxième appui juste après un clic au même endroit : un double clic, même si le doigt s'attarde
   let tapped = { rate: 0, at: 0 };
-  /* Quand on accélère, Mors s'énerve : ses phrases (`angry`, dans site.json) se suivent, vitesse par vitesse, et partent toutes seules.
-     Chacune n'est dite qu'une fois, et recliquer pendant qu'il parle ne relance rien ; une autre vitesse, elle, le fait réagir aussitôt. */
+  /* Quand on accélère, Mors s'énerve : ses phrases (`angry`, dans site.json) montent d'un ton à chaque vitesse, et partent toutes seules.
+     Leur ordre est tiré au sort à chaque visite. Chacune n'est dite qu'une fois, et recliquer pendant qu'il parle ne relance rien ; une autre vitesse, elle, le fait réagir aussitôt. */
   const [angry, said, unsaid, aloud] = ['[data-angry]', '[data-said]', '[data-unsaid]', '[data-angry-full]'].map((s) => $(s)) as HTMLElement[];
-  const told: Record<number, number> = {};
+  const left: Record<number, string[]> = {}; // ce qu'il n'a pas encore dit
+  for (const rate in rest.angry) left[rate] = [...rest.angry[rate]];
   let scolding = 0; // la vitesse dont il se plaint en ce moment
   let horns = 0; // le haut de Mors à l'écran, en pixels
   let saying = 0;
@@ -290,9 +291,8 @@ const start = async (root: HTMLElement) => {
     angry.style.top = `${Math.max(lowest, horns - box.height - 12)}px`;
   };
   const scold = (rate: number) => {
-    const line = rest.angry[rate]?.[told[rate] ?? 0];
-    if (!line || rate === scolding) return;
-    told[rate] = (told[rate] ?? 0) + 1;
+    if (!left[rate]?.length || rate === scolding) return;
+    const [line] = left[rate].splice(Math.floor(Math.random() * left[rate].length), 1);
     scolding = rate;
     clearInterval(saying);
     let n = still ? line.length : 0;
