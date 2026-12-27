@@ -8,8 +8,8 @@ import { artist, event, website } from '../lib/schema';
 const site = await getSite();
 const [first, ...others] = site.works.filter((w) => w.group === 'previous');
 const collaborations = site.works.filter((w) => w.group === 'collaboration');
-// « (b2b …) » en italique dans les dates.
-const italic = (title: string) => title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\(b2b [^)]*\)/g, '<i>$&</i>');
+// Les parenthèses, « (b2b …) » ou « (ambient set) », sont en italique dans les dates.
+const italic = (title: string) => title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\([^)]*\)/g, '<i>$&</i>');
 const gigs = [{ name: 'Next Dates', dates: site.upcoming, open: true }, { name: 'Past Dates', dates: site.past, open: false }];
 const schema = [website(site), artist(site), ...site.upcoming.filter((u) => u.confirmed && u.place && u.city).map(event)];
 ---
