@@ -21,7 +21,9 @@ const og = work.image && new URL(`/og/${work.slug}.jpg`, Astro.site).href;
 <Base title={work.title} description={description} image={og} schema={[workSchema(work, url, description, og), artist(site)]}>
   <article class="work">
     <Title progress={work.slug}>{work.title}</Title>
-    <Listen work={work} />
+    {work.embed
+      ? <iframe class="embed" title={`${work.title}, SoundCloud player`} src={work.embed} height="450" allow="autoplay; encrypted-media"></iframe>
+      : <Listen work={work} />}
     <div class="columns">
       <div class="text">
         {!!work.facts?.length && <ul class="facts">{work.facts.map((f) => <li>{f}</li>)}</ul>}
