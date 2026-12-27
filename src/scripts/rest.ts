@@ -147,6 +147,7 @@ const start = async (root: HTMLElement) => {
     if (!resting) return;
     resting = false;
     pause.hidden = hint.hidden = true;
+    holds.forEach((hold) => (hold.hidden = true));
     say(rest.error, ask);
   };
   $('[data-yes]').addEventListener('click', () => {
@@ -155,7 +156,7 @@ const start = async (root: HTMLElement) => {
     if (audio.error) audio.load();
     audio.play().catch((e: Error) => { if (e.name !== 'AbortError') failed(); });
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: rest.title, artist: 'Fake Moss' });
-    const leave = () => { if (resting) { talk.hidden = hint.hidden = true; pause.hidden = false; } };
+    const leave = () => { if (resting) { talk.hidden = hint.hidden = true; pause.hidden = false; holds.forEach((hold) => (hold.hidden = false)); } };
     say(rest.accepted, leave);
     hint.hidden = false; // la musique commence : « (Volume up) »
     timers.add(window.setTimeout(() => { if (after === leave) leave(); }, 8000));
@@ -169,8 +170,39 @@ const start = async (root: HTMLElement) => {
   audio.addEventListener('error', failed, { signal });
   audio.addEventListener('ended', () => {
     pause.hidden = true;
+    holds.forEach((hold) => (hold.hidden = true));
     tell(rest.end, () => navigate('/'));
   }, { signal });
+
+  /* ---- Appui long sur Mors ou sur la chaîne (ou flèche droite) : le morceau et la mousse avancent plus vite ---- */
+  const holds = [...root.querySelectorAll<HTMLElement>('[data-hold]')];
+  let pressing: number[] = [];
+  const speed = (rate: number) => {
+    if (rate > 1 && (audio.paused || !talk.hidden)) return;
+    audio.playbackRate = rate;
+    pause.textContent = rate > 1 ? `×${rate}` : audio.paused ? 'Play' : 'Pause';
+  };
+  const press = () => {
+    if (pressing.length || !resting) return;
+    pressing = [[250, 2], [3000, 3]].map(([ms, rate]) => window.setTimeout(speed, ms, rate)); // ×2, puis ×3 si on insiste
+    pressing.forEach((timer) => timers.add(timer));
+  };
+  const release = () => {
+    if (!pressing.length) return;
+    pressing.forEach(clearTimeout);
+    pressing = [];
+    speed(1);
+  };
+  for (const hold of holds) {
+    hold.addEventListener('pointerdown', (e) => { if (e.button) return; hold.setPointerCapture(e.pointerId); press(); }, { signal });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) hold.addEventListener(type, release, { signal });
+    hold.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' && talk.hidden) press(); }, { signal });
+  document.addEventListener('keyup', (e) => { if (e.key === 'ArrowRight') release(); }, { signal });
+  addEventListener('blur', release, { signal });
+  for (const type of ['pause', 'ended']) audio.addEventListener(type, release, { signal });
+
   const progress = () => (audio.ended ? 1 : audio.duration ? Math.min(1, audio.currentTime / audio.duration) : 0);
 
   tell(rest.intro, ask);
@@ -197,6 +229,9 @@ const start = async (root: HTMLElement) => {
     Object.assign(canvas.style, { width: `${w * scale}px`, height: `${h * scale}px` });
     const [x, y] = [Math.round(w / 2 - mw / 2), Math.floor(floor / scale) - mh];
     const feet = y + mh;
+    const area = (hold: HTMLElement, left: number, top: number, wide: number, high: number) => Object.assign(hold.style, { left: `${left * scale}px`, top: `${top * scale}px`, width: `${wide * scale}px`, height: `${high * scale}px` });
+    area(holds[0], x, y, mw, mh);
+    area(holds[1], 0, feet - chain.height - 7, x + 56, chain.height + 12);
 
     const right = x + 56; // le bout de la chaîne, entre ses pieds
     const page = new Layer(w, h, (c) => {
@@ -252,11 +287,14 @@ const start = async (root: HTMLElement) => {
   };
 
   let shown = '';
+  let [air, last] = [0, performance.now()]; // l'horloge du vent, qui accélère avec le morceau
   const draw = (force = false) => {
     if (!scene) return;
     const { page, body, blades, x, y } = scene;
     const now = performance.now();
     const p = progress();
+    air += Math.min(500, now - last) * audio.playbackRate;
+    last = now;
     const grown = [page.grow(p), body.grow(p)].some(Boolean);
     const breath = still ? 0 : Number(now % 5200 > 2600);
     const blink = !still && now % 6100 < 220;
@@ -267,14 +305,14 @@ const start = async (root: HTMLElement) => {
     ctx.drawImage(page.canvas, 0, 0);
     for (const blade of blades) {
       if (blade.at > p) continue;
-      const force = still ? 0 : wind(blade.x, blade.y, now / 1000);
+      const force = still ? 0 : wind(blade.x, blade.y, air / 1000);
       if (!blade.tall) {
         if (force < 0.4) continue;
         ctx.fillStyle = MOSS[4];
         ctx.fillRect(blade.x + Math.round(force), blade.y, 1, 1);
         continue;
       }
-      const lean = still ? 0 : force * 2.6 + (0.25 + force) * 0.7 * Math.sin(now / 310 + blade.x * 1.7 + blade.y); // elle frémit, même sans rafale
+      const lean = still ? 0 : force * 2.6 + (0.25 + force) * 0.7 * Math.sin(air / 310 + blade.x * 1.7 + blade.y); // elle frémit, même sans rafale
       const grownUp = Math.min(blade.tall, 1 + Math.floor((p - blade.at) / 0.004));
       for (let k = 0; k < grownUp; k++) {
         ctx.fillStyle = k === blade.tall - 1 ? '#8a5a2c' : '#a88a54';
