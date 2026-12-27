@@ -476,7 +476,7 @@
     "name": "Mors",
     "audio": "Fake_Moss_-_Alay.mp3",
     "title": "Alay",
-    "intro": ["Halt, traveller. So you followed the chain.", "Hope left this place long ago. And yet, here you stand. I have guarded this place for longer than I remember.", "Your road was long, and your strength is low."],
+    "intro": ["Halt, traveller. So you followed the chain.", "Hope left this place long ago. And yet, here you stand. I have guarded these halls for longer than I remember.", "Your road was long, and your strength is low."],
     "question": "Will you rest here for 25 minutes?",
     "yes": "Rest",
     "no": "Not yet",
