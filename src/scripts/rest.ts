@@ -101,9 +101,10 @@ const start = async (root: HTMLElement) => {
     timers.delete(typing);
     typing = 0;
     typed.textContent = text;
-    if (after) talk.classList.add('ready');
-    if (after && pass) timers.add(window.setTimeout(after, pass));
-    else choice.hidden = false;
+    choice.hidden = !!after; // les réponses ne viennent qu'après une question
+    if (!after) return;
+    talk.classList.add('ready');
+    if (pass) timers.add(window.setTimeout(after, pass));
   };
   /** `then` : ce qui suit au clic, ou tout seul après `wait` ms. Sans lui, la phrase est une question. */
   const say = (line: string, then: (() => void) | null, wait = 0) => {
