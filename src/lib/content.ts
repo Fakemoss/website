@@ -21,7 +21,7 @@ export interface Site {
   past: Gig[];
   biography: { text: string; image?: Image };
   warning: { name: string; text: string; yes: string; no: string };
-  rest: { name: string; audio: string; title: string; intro: string[]; question: string; yes: string; no: string; hint: string; accepted: string; refused: string; end: string[]; error: string };
+  rest: { name: string; audio: string; title: string; intro: string[]; question: string; yes: string; no: string; hint: string; accepted: string; angry: Record<string, string[]>; refused: string; end: string[]; error: string };
 }
 
 const photos = import.meta.glob<{ default: ImageMetadata }>('../photos/*.{jpg,jpeg,png,webp,JPG,JPEG,PNG}', { eager: true });

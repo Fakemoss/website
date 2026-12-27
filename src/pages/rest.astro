@@ -25,6 +25,11 @@ const { rest } = await getSite();
       <p class="talk-hint" data-hint hidden>{rest.hint}</p>
       <button class="talk-next" type="button" data-next aria-label="Continue"></button>
     </section>
+    <div class="angry" data-angry hidden>
+      <p class="talk-name" aria-hidden="true">{rest.name}</p>
+      <p aria-hidden="true"><span data-said></span><span class="angry-rest" data-unsaid></span></p>
+    </div>
+    <p class="sr" aria-live="polite" data-angry-full></p>
     <button class="rest-pause" type="button" data-pause hidden>Pause</button>
     <script>
       // Ici et pas en fin de fichier : d'une page à l'autre, seuls l'en-tête et le contenu sont remplacés (Player.astro).
@@ -45,9 +50,16 @@ const { rest } = await getSite();
   .talk-next { position: absolute; right: 10px; bottom: 6px; width: 44px; height: 36px; visibility: hidden; }
   .talk-next::before { content: ''; display: block; width: 20px; height: 12px; margin: auto; background: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 33%, 80% 33%, 80% 67%, 60% 67%, 60% 100%, 40% 100%, 40% 67%, 20% 67%, 20% 33%, 0 33%); animation: talk-next 1s steps(2, jump-none) infinite alternate; }
   .talk.ready .talk-next { visibility: visible; }
+  /* Quand on accélère, Mors s'énerve : une fenêtre plus fine, juste au-dessus de lui (placée par rest.ts). */
+  .angry { position: fixed; left: 50%; transform: translateX(-50%); width: min(480px, 100vw - 32px); padding: 14px 18px 9px; border-width: 3px; font-size: 21px; line-height: 1.1; pointer-events: none; }
+  .angry[hidden] { display: none; }
+  .angry .talk-name { left: 12px; top: -16px; padding: 0 8px; border-width: 3px; font-size: 17px; }
+  .angry-rest { visibility: hidden; }
+  .angry.furious { animation: furious 0.5s steps(1); }
+  @keyframes furious { 0%, 40%, 80% { margin-left: -4px; } 20%, 60% { margin-left: 4px; } 100% { margin-left: 0; } }
   .rest-pause { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); min-width: 96px; min-height: 44px; padding: 0 14px; font-size: 22px; }
   .rest-pause:hover { color: inherit; }
   @keyframes talk-next { to { transform: translateY(4px); } }
   @media (max-width: 600px) { .talk { bottom: 16px; min-height: 164px; padding-inline: 20px; } .talk-hint { left: 20px; } }
-  @media (prefers-reduced-motion: reduce) { .talk-next::before { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .talk-next::before, .angry.furious { animation: none; } }
 </style>

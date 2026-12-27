@@ -487,6 +487,23 @@
     "no": "Not yet",
     "hint": "(Volume up)",
     "accepted": "Then lay down your burdens. The temple sings for those who rest.",
+    "angry": {
+      "2": [
+        "You came to rest, traveller. Not to rush.",
+        "The moss does not grow for the impatient.",
+        "Again? My patience is older than you. It is not endless."
+      ],
+      "3": [
+        "Do not pull on my chain.",
+        "I feel every link you drag. Let go.",
+        "The temple sings, and you will not listen. Shame."
+      ],
+      "6": [
+        "ENOUGH! You defile this temple.",
+        "Be still, or be buried here with the others.",
+        "Kneel, thief of time. These ruins will remember your name."
+      ]
+    },
     "refused": "They all say that. Go. You know where the chain leads.",
     "end": ["Time does not flow here as it does outside. Your strength is restored.", "Go, before the moss takes you too."],
     "error": "The song sleeps too deeply to be woken. Return later, traveller."

@@ -1,7 +1,7 @@
 // La page cachée /rest/ : le minotaure, son dialogue, la musique et la mousse qui pousse pendant qu'elle joue.
 import { navigate } from 'astro:transitions/client';
 
-interface Rest { audio?: string; fast: Record<number, string | undefined>; title: string; intro: string[]; question: string; accepted: string; refused: string; end: string[]; error: string; images: string[] }
+interface Rest { audio?: string; fast: Record<number, string | undefined>; title: string; intro: string[]; question: string; accepted: string; angry: Record<number, string[]>; refused: string; end: string[]; error: string; images: string[] }
 
 const MOSS = ['#7d8c50', '#8d9b5c', '#a0ac6e', '#b0ba81', '#bfc896']; // sur la page
 const BODY = ['#2f3a1d', '#435127', '#5b6c36', '#7a8a47', '#9dab61']; // sur le minotaure et la chaîne
@@ -203,6 +203,7 @@ const start = async (root: HTMLElement) => {
     player.addEventListener('ended', () => {
       if (player !== live || over) return;
       over = true;
+      hush();
       pause.hidden = true;
       holds.forEach((hold) => (hold.hidden = true));
       tell(rest.end, () => navigate('/'));
@@ -273,8 +274,45 @@ const start = async (root: HTMLElement) => {
   let held = false; // l'appui est devenu long
   let twice = false; // un deuxième appui juste après un clic au même endroit : un double clic, même si le doigt s'attarde
   let tapped = { rate: 0, at: 0 };
+  /* Quand on accélère, Mors s'énerve : ses phrases (`angry`, dans site.json) se suivent, vitesse par vitesse, et partent toutes seules.
+     Chacune n'est dite qu'une fois, et recliquer pendant qu'il parle ne relance rien, sauf pour une vitesse plus grande. */
+  const [angry, said, unsaid, aloud] = ['[data-angry]', '[data-said]', '[data-unsaid]', '[data-angry-full]'].map((s) => $(s)) as HTMLElement[];
+  const told: Record<number, number> = {};
+  let scolding = 0; // la vitesse dont il se plaint en ce moment
+  let horns = 0; // le haut de Mors à l'écran, en pixels
+  let saying = 0;
+  const hush = () => { clearInterval(saying); angry.hidden = true; scolding = 0; };
+  /** Juste au-dessus de ses cornes, sans toucher « Fake Moss ». */
+  const above = () => {
+    const box = angry.getBoundingClientRect();
+    const name = document.querySelector('.top .brand')?.getBoundingClientRect();
+    const lowest = name && box.left < name.right + 12 ? name.bottom + 24 : 18;
+    angry.style.top = `${Math.max(lowest, horns - box.height - 12)}px`;
+  };
+  const scold = (rate: number) => {
+    const line = rest.angry[rate]?.[told[rate] ?? 0];
+    if (!line || rate <= scolding) return;
+    told[rate] = (told[rate] ?? 0) + 1;
+    scolding = rate;
+    clearInterval(saying);
+    let n = still ? line.length : 0;
+    const show = () => { [said.textContent, unsaid.textContent] = [line.slice(0, n), line.slice(n)]; };
+    show();
+    aloud.textContent = line;
+    angry.classList.remove('furious');
+    angry.hidden = false;
+    above();
+    if (rate === 6) angry.classList.add('furious');
+    const stay = line.length + Math.round(3500 / LETTER); // la phrase entière reste 3,5 secondes
+    saying = window.setInterval(() => {
+      if (++n <= line.length) show();
+      else if (n > stay + (still ? line.length : 0)) hush();
+    }, LETTER);
+    timers.add(saying);
+  };
   const speed = (rate: number) => {
     if (!tracks[rate]) return;
+    if (rate > wanted) scold(rate);
     if (rate > 1 || wanted > 1) {
       clearTimeout(back);
       back = rate > 1 || live.paused ? 0 : window.setTimeout(() => { back = 0; label(); }, 2000);
@@ -352,6 +390,8 @@ const start = async (root: HTMLElement) => {
     Object.assign(canvas.style, { width: `${w * scale}px`, height: `${h * scale}px` });
     const [x, y] = [Math.round(w / 2 - mw / 2), Math.floor(floor / scale) - mh];
     const feet = y + mh;
+    horns = y * scale;
+    if (!angry.hidden) above();
     const area = (hold: HTMLElement, left: number, top: number, wide: number, high: number) => Object.assign(hold.style, { left: `${left * scale}px`, top: `${top * scale}px`, width: `${wide * scale}px`, height: `${high * scale}px` });
     area(holds[0], x, y, mw, mh);
     area(holds[1], 0, feet - chain.height - 7, x + 56, chain.height + 12);

@@ -1,6 +1,6 @@
 /* Les fenêtres en pixels, comme dans un vieux jeu : le dialogue de Mors (rest.astro) et l'avertissement de « Bookings » (Warning.astro). */
 @import '@fontsource/jersey-10/latin-400.css';
-.talk, .warning { background: var(--paper); border: 4px solid var(--ink); font-family: 'Jersey 10', monospace; font-size: 27px; line-height: 1.2; }
+.talk, .angry, .warning { background: var(--paper); border: 4px solid var(--ink); font-family: 'Jersey 10', monospace; font-size: 27px; line-height: 1.2; }
 .talk-name { position: absolute; left: 20px; top: -21px; padding: 2px 12px; background: var(--paper); border: 4px solid var(--ink); font-size: 22px; }
 .talk-choice { display: flex; gap: 12px; margin-top: 2px; }
 .talk-choice :is(button, a) { min-height: 44px; padding: 0 16px 0 0; }
