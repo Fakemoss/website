@@ -74,7 +74,8 @@ a.listen[data-playing]::before { clip-path: none; background: linear-gradient(90
 .fold .plain li + li { margin-top: 6px; }
 
 .work .listen { margin-top: 10px; font-size: inherit; color: var(--ink); }
-.embed { display: block; width: 100%; border: 0; }
+/* Lecteur SoundCloud : « multiply » donne à son fond blanc la couleur de la page. */
+.embed { display: block; width: 100%; border: 0; mix-blend-mode: multiply; }
 .columns { display: flex; flex-wrap: wrap-reverse; align-items: flex-end; gap: 32px 64px; margin-top: 24px; }
 .columns > * { flex: 1 1 320px; min-width: 0; }
 .columns .text { max-width: 560px; }
