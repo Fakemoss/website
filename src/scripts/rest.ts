@@ -6,6 +6,7 @@ interface Rest { audio?: string; title: string; intro: string[]; question: strin
 const MOSS = ['#7d8c50', '#8d9b5c', '#a0ac6e', '#b0ba81', '#bfc896']; // sur la page
 const BODY = ['#2f3a1d', '#435127', '#5b6c36', '#7a8a47', '#9dab61']; // sur le minotaure et la chaîne
 const WAIST = 88; // la respiration bouge les lignes au-dessus
+const CLIMB = 0.42; // part du morceau où la mousse arrive aux pieds de Mors
 const LETTER = 38; // temps entre deux lettres, en ms
 
 const load = async (src: string) => {
@@ -193,31 +194,41 @@ const start = async (root: HTMLElement) => {
     const [x, y] = [Math.round(w / 2 - mw / 2), Math.floor(floor / scale) - mh];
     const feet = y + mh;
 
+    const right = x + 56; // le bout de la chaîne, entre ses pieds
     const page = new Layer(w, h, (c) => {
       // La chaîne arrive du bord gauche de l'écran et s'arrête entre ses pieds.
       const top = feet - chain.height - 1;
       const link = 118; // partie de la chaîne sans maillon cassé
-      const right = x + 56;
       c.drawImage(chain, right - chain.width, top);
       for (let left = right - chain.width; left > 0; left -= link - 7) c.drawImage(chain, 0, 0, link, chain.height, left - link + 7, top, link, chain.height);
     });
     const body = new Layer(mw, mh, (c) => c.drawImage(open, 0, 0));
 
+    // La mousse est la jauge du morceau : elle arrive du bord de l'écran, suit la chaîne jusqu'à Mors, puis grimpe sur lui. À ses cornes, c'est la fin.
+    const gauge = (px: number, py: number) => Math.max(0, Math.min(1, px / right) * CLIMB + (noise(px, py, 3, 15) - 0.5) * 0.015);
+    const links = new Set<number>();
+    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) if (page.filled(px, py)) links.add(py * w + px);
+    const tuft = (px: number, py: number) => { // quelques touffes débordent autour des maillons
+      const reach = noise(px, py, 5, 16) * 3.4 - 0.6;
+      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (Math.hypot(a, b) <= reach && px + a >= 0 && px + a < w && links.has((py + b) * w + px + a)) return true;
+      return false;
+    };
+
     const header = Math.ceil(64 / scale);
-    const far = Math.hypot(w / 2, feet - header);
+    const far = Math.hypot(w - right, feet - header);
     for (let py = 0; py < h; py++) {
       for (let px = 0; px < w; px++) {
         const c = cushion(px, py);
-        const away = Math.hypot((px - w / 2) * 0.92, py > feet ? (py - feet) * 1.6 : feet - py) / far;
-        const at = 0.015 + away * 0.8 + noise(px, py, 17, 4) * 0.12 + noise(px, py, 4, 5) * 0.05;
-        if (page.filled(px, py)) { page.plan(px, py, at * 0.8, bodyRgb[Math.min(4, Math.floor(page.light(px, py) * 4.2 + c * 1.2))]); continue; }
+        const away = Math.hypot(Math.max(0, px - right), py > feet ? (py - feet) * 1.4 : feet - py) / far; // autour, elle s'étend depuis la chaîne
+        const at = Math.min(0.98, gauge(px, py) + 0.01 + away * 0.42 + noise(px, py, 17, 4) * 0.1 + noise(px, py, 4, 5) * 0.03);
+        if (links.has(py * w + px)) { page.plan(px, py, gauge(px, py), bodyRgb[Math.min(4, Math.floor(page.light(px, py) * 4.2 + c * 1.2))]); continue; }
         if (py < header + noise(px, 0, 7, 6) * 5) continue; // « Fake Moss » reste lisible
         const lit = c - cushion(px + 1, py + 2);
-        page.plan(px, py, at, mossRgb[Math.max(0, Math.min(4, Math.round(1.9 + lit * 4.5 + (c - 0.62) * 3.4)))]);
+        page.plan(px, py, tuft(px, py) ? Math.min(at, gauge(px, py)) : at, mossRgb[Math.max(0, Math.min(4, Math.round(1.9 + lit * 4.5 + (c - 0.62) * 3.4)))]);
         // Quelques tiges brunes, comme sur la vraie mousse.
         if (hash(px, py, 7) < 0.0035 && py > header + 12) {
           const tall = 3 + Math.floor(hash(px, py, 8) * 4);
-          for (let k = 0; k < tall; k++) page.plan(px, py - k, Math.min(0.995, at + 0.05 + k * 0.004), rgb(k === tall - 1 ? '#8a5a2c' : '#a88a54'));
+          for (let k = 0; k < tall; k++) if (!links.has((py - k) * w + px)) page.plan(px, py - k, Math.min(0.995, at + 0.05 + k * 0.004), rgb(k === tall - 1 ? '#8a5a2c' : '#a88a54'));
         }
       }
     }
@@ -226,7 +237,7 @@ const start = async (root: HTMLElement) => {
         if (!body.filled(px, py)) continue;
         const face = Math.hypot((px - 30.5) / 7.5, (py - 28) / 6.5) + (noise(px, py, 3, 14) - 0.5) * 0.35 < 1;
         if (face) continue; // son visage reste visible
-        const at = 0.03 + ((mh - py) / mh) * 0.74 + noise(px, py, 9, 10) * 0.16 + noise(px, py, 3, 11) * 0.05;
+        const at = Math.min(0.995, CLIMB + ((mh - py) / mh) * (0.95 - CLIMB) + noise(px, py, 9, 10) * 0.045 + noise(px, py, 3, 11) * 0.02);
         body.plan(px, py, at, bodyRgb[Math.min(4, Math.floor(body.light(px, py) * 3.6 + cushion(px, py) * 1.3))]);
       }
     }
