@@ -1,5 +1,6 @@
 ---
-// La petite chaîne sous « Fake Moss », sur toutes les pages. Comme les autres, elle repart nue à chaque page.
+// La petite chaîne sous « Fake Moss », sur toutes les pages. Elle montre l'état de pourriture du site (src/scripts/level.ts) :
+// nue au départ, puis couverte de mousse, puis pourrie, et de nouveau propre 24 heures après la première spore.
 import bare from '../assets/chains-moss/chain-2-bare.webp';
 import moss from '../assets/chains-moss/chain-2-moss.webp';
 import growth from '../assets/chains-moss/chain-2-growth.webp';
@@ -7,6 +8,10 @@ const width = 148;
 ---
 <span class="brand-chain" aria-hidden="true">
   <img src={bare.src} data-moss={moss.src} data-growth={growth.src} width={width} height={Math.round((width * bare.height) / bare.width)} alt="" />
+  <script is:inline>
+    // Déjà atteinte : pas de chaîne nue le temps de la dessiner.
+    try { if (JSON.parse(localStorage.getItem('mould')).level > 0) document.querySelector('.brand-chain img').style.visibility = 'hidden'; } catch {}
+  </script>
 </span>
 <script>
   import '../scripts/moss';

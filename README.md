@@ -54,7 +54,7 @@ La page est une boîte de Petri (`src/scripts/mould.ts`) : la souris y sème des
 
 Chaque titre de page (sauf l'accueil) est posé sur une chaîne de `src/assets/chains-moss`, tirée au sort à chaque chargement. Les pages Contact et Biography en ont une deuxième, différente : entre Bookings et les réseaux, et à la fin du texte. Sur l'accueil, deux chaînes différentes, tirées au sort de la même façon avec en plus celles de `chains-moss/home`, encadrent la liste des œuvres : la première œuvre de `site.json` s'affiche tout en haut, dans le menu Works, avant Releases et Collaborations, et les suivantes entre les deux chaînes. Position, décalage et opacité : `.chain` dans `src/styles/global.css`.
 
-Une petite chaîne, toujours la même, souligne « Fake Moss » sur toutes les pages (`src/components/BrandChain.astro`). Sa mousse suit le même rythme que les autres chaînes : elle repart de zéro à chaque page.
+Une petite chaîne, toujours la même, souligne « Fake Moss » sur toutes les pages (`src/components/BrandChain.astro`). Elle montre l'état de pourriture du site pour chaque visiteur (`src/scripts/level.ts`) : nue au départ, elle se couvre de mousse puis pourrit à mesure que les spores et les taches s'additionnent, garde son état d'une page à l'autre, et redevient propre avec le reste au bout de 24 heures. Chez Mors, elle garde sa mousse verte.
 
 Sur Contact, « Bookings » ouvre d'abord un avertissement façon jeu vidéo (`src/components/Warning.astro`) ; ses textes sont dans `warning`, dans `src/content/site.json`.
 

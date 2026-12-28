@@ -1,4 +1,5 @@
 // La mousse qui gagne lentement les chaînes puis pourrit, et le courant qui les fait bouger comme sous l'eau (Chain.astro et BrandChain.astro).
+import { rot as site } from './level';
 const DURATION = 120000; // temps pour que la mousse couvre la chaîne, en ms
 const ROT = { from: 90000, lasts: 120000 }; // puis elle pâlit, noircit et tombe par endroits : début et durée, en ms
 const SOFT = 0.32; // part de ce temps que met chaque brin à apparaître
@@ -116,7 +117,8 @@ const grow = async (img: HTMLImageElement) => {
   const ctx = chain.getContext('2d')!;
   const fixed = 'fixed' in img.dataset; // le nom de l'écran d'entrée : de la pierre, il ne bouge pas
   const link = !fixed && !!img.closest('.chain a, .enter');
-  const size = img.closest('.brand-chain') ? SMALL : 1;
+  const brand = !!img.closest('.brand-chain');
+  const size = brand ? SMALL : 1;
   const sway: Sway = fixed ? () => 0 : link ? swim(img.width) : water(size);
   const pad = link ? LINK.height + 4 : Math.ceil(3 * size);
   const edge = link ? GLITCH.shift + 4 : 0; // de la place à droite pour ce qui dépasse
@@ -133,7 +135,7 @@ const grow = async (img: HTMLImageElement) => {
   const out = ctx.createImageData(w, h);
 
   // La chaîne vers Mors, et tout chez Mors, gardent leur vraie mousse. L'écran d'entrée ne dure pas assez longtemps.
-  const rots = !fixed && !link && !img.dataset.duration && !document.querySelector('.rest');
+  const rots = brand || (!fixed && !link && !img.dataset.duration && !document.querySelector('.rest'));
   const [pale, dead, late] = rots ? decay(from, to, order, w, ratio) : [];
 
   const paint = (time: number, rot: number) => {
@@ -200,12 +202,17 @@ const grow = async (img: HTMLImageElement) => {
 
   // Moins d'animations demandé : la chaîne est tout de suite couverte, et immobile.
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const start = Date.now(); // toutes les chaînes partent de zéro à chaque page
+  const start = Date.now(); // les chaînes partent de zéro à chaque page
   const duration = Number(img.dataset.duration) || DURATION; // plus court sur l'écran d'entrée
   const progress = () => Math.min(1, Math.max(0, (Date.now() - start) / duration));
   const rotting = () => rots && !still ? Math.min(1, Math.max(0, (Date.now() - start - ROT.from) / ROT.lasts)) : 0;
-  let time = still ? 1 : progress();
-  let rot = rotting();
+  // La petite chaîne sous « Fake Moss » n'a pas d'heure : elle montre l'état du site, d'abord la mousse, puis la pourriture (jamais chez Mors).
+  const follows = brand && site.alive && !still;
+  let level = site.level;
+  const state = (): [number, number] => follows
+    ? [Math.min(1, level / 0.5), document.querySelector('.rest') ? 0 : Math.max(0, (level - 0.4) / 0.6)]
+    : [still ? 1 : progress(), brand && document.querySelector('.rest') ? 0 : rotting()];
+  let [time, rot] = state();
   paint(time, rot);
   show(0, 0);
   img.replaceWith(canvas);
@@ -216,11 +223,12 @@ const grow = async (img: HTMLImageElement) => {
   const step = (now: number) => {
     frame = 0;
     if (!canvas.isConnected) return seen.disconnect();
-    if ((time < 1 || (rots && rot < 1)) && now - painted > (duration < DURATION ? 150 : 300)) {
+    if ((follows || time < 1 || (rots && rot < 1)) && now - painted > (duration < DURATION ? 150 : 300)) {
       painted = now;
-      time = progress();
-      rot = rotting();
-      paint(time, rot);
+      const was = [time, rot];
+      if (follows) level += Math.abs(site.level - level) < 0.004 ? 0 : Math.max(-0.035, Math.min(0.035, (site.level - level) * 0.2));
+      [time, rot] = state();
+      if (!follows || time !== was[0] || rot !== was[1]) paint(time, rot);
     }
     if (fixed ? now === painted : now - drawn > 30) {
       drawn = now;

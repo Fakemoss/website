@@ -2,6 +2,7 @@
 // Chaque spore devient une colonie : de la poussière, puis un velours sombre dans une ombre floue, qui s'effrite et laisse une tache qui ne part plus.
 // Les taches s'additionnent et restent d'une visite à l'autre (localStorage), pendant 24 heures. Trop de passages, ou cinq minutes d'abandon, et la pourriture gagne.
 // Cette toile est derrière le contenu. La matière vient de trois images qui se répètent (ombres, relief, irrégularités).
+import { DAY, rot as rotten } from './level';
 import shadeUrl from '../assets/mould/shade.webp?url';
 import heightUrl from '../assets/mould/height.webp?url';
 import orderUrl from '../assets/mould/order.webp?url';
@@ -10,7 +11,7 @@ const TILE = 700; // largeur du motif, en pixels de page
 const MOST = 84; // colonies et taches à la fois
 const LIFE = 78; // secondes, de la spore à la tache définitive
 const ALONE = 5 * 60; // secondes d'abandon avant qu'une tache reparte et s'étende
-const DAY = 24 * 3600; // secondes après la première spore : la page redevient propre
+const FULL = 130; // total des colonies mûres (une très pourrie compte pour quatre) où la petite chaîne sous « Fake Moss » est au pire
 const WORST = 3; // degrés de pourriture
 
 const PIECE = 256; // la toile est peinte par carrés, et seuls ceux où quelque chose vit sont repeints
@@ -167,8 +168,15 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
     } catch { /* rien, ou navigation privée */ }
     return { since: 0, colonies: [] };
   };
-  const remember = () => { try { localStorage.setItem('mould', JSON.stringify({ since, colonies })); } catch { /* navigation privée */ } };
+  const remember = () => { try { localStorage.setItem('mould', JSON.stringify({ since, colonies, level: rotten.level })); } catch { /* navigation privée */ } };
   let { since, colonies } = recall();
+  /** Ce que montre la petite chaîne : ça ne recule jamais, sauf quand tout redevient propre. */
+  const measure = () => {
+    const now = seconds();
+    const total = colonies.reduce((sum, c) => sum + (c.gone ? 0 : Math.min(1, Math.max(0, (now - c.born) / LIFE)) * (1 + c.rot)), 0);
+    rotten.level = since ? Math.max(rotten.level, Math.min(1, total / FULL)) : 0;
+  };
+  measure();
   // Pendant l'absence, la pourriture a continué.
   for (const c of colonies) {
     const steps = c.done ? 0 : Math.min(WORST - c.rot, Math.floor(Math.max(0, seconds() - c.born - LIFE) / ALONE));
@@ -300,6 +308,7 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
         sow(alone.x + Math.cos(turn) * away, Math.max(0, alone.y + Math.sin(turn) * away), alone.size * between(0.4, 0.8), alone.rot);
       }
     }
+    measure();
     remember();
   }, 4000);
   addEventListener('pagehide', remember);
@@ -367,6 +376,7 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
 }
 
 if (holder && canvas && gl && !matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches) {
+  rotten.alive = true;
   // La page d'abord, la moisissure ensuite.
   const go = () => setTimeout(() => void start(holder, canvas, gl).catch(() => {}), 200);
   if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true });
