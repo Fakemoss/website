@@ -27,9 +27,9 @@ img { display: block; max-width: 100%; height: auto; }
 .top nav a { padding: 10px 0; }
 /* Page en cours, et Bio et Contact sur l'accueil (seule page où le nom est un h1). */
 .top [aria-current='page'], .top h1 + nav a { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; }
-/* Une petite chaîne souligne « Fake Moss » sur toutes les pages : elle passe derrière le bas des lettres. */
+/* Une petite chaîne souligne « Fake Moss » sur toutes les pages : elle pend juste sous les lettres, en marbre comme elle. */
 .top .brand { position: relative; isolation: isolate; text-decoration: none; }
-.brand-chain { position: absolute; z-index: -1; left: -4px; top: 25px; pointer-events: none; }
+.brand-chain { position: absolute; z-index: -1; left: -4px; top: 32px; pointer-events: none; }
 .brand-chain img, .brand-chain canvas { display: block; max-width: none; height: auto; }
 main { flex: 1 1 auto; width: 100%; padding: 20px 24px 56px; }
 
@@ -45,6 +45,15 @@ main { flex: 1 1 auto; width: 100%; padding: 20px 24px 56px; }
 /* Seulement la chaîne elle-même, pas le vide à sa droite. */
 .chain a { display: block; width: fit-content; }
 ul + .chain, .fold + .chain, .prose + .chain { margin-block: 20px; }
+
+/* Texte en marbre (scripts/stone.ts) : la pierre est posée sur le vrai texte, qui devient transparent. */
+[data-stone] { position: relative; width: fit-content; }
+.brand-name { display: inline-block; }
+.stone { -webkit-text-fill-color: transparent; }
+.stone > canvas { position: absolute; max-width: none; pointer-events: none; }
+.contact li a[data-stone] { padding: 4px 0; font-size: 28px; line-height: 1.35; font-weight: 700; font-style: italic; letter-spacing: -0.02em; text-decoration: none; }
+@media print { .stone { -webkit-text-fill-color: currentColor; } .stone > canvas { display: none; } }
+@media (forced-colors: active) { .stone { -webkit-text-fill-color: currentColor; } .stone > canvas { display: none; } }
 
 /* Le soulignement est aussi la barre de progression de la lecture. */
 .line { padding-bottom: 3px; background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor); background-repeat: no-repeat; background-position: 0 100%; background-size: var(--p, 0%) var(--thick, 4px), 100% 1px; }
