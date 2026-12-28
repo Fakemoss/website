@@ -55,6 +55,10 @@ const here = Astro.url.pathname;
         <a href="/contact/" aria-current={here === '/contact/' ? 'page' : undefined}><span data-stone>Contact</span></a>
       </nav>}
     </header>
+    <script is:inline>
+      // Petite chaîne déjà atteinte par la pourriture : on ne la montre pas nue le temps de la dessiner. (Ici, et non dans BrandChain, pour ne pas mettre de code dans le grand titre.)
+      try { if (JSON.parse(localStorage.getItem('mould')).level > 0) document.querySelector('.brand-chain img').style.visibility = 'hidden'; } catch {}
+    </script>
     <main id="main"><slot /></main>
     <Player />
     <script>
