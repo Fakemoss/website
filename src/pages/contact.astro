@@ -9,15 +9,15 @@ const site = await getSite();
 const { settings } = site;
 ---
 <Base title="Contact" description={`Contact ${settings.realName} aka ${settings.artistName} for bookings, sound installations and collaborations.`} schema={artist(site)}>
-  <div class="page plain">
+  <div class="page plain contact">
     <Title>Contact</Title>
     <ul>
-      {settings.email && <li><a href={`mailto:${settings.email}`}>Email</a></li>}
-      {settings.bookingEmail && <li><a href={`mailto:${settings.bookingEmail}`} data-warning>Bookings</a></li>}
+      {settings.email && <li><a href={`mailto:${settings.email}`} data-stone>Email</a></li>}
+      {settings.bookingEmail && <li><a href={`mailto:${settings.bookingEmail}`} data-warning data-stone>Bookings</a></li>}
     </ul>
     <Chain />
     <ul>
-      {(settings.socials ?? []).map((s) => <li><a href={s.url} rel="me">{s.label}</a></li>)}
+      {(settings.socials ?? []).map((s) => <li><a href={s.url} rel="me" data-stone>{s.label}</a></li>)}
     </ul>
     {settings.bookingEmail && <Warning href={`mailto:${settings.bookingEmail}`} />}
   </div>
