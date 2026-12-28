@@ -1,7 +1,14 @@
-// Le texte taillé dans le marbre, avec la mousse qui pousse sous la souris (en-tête, accueil, titres et liens de Contact : attribut `data-stone`).
+// Le texte taillé dans le marbre, avec la mousse qui pousse sous la souris, puis le sable si elle reste (en-tête, accueil, titres et liens de Contact : attribut `data-stone`).
 // La pierre est calculée à partir du vrai texte, qui reste en place, transparent : un nouveau titre est en marbre tout seul.
+import { decay, SAND } from './sand';
+
 const GROW = 700; // la mousse gagne les lettres, en ms…
 const FADE = 1500; // … et se retire quand la souris s'en va
+const DECAY = 3400; // puis, si on reste, les lettres s'effritent en sable, en ms…
+const GATHER = 1300; // … et les grains se rassemblent quand la souris s'en va
+// Des lettres plus pleines que les chaînes, surtout les petites, pour qu'on puisse toujours lire (réglages : sand.ts).
+const grains = (size: number) => size < 30 ? { ...SAND, loose: 0.07, far: 2.6, fill: 0.97, worn: 0.16, under: 0.6 } : { ...SAND, loose: 0.11, far: 3.6, fill: 0.92, worn: 0.3, under: 0.5 };
+const SHADE = 0.9; // part de l'ombre des lettres qui reste
 const SLOW = 0.1; // la même chose pour la mousse qui suit la musique, de gauche à droite
 const SOFT = 0.3; // part de ce temps que met chaque brin à apparaître
 const PAD = 14; // place autour du texte pour l'ombre et les brins, en px
@@ -222,16 +229,19 @@ const carve = async (el: HTMLElement, box: DOMRect, w: number, h: number, ratio:
   // Hors de la lettre, les brins suivent la mousse d'où ils partent.
   const [weight, spread] = [soften(a, w, h, 7 * u), soften(order.map((o, i) => o * a[i]), w, h, 7 * u)];
   for (let i = 0; i < n; i++) order[i] = order[i] * a[i] + (weight[i] > 0.02 ? spread[i] / weight[i] + 0.1 : 0.7) * (1 - a[i]);
-  return { stone, moss, order };
+  return { stone, moss, order, size };
 };
 
+/** time : la mousse, de 0 à 1 ; rot : le sable, de 0 à 1 ; crumbles : on est resté dessus, il gagne. */
+interface Was { time: number; goal: number; rot?: number; crumbles?: boolean }
+
 /** `full` : la mousse couvre tout et suit la musique. `was` : où elle en était avant de retailler le texte. */
-const dress = async (el: HTMLElement, full: boolean, was: { time: number; goal: number }, valid: () => boolean) => {
+const dress = async (el: HTMLElement, full: boolean, was: Was, valid: () => boolean) => {
   const box = el.getBoundingClientRect();
   if (!box.width) { el.querySelector(':scope > canvas')?.remove(); el.classList.remove('stone'); return null; } // caché : taillé quand il apparaît
   const ratio = 2;
   const [w, h] = [Math.ceil(box.width + 2 * PAD) * ratio, Math.ceil(box.height + 2 * PAD) * ratio];
-  const { stone, moss, order } = await carve(el, box, w, h, ratio, full);
+  const { stone, moss, order, size } = await carve(el, box, w, h, ratio, full);
   if (el.matches('.moss-line')) stone.fill(0); // pas de pierre dessous : rien avant que la mousse pousse
   if (!el.isConnected || !valid()) return null;
   const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h, ariaHidden: 'true' });
@@ -243,20 +253,67 @@ const dress = async (el: HTMLElement, full: boolean, was: { time: number; goal: 
   const from = (x: number) => { for (let i = 0; i < order.length; i++) start[i] = clamp(order[i] * 0.62 + 0.38 * Math.abs((i % w) / ratio - PAD - x) / box.width); };
   if (full) for (let i = 0; i < order.length; i++) start[i] = clamp(order[i] * 0.12 + 0.88 * ((i % w) / ratio - PAD) / box.width);
   const soft = full ? SLOW : SOFT;
-  const paint = (time: number) => {
+  // Le sable n'est calculé que la première fois qu'on reste sur ce texte.
+  let dust: ReturnType<typeof decay> | null = null;
+  const crumble = () => {
+    const plain = (f: Field) => { const out = new Uint8ClampedArray(f.length); for (let p = 0; p < f.length; p += 4) if (f[p + 3]) { for (let c = 0; c < 3; c++) out[p + c] = f[p + c] / f[p + 3] * 255; out[p + 3] = f[p + 3]; } return out; };
+    const turn = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < order.length; i++) turn[i * 4] = order[i] * 255;
+    const bare = plain(stone);
+    const made = decay(bare, plain(moss), turn, w, ratio, grains(size));
+    // L'ombre des lettres reste sous le sable : c'est elle qui les détache du vert.
+    const sand = made[1];
+    for (let p = 0; p < sand.length; p += 4) {
+      const dark = clamp((190 - bare[p]) / 110) * bare[p + 3] / 255 * SHADE;
+      const over = sand[p + 3] / 255 * (sand[p] > 120 ? 1 : 0.4);
+      const sum = over + dark * (1 - over);
+      if (!dark || !sum) continue;
+      for (let c = 0; c < 3; c++) sand[p + c] = (sand[p + c] * over + SHADOW[c] * dark * (1 - over)) / sum;
+      sand[p + 3] = sum * 255;
+    }
+    return made;
+  };
+  // Quelques grains tombent, sans sortir de la marge.
+  const falling = Array.from({ length: Math.round(box.width / 9) }, () => ({ x: Math.random(), y: Math.random(), offset: Math.random(), period: 1800 + Math.random() * 2600 }));
+  const trickle = (now: number, much: number) => {
+    falling.forEach((g, i) => {
+      if (i / falling.length >= much) return;
+      const k = (now / g.period + g.offset) % 1;
+      const y = (PAD + box.height * (0.45 + 0.3 * g.y) + k ** 1.6 * (PAD + box.height * 0.2)) * ratio;
+      ctx.fillStyle = `rgb(138 136 128 / ${(Math.min(1, k * 5) * (1 - k)).toFixed(2)})`;
+      ctx.fillRect(Math.round((PAD + g.x * box.width) * ratio), Math.round(y), 1.4, 1.4);
+    });
+  };
+  const paint = (time: number, rot = 0, now = 0) => {
+    if (rot) dust ??= crumble();
     const front = time * (1 + soft);
     const { data } = image;
     for (let i = 0, p = 0; i < start.length; i++, p += 4) {
       const k = time ? smooth((front - start[i]) / soft) : 0;
       const alpha = stone[p + 3] * (1 - k) + moss[p + 3] * k;
-      if (!alpha) { data[p + 3] = 0; continue; }
-      for (let c = 0; c < 3; c++) data[p + c] = (stone[p + c] * (1 - k) + moss[p + c] * k) / alpha * 255;
-      data[p + 3] = alpha;
+      if (!alpha) data[p + 3] = 0;
+      else {
+        for (let c = 0; c < 3; c++) data[p + c] = (stone[p + c] * (1 - k) + moss[p + c] * k) / alpha * 255;
+        data[p + 3] = alpha;
+      }
+      if (!rot || !dust) continue;
+      // Comme les chaînes (moss.ts) : la mousse pâlit, puis chaque grain prend sa place, pondéré par l'opacité.
+      const [pale, sand, late] = dust;
+      const age = rot * 1.7 - late[i];
+      if (age <= 0 || !(alpha || sand[p + 3])) continue;
+      const [one, two] = [Math.min(1, age / 0.22) * k, clamp((age - 0.2) / 0.42)];
+      const stay = (alpha + (pale[p + 3] - alpha) * one) * (1 - two);
+      const come = sand[p + 3] * two;
+      const sum = stay + come;
+      for (let c = 0; c < 3; c++) data[p + c] = sum ? ((data[p + c] + (pale[p + c] - data[p + c]) * one) * stay + sand[p + c] * come) / sum : 0;
+      data[p + 3] = sum;
     }
     ctx.putImageData(image, 0, 0);
+    if (rot > 0.35) trickle(now, (rot - 0.35) / 0.65);
   };
-  let [time, goal, last, frame] = [was.time, was.goal, 0, 0];
-  paint(time);
+  let [time, goal, last, frame, drawn] = [was.time, was.goal, 0, 0, 0];
+  let [rot, crumbles] = [full ? 0 : was.rot ?? 0, !full && !!was.crumbles];
+  paint(time, rot);
   const old = el.querySelector(':scope > canvas');
   if (old) old.replaceWith(canvas); else el.append(canvas);
   // La pierre se pose en fondu sur le texte clair, qui s'efface ensuite.
@@ -267,18 +324,27 @@ const dress = async (el: HTMLElement, full: boolean, was: { time: number; goal: 
   const step = (now: number) => {
     const dt = Math.min(50, now - (last || now));
     last = now;
-    time = calm.matches ? goal : time + clamp(goal - time, -dt / (full ? GROW : FADE), dt / GROW);
-    paint(time);
-    frame = time !== goal && canvas.isConnected ? requestAnimationFrame(step) : 0;
+    const before = [time, rot];
+    // En partant, les grains se rassemblent d'abord, puis la mousse se retire.
+    if (goal > time || rot < 0.5) time = calm.matches ? goal : time + clamp(goal - time, -dt / (full ? GROW : FADE), dt / GROW);
+    if (crumbles && time === 1) rot = Math.min(1, rot + dt / DECAY);
+    else if (!goal) rot = Math.max(0, rot - dt / GATHER);
+    // Une fois en sable, seuls les grains qui tombent bougent encore.
+    if (time !== before[0] || rot !== before[1] || now - drawn > 33) { drawn = now; paint(time, rot, now); }
+    frame = (time !== goal || (crumbles && !!goal) || (!goal && rot > 0)) && canvas.isConnected ? requestAnimationFrame(step) : 0;
   };
-  const go = (to: number) => { goal = to; if (!frame && time !== goal) { last = 0; frame = requestAnimationFrame(step); } };
+  const wake = () => { if (!frame) { last = 0; frame = requestAnimationFrame(step); } };
+  const go = (to: number) => { goal = to; if (time !== goal || rot > 0 || crumbles) wake(); };
   go(goal);
   return {
     full,
     go,
-    now: () => ({ time, goal }),
-    set: (on: boolean, x = 0) => {
+    now: () => ({ time, goal, rot, crumbles }),
+    /** Le doigt est levé : le sable ne gagne plus. */
+    hold: () => { crumbles = false; },
+    set: (on: boolean, x = 0, stays = false) => {
       if (full) return;
+      crumbles = on && stays && !calm.matches;
       if (on && !time) from(x);
       go(on ? 1 : 0);
     }
@@ -293,7 +359,7 @@ const make = async (el: HTMLElement) => {
   let state: Awaited<ReturnType<typeof dress>> = null;
   let turn = 0;
   let size = 0;
-  const cut = async (full: boolean, was = { time: 0, goal: 0 }) => {
+  const cut = async (full: boolean, was: Was = { time: 0, goal: 0 }) => {
     const mine = ++turn;
     size = el.getBoundingClientRect().width;
     const next = await dress(el, full, was, () => mine === turn);
@@ -324,10 +390,12 @@ const make = async (el: HTMLElement) => {
   // Au doigt, elle reste tant qu'on appuie, et finit de pousser même si le toucher est bref.
   const on = (e: PointerEvent) => {
     clearTimeout(rest);
-    state?.set(true, e.clientX - el.getBoundingClientRect().left);
+    // Chez Mors, la mousse reste de la mousse.
+    state?.set(true, e.clientX - el.getBoundingClientRect().left, !document.querySelector('.rest'));
   };
   const lift = (e: PointerEvent) => {
     if (e.pointerType !== 'touch') return;
+    state?.hold();
     clearTimeout(rest);
     rest = window.setTimeout(off, GROW + 500);
   };

@@ -228,7 +228,7 @@ export const collapse = (screen: HTMLElement, done: () => void) => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const s of sand) if (s.out && s.y < innerHeight) {
-      ctx.fillStyle = `rgba(${Math.round(236 * s.tone)}, ${Math.round(226 * s.tone)}, ${Math.round(200 * s.tone)}, ${Math.max(0, 1 - Math.max(0, t - s.wait - 0.7) / 1.3)})`;
+      ctx.fillStyle = `rgba(${Math.round(226 * s.tone)}, ${Math.round(224 * s.tone)}, ${Math.round(216 * s.tone)}, ${Math.max(0, 1 - Math.max(0, t - s.wait - 0.7) / 1.3)})`;
       ctx.fillRect(s.x, s.y, s.size, s.size);
     }
     left = 0;
