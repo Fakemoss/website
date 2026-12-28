@@ -50,14 +50,25 @@
 
   function draw() {
     const verb = state === 'error' ? 'Unavailable' : state === 'loading' ? 'Loading' : state === 'playing' ? 'Pause' : 'Play';
-    const label = verb + (duration ? ` ${clock(position)} / ${clock(duration)}` : '');
+    const time = duration ? ` ${clock(position)} / ${clock(duration)}` : '';
+    const label = verb + time;
     const width = `${(progress * 100).toFixed(2)}%`;
     document.querySelectorAll<HTMLElement>('[data-play]').forEach((el) => {
-      el.querySelector('[data-label]')!.textContent = el.dataset.play === current ? label : el.dataset.text!;
-      el.toggleAttribute('data-playing', el.dataset.play === current && state === 'playing');
+      const mine = el.dataset.play === current && state !== 'loading';
+      const word = el.querySelector('[data-word]')!;
+      const text = mine ? verb : el.dataset.text!;
+      el.querySelector('[data-time]')!.textContent = mine ? time : '';
+      if (word.textContent === text) return;
+      word.textContent = text;
+      el.querySelector<HTMLElement>('[data-shape]')!.dataset.shape = mine && state === 'playing' ? 'pause' : 'play';
+      el.querySelector('[data-stone]')!.dispatchEvent(new Event('stone:text')); // le nouveau mot est taillé (scripts/stone.ts)
     });
     document.querySelectorAll<HTMLElement>('[data-progress]').forEach((el) => {
-      el.style.setProperty('--p', current.startsWith(`${el.dataset.progress}:`) ? width : '0%');
+      const mine = current.startsWith(`${el.dataset.progress}:`);
+      el.style.setProperty('--p', mine ? width : '0%');
+      // Un titre en marbre montre le temps avec sa mousse.
+      const title = el.closest<HTMLElement>('[data-moss-time]');
+      if (title) { title.dataset.mossTime = String(mine ? progress : 0); title.dispatchEvent(new Event('stone:time')); }
     });
     // Un MP3 se commande depuis son lien ; la barre n'apparaît que si ce lien n'est plus dans la page.
     const inline = current.endsWith(':file') && [...document.querySelectorAll<HTMLElement>('[data-play]')].some((el) => el.dataset.play === current && el.getClientRects().length);

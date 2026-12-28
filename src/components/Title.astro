@@ -4,5 +4,5 @@ import Chain from './Chain.astro';
 interface Props { progress?: string }
 const { progress } = Astro.props;
 ---
-<h1 class="title" data-stone><span class="line" data-progress={progress}><slot /></span></h1>
+<h1 class="title" data-stone data-moss-time><span class="line" data-progress={progress}><slot /></span></h1>
 <Chain />
