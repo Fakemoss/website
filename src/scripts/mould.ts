@@ -1,6 +1,6 @@
 // La page est une boîte de Petri : la souris (ou le défilement, sur téléphone) y sème des spores.
 // Chaque spore devient une colonie ronde : duvet blanc, anneaux bleu-vert ou olive, puis elle brunit, s'effondre par le milieu et laisse une tache qui ne part plus.
-// Les taches s'additionnent et restent d'une visite à l'autre (localStorage). Trop de passages, ou cinq minutes d'abandon, et la pourriture gagne.
+// Les taches s'additionnent et restent d'une visite à l'autre (localStorage), pendant 24 heures. Trop de passages, ou cinq minutes d'abandon, et la pourriture gagne.
 // Cette toile est derrière le contenu. La matière vient de trois images qui se répètent (ombres, relief, irrégularités).
 import shadeUrl from '../assets/mould/shade.webp?url';
 import heightUrl from '../assets/mould/height.webp?url';
@@ -10,6 +10,7 @@ const TILE = 700; // largeur du motif, en pixels de page
 const MOST = 84; // colonies et taches à la fois
 const LIFE = 78; // secondes, de la spore à la tache définitive
 const ALONE = 5 * 60; // secondes d'abandon avant qu'une tache reparte et s'étende
+const DAY = 24 * 3600; // secondes après la première spore : la page redevient propre
 const WORST = 3; // degrés de pourriture
 
 // Couleurs : duvet, liseré, mort, fin, tache, puis trois sortes de colonies (jeune, mûre, cœur).
@@ -148,9 +149,16 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
 
   // Les colonies restent en place quand on change de page, et d'une visite à l'autre.
   const seconds = () => Date.now() / 1000;
-  const recall = (): Colony[] => { try { return JSON.parse(localStorage.getItem('mould') ?? '[]'); } catch { return []; } };
-  const remember = () => { try { localStorage.setItem('mould', JSON.stringify(colonies)); } catch { /* navigation privée */ } };
-  let colonies = recall();
+  /** since : heure de la première spore. */
+  const recall = (): { since: number; colonies: Colony[] } => {
+    try {
+      const kept = JSON.parse(localStorage.getItem('mould') ?? '');
+      if (Array.isArray(kept.colonies) && seconds() - kept.since < DAY) return kept;
+    } catch { /* rien, ou navigation privée */ }
+    return { since: 0, colonies: [] };
+  };
+  const remember = () => { try { localStorage.setItem('mould', JSON.stringify({ since, colonies })); } catch { /* navigation privée */ } };
+  let { since, colonies } = recall();
   // Pendant l'absence, la pourriture a continué.
   for (const c of colonies) {
     const steps = c.done ? 0 : Math.min(WORST - c.rot, Math.floor(Math.max(0, seconds() - c.born - LIFE) / ALONE));
@@ -240,6 +248,7 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
     }
     const chance = Math.random();
     const kind = chance < 0.5 ? 0 : chance < 0.82 ? 1 : 2;
+    since ||= now;
     colonies.push({ x: Math.round(x), y: Math.round(y), size: Math.round(size * (kind === 2 ? 0.55 : 1) * (1 + rot * 0.14)), born: Math.round(now * 100) / 100, kind, luck: Math.round(Math.random() * 1000) / 1000, rot });
     wake();
   };
@@ -248,6 +257,11 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
   setInterval(() => {
     if (document.hidden) return;
     const now = seconds();
+    if (since && now - since > DAY) { // la page était restée ouverte : tout s'efface doucement
+      since = 0;
+      for (const c of colonies) c.gone ??= now;
+      wake();
+    }
     const alone = colonies.find((c) => !c.done && !c.gone && now - c.born > LIFE + ALONE);
     if (alone) {
       alone.done = true;
