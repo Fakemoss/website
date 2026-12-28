@@ -1,5 +1,6 @@
-// La mousse qui gagne lentement les chaînes, et le courant qui les fait bouger comme sous l'eau (Chain.astro et BrandChain.astro).
+// La mousse qui gagne lentement les chaînes puis pourrit, et le courant qui les fait bouger comme sous l'eau (Chain.astro et BrandChain.astro).
 const DURATION = 120000; // temps pour que la mousse couvre la chaîne, en ms
+const ROT = { from: 90000, lasts: 120000 }; // puis elle pâlit, noircit et tombe par endroits : début et durée, en ms
 const SOFT = 0.32; // part de ce temps que met chaque brin à apparaître
 const SMALL = 0.4; // ampleur du mouvement de la petite chaîne sous « Fake Moss », 1 pour les autres
 // La chaîne qui mène à la page cachée et celle de l'écran d'entrée sont des mirages : hauteur en px, ondulations d'un bout à l'autre, temps d'une ondulation en ms…
@@ -79,6 +80,32 @@ const load = async (src: string) => {
   return image;
 };
 
+/** La mousse malade (pâle et duveteuse), puis morte (presque noire, tombée par endroits sur la pierre tachée), et l'ordre dans lequel elle pourrit. */
+const decay = (from: Uint8ClampedArray, to: Uint8ClampedArray, order: Uint8ClampedArray, w: number, ratio: number): [Uint8ClampedArray, Uint8ClampedArray, Float32Array] => {
+  const [pale, dead, late] = [new Uint8ClampedArray(to.length), new Uint8ClampedArray(to.length), new Float32Array(to.length / 4)];
+  const [patch, grain] = [drift(), drift()];
+  for (let p = 0; p < to.length; p += 4) {
+    if (!to[p + 3] && !from[p + 3]) continue;
+    const [x, y] = [(p / 4) % w / ratio, Math.floor(p / 4 / w) / ratio];
+    const [wide, fine] = [patch(x / 13, y / 13), grain(x / 2.2, y / 2.2)];
+    late[p / 4] = Math.min(1, Math.max(0, 0.45 * order[p] / 255 + 0.28 + 0.4 * wide + 0.12 * fine));
+    const light = 0.3 * to[p] + 0.55 * to[p + 1] + 0.15 * to[p + 2];
+    // Ce qui est vert, ou dépasse de la pierre, est de la mousse.
+    const moss = Math.min(1, Math.max(1 - from[p + 3] / 255, (Math.max(to[p], to[p + 1]) - to[p + 2] - 14) / 30, 0));
+    const fallen = Math.min(1, Math.max(0, (wide + 0.5 * fine - 0.12) * 5));
+    const fluff = Math.min(1, Math.max(0, (fine - 0.25) * 4));
+    [1, 1, 0.97].forEach((tint, c) => {
+      pale[p + c] = to[p + c] * (1 - moss) + (70 + light * 0.95) * tint * moss;
+      const stone = from[p + c] * [0.80, 0.77, 0.69][c];
+      const rotten = (light * 0.62 * (1 - fluff) + (110 + light * 0.6) * fluff) * [1, 0.99, 0.93][c];
+      dead[p + c] = stone * (1 - moss) + (from[p + 3] ? rotten * (1 - fallen) + stone * 0.82 * fallen : rotten) * moss;
+    });
+    pale[p + 3] = to[p + 3];
+    dead[p + 3] = to[p + 3] * (1 - moss * fallen) + from[p + 3] * moss * fallen;
+  }
+  return [pale, dead, late];
+};
+
 const grow = async (img: HTMLImageElement) => {
   const [bare, moss, growth] = await Promise.all([img.src, img.dataset.moss!, img.dataset.growth!].map(load));
   if (!img.isConnected) return;
@@ -105,7 +132,11 @@ const grow = async (img: HTMLImageElement) => {
   const [from, to, order] = [bare, moss, growth].map(pixels);
   const out = ctx.createImageData(w, h);
 
-  const paint = (time: number) => {
+  // La chaîne vers Mors, et tout chez Mors, gardent leur vraie mousse. L'écran d'entrée ne dure pas assez longtemps.
+  const rots = !fixed && !link && !img.dataset.duration && !document.querySelector('.rest');
+  const [pale, dead, late] = rots ? decay(from, to, order, w, ratio) : [];
+
+  const paint = (time: number, rot: number) => {
     const front = time * (1 + SOFT);
     for (let p = 0; p < out.data.length; p += 4) {
       const k = Math.min(1, Math.max(0, (front - order[p] / 255) / SOFT));
@@ -114,6 +145,14 @@ const grow = async (img: HTMLImageElement) => {
       const alpha = a + b;
       for (let c = 0; c < 3; c++) out.data[p + c] = alpha ? (from[p + c] * a + to[p + c] * b) / alpha : 0;
       out.data[p + 3] = alpha;
+      if (!rot) continue;
+      const age = rot * 1.7 - late![p / 4];
+      if (age <= 0) continue;
+      const [one, two] = [Math.min(1, age / 0.22), Math.min(1, Math.max(0, (age - 0.2) / 0.42))];
+      for (let c = 0; c < 4; c++) {
+        const sick = out.data[p + c] + (pale![p + c] - out.data[p + c]) * one;
+        out.data[p + c] = sick + (dead![p + c] - sick) * two;
+      }
     }
     ctx.putImageData(out, 0, 0);
   };
@@ -165,8 +204,10 @@ const grow = async (img: HTMLImageElement) => {
   const start = Number(img.dataset.start) || Date.now();
   const duration = Number(img.dataset.duration) || DURATION; // plus court sur l'écran d'entrée
   const progress = () => Math.min(1, Math.max(0, (Date.now() - start) / duration));
+  const rotting = () => rots && !still ? Math.min(1, Math.max(0, (Date.now() - start - ROT.from) / ROT.lasts)) : 0;
   let time = still ? 1 : progress();
-  paint(time);
+  let rot = rotting();
+  paint(time, rot);
   show(0, 0);
   img.replaceWith(canvas);
   if (still) return;
@@ -176,10 +217,11 @@ const grow = async (img: HTMLImageElement) => {
   const step = (now: number) => {
     frame = 0;
     if (!canvas.isConnected) return seen.disconnect();
-    if (time < 1 && now - painted > 150) {
+    if ((time < 1 || (rots && rot < 1)) && now - painted > (duration < DURATION ? 150 : 300)) {
       painted = now;
       time = progress();
-      paint(time);
+      rot = rotting();
+      paint(time, rot);
     }
     if (fixed ? now === painted : now - drawn > 30) {
       drawn = now;

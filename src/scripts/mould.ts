@@ -1,5 +1,5 @@
 // La page est une boîte de Petri : la souris (ou le défilement, sur téléphone) y sème des spores.
-// Chaque spore devient une colonie ronde : duvet blanc, anneaux bleu-vert ou olive, puis elle brunit, s'effondre par le milieu et laisse une tache qui ne part plus.
+// Chaque spore devient une colonie ronde : duvet blanc, anneaux gris et presque noirs, puis elle brunit, s'effondre par le milieu et laisse une tache qui ne part plus.
 // Les taches s'additionnent et restent d'une visite à l'autre (localStorage), pendant 24 heures. Trop de passages, ou cinq minutes d'abandon, et la pourriture gagne.
 // Cette toile est derrière le contenu. La matière vient de trois images qui se répètent (ombres, relief, irrégularités).
 import shadeUrl from '../assets/mould/shade.webp?url';
@@ -13,13 +13,10 @@ const ALONE = 5 * 60; // secondes d'abandon avant qu'une tache reparte et s'éte
 const DAY = 24 * 3600; // secondes après la première spore : la page redevient propre
 const WORST = 3; // degrés de pourriture
 
-// Couleurs : duvet, liseré, mort, fin, tache, puis trois sortes de colonies (jeune, mûre, cœur).
-const PALETTES: Record<string, string> = {
-  moss: 'e6e8d8 d8d0a0 b59a63 6f5c3c 5f5a38 b4c096 7f8c50 5b6836 c4c9a6 949a62 6b7340 e4dcc0 d2c398 b7a472',
-  ash: 'dfe0dc c9c4b4 8a8275 3d3832 3d3f38 b5bab3 6f7a74 3f4743 a9ada4 5a5f58 2e332f d6d2c6 aaa598 87806f',
-  rust: 'f0e6dc f0d8c0 8d5c42 4d3228 7a4a38 e2c2b4 b98270 7d4438 d8c4a8 a98256 744c32 ecdcd0 dcb5ae c08a88',
-  lichen: 'e4ebe4 d9a85a a98f5c 665539 5c5a3e b6cbc4 8fb0a8 d3c98a cfd3a2 c2b452 9a9a4a e6e2d0 cfd8cc a9bdb2',
-};
+// Les cendres : duvet, liseré, mort, fin, tache, puis trois sortes de colonies (jeune, mûre, cœur).
+const COLOURS = 'dfe0dc c9c4b4 8a8275 3d3832 3d3f38 b5bab3 6f7a74 3f4743 a9ada4 5a5f58 2e332f d6d2c6 aaa598 87806f';
+const PIECE = 256; // la toile est peinte par carrés, et seuls ceux où quelque chose vit sont repeints
+const FINEST = 7e6; // pixels de toile au plus, pour les très grands écrans
 const CELL = 16; // finesse de la carte des textes, en pixels de page
 
 const vertex = `#version 300 es
@@ -34,6 +31,7 @@ uniform int count;
 uniform vec4 spots[${MOST}]; // x, y, rayon final, âge en secondes
 uniform vec4 kinds[${MOST}]; // sorte (2 : petite et claire), hasard, pourriture, présence
 uniform vec3 pal[14];
+uniform int look;
 void main() {
   vec2 page = at + from; // depuis le haut et le milieu de la page
   vec2 tile = page / ${TILE}.;
@@ -96,12 +94,61 @@ void main() {
   float low = 1. - (1. - halo * .13) * (.5 + .5 * clean);
   low = clamp(low, 0., 1.) * (1. - a);
   vec4 seen = vec4(tint * body * a + mix(pal[4], pal[3] * .6, foul * .6) * low, a + low);
+  if (look > 0) {
+    vec3 ink = vec3(.15, .17, .16);
+    float on = smoothstep(0., 2.5, best + fuzz * 3.);
+    float fade = 1. - smoothstep(.1, 1., dead);
+    float stain = clamp(1. - (1. - halo * .06) * (.5 + .5 * clean), 0., 1.);
+    if (look == 1) { // encre dans l'eau : des lavis et des lignes de marée
+      float wob = near + rough * .30 + beads * .10;
+      float tide = exp(-max(best + beads * 14., 0.) / 4.) * .55 + exp(-max(best, 0.) / 26.) * .20;
+      float rings = exp(-pow((wob - .30) / .022, 2.)) * .5 + exp(-pow((wob - .55) / .016, 2.)) * .4 + exp(-pow((wob - .74) / .012, 2.)) * .3;
+      float p = on * fade * (.07 + .13 * (h + rough) + tide + rings * smoothstep(.2, .8, ripe) + .22 * smoothstep(.4, .0, wob) * ripe);
+      seen = vec4(ink * p, p) + vec4(pal[4] * stain, stain) * (1. - p);
+    } else if (look == 2) { // courbes de niveau : seulement des lignes
+      float f = (best + rough * 34. + beads * 5.) / (6. + 5. * luck);
+      float line = 1. - smoothstep(.45, 1.35, abs(fract(f + .5) - .5) / max(fwidth(f), .001));
+      float p = line * on * fade * (.30 + .55 * smoothstep(.0, .9, ripe) * smoothstep(.95, .1, near));
+      stain *= .55;
+      seen = vec4(ink * p, p) + vec4(pal[4] * stain, stain) * (1. - p);
+    } else if (look == 3) { // poussière : une empreinte de spores, en grains
+      vec2 cell = floor(page / 1.5);
+      float dice = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453) * .996 + .004;
+      float wide = smoothstep(-14., 18., best + rough * 30.);
+      float much = wide * fade * (.07 + .75 * smoothstep(.62, .92, near + rough * .3) * smoothstep(1.02, .92, near) + .65 * smoothstep(.45, .05, near + rough * .3) * ripe + .18 * h);
+      float p = step(dice, much) * .8;
+      float old = step(fract(dice * 7.31), stain * .75) * .5;
+      seen = vec4(ink * p, p) + vec4(pal[4] * old, old) * (1. - p);
+    } else if (look == 5) { // velours : des coussins sombres aux bords poilus, un peu d'ambre du côté de la lumière, des coulures
+      float hair = texture(order, way * 1.7 + luck * 3. + near * .05).r - .5;
+      float strand = texture(order, way * (3. + near * 5.5) + luck * 5.).r - .5;
+      float edge = best + rough * 22. + (hair * 11. + strand * 15.) * (.55 + rough * 1.4);
+      float body5 = smoothstep(-7., 13., edge) * step(-90., best) * fade;
+      float tuft = texture(shade, tile * 2.6 + luck).r;
+      float lamp = clamp(dot(way, vec2(-.62, -.78)) * smoothstep(.15, 1., near) * .5 + .42 + (h - .5) * .5, 0., 1.);
+      vec3 moss5 = mix(vec3(.075, .075, .055), mix(vec3(.25, .27, .13), vec3(.50, .36, .15), smoothstep(.1, .9, luck + rough)), lamp * lamp * 1.25);
+      moss5 *= .35 + 1.25 * smoothstep(.25, .95, tuft);
+      moss5 = mix(moss5 * 1.5 + .12, moss5, smoothstep(.0, .5, ripe));
+      float run = smoothstep(.0, .22, texture(order, vec2(tile.x * 3.1, tile.y * .22)).r - .5) * smoothstep(-46., 0., best) * smoothstep(.1, .9, way.y) * smoothstep(1.55, 1.1, near) * .34 * fade;
+      float shadow5 = smoothstep(-34., 6., best + rough * 20.) * smoothstep(1.55, 1.05, near) * .26 * fade;
+      float under5 = max(run, shadow5);
+      float p = under5 + stain * (1. - under5);
+      seen = vec4(moss5 * body5, body5) + vec4(mix(pal[4], ink, .55) * p, p) * (1. - body5);
+    } else { // photogramme : des ombres floues, bordées de lumière
+      float soft = smoothstep(-6., 60., best + rough * 30.);
+      float rim = exp(-pow((best + rough * 26. + 2.) / 10., 2.)) * .55 * fade;
+      float p = soft * fade * (.30 + .42 * ripe * smoothstep(.9, .1, near));
+      stain *= .8;
+      vec4 under = vec4(ink * p, p) + vec4(pal[4] * stain, stain) * (1. - p);
+      seen = vec4(vec3(.95, .96, .92) * rim, rim) + under * (1. - rim);
+    }
+  }
   color = seen * (1. - .94 * texture(texts, vec2((page.x + sheet.x * .5) / sheet.x, page.y / sheet.y)).r); // un simple voile sous les textes
 }`;
 
 const holder = document.querySelector<HTMLElement>('.mould');
 const canvas = holder?.querySelector('canvas');
-const gl = canvas?.getContext('webgl2', { alpha: true, antialias: false, powerPreference: 'low-power' });
+const gl = canvas?.getContext('webgl2', { alpha: true, antialias: false, preserveDrawingBuffer: true, powerPreference: 'low-power' });
 
 const load = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => {
   const image = new Image();
@@ -125,6 +172,7 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return; // la page reste unie
   gl.useProgram(program);
+  gl.enable(gl.SCISSOR_TEST);
   const uniform = (name: string) => gl.getUniformLocation(program, name);
   const [size, from, sheet, count, spots, kinds, pal] = ['size', 'from', 'sheet', 'count', 'spots', 'kinds', 'pal'].map(uniform);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -144,8 +192,8 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
   texture(3, 'texts', gl.CLAMP_TO_EDGE);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
-  const palette = PALETTES[new URLSearchParams(location.search).get('mould') ?? ''] ?? PALETTES.moss;
-  gl.uniform3fv(pal, palette.split(' ').flatMap((hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255 / 0.62)));
+  gl.uniform1i(uniform('look'), Number(new URLSearchParams(location.search).get('rot') ?? 0)); // essais
+  gl.uniform3fv(pal, COLOURS.split(' ').flatMap((hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255 / 0.62)));
 
   // Les colonies restent en place quand on change de page, et d'une visite à l'autre.
   const seconds = () => Date.now() / 1000;
@@ -166,13 +214,16 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
     c.size *= 1.18 ** steps;
     if (steps) c.done = c.rot >= WORST;
   }
-  let top = 0, width = 0, height = 0, frame = 0, later = 0;
+  let top = 0, width = 0, height = 0, scale = 1, frame = 0, later = 0, last = 0;
+  let whole = true; // tout est à repeindre
+  let away = false; // chez Mors, rien ne pourrit
 
   const place = () => {
     width = document.documentElement.clientWidth;
     height = innerHeight * 2;
     top = Math.max(0, Math.round(scrollY - innerHeight / 2));
-    const scale = Math.min(devicePixelRatio, 1.4); // le motif n'est pas plus fin
+    whole = true;
+    scale = Math.min(devicePixelRatio, 1.4, Math.sqrt(FINEST / (width * height))); // le motif n'est pas plus fin
     const [w, h] = [Math.round(width * scale), Math.round(height * scale)];
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
@@ -215,28 +266,42 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
 
   const draw = () => {
     frame = 0;
+    if (away) return;
     const now = seconds();
+    const reach = (c: Colony, x: number, y: number, w: number, h: number) => c.x + c.size * 1.7 > x && c.x - c.size * 1.7 < x + w && c.y + c.size * 1.7 > y && c.y - c.size * 1.7 < y + h;
+    const near = colonies.filter((c) => reach(c, -width / 2, top, width, height));
+    const alive = near.filter((c) => c.gone || last - c.born < LIFE);
     colonies = colonies.filter((c) => !c.gone || now - c.gone < 8);
-    const seen = colonies.filter((c) => c.y + c.size * 1.7 > top && c.y - c.size * 1.7 < top + height).slice(-MOST);
+    const seen = near.filter((c) => !c.gone || now - c.gone < 8).slice(-MOST);
     gl.uniform2f(size, width, height);
     gl.uniform2f(from, -width / 2, top);
-    gl.uniform1i(count, seen.length);
-    if (seen.length) {
-      gl.uniform4fv(spots, seen.flatMap((c) => [c.x, c.y, c.size, Math.min(now - c.born, LIFE)]));
-      gl.uniform4fv(kinds, seen.flatMap((c) => [c.kind, c.luck, c.rot, c.gone ? Math.max(0, 1 - (now - c.gone) / 8) : 1]));
+    for (let y = 0; y < height; y += PIECE) for (let x = 0; x < width; x += PIECE) {
+      const here = (c: Colony) => reach(c, x - width / 2 - 1, y + top - 1, PIECE + 2, PIECE + 2);
+      if (!whole && !alive.some(here)) continue;
+      const [left, right] = [Math.round(x * scale), Math.round((x + PIECE) * scale)];
+      const [low, high] = [canvas.height - Math.round((y + PIECE) * scale), canvas.height - Math.round(y * scale)];
+      gl.scissor(left, low, right - left, high - low);
+      const some = seen.filter(here);
+      if (!some.length) { gl.clear(gl.COLOR_BUFFER_BIT); continue; }
+      gl.uniform1i(count, some.length);
+      gl.uniform4fv(spots, some.flatMap((c) => [c.x, c.y, c.size, Math.min(now - c.born, LIFE)]));
+      gl.uniform4fv(kinds, some.flatMap((c) => [c.kind, c.luck, c.rot, c.gone ? Math.max(0, 1 - (now - c.gone) / 8) : 1]));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    whole = false;
+    last = now;
     clearTimeout(later);
     // Vieillir est lent : inutile de redessiner à chaque image, et les taches ne bougent plus.
     if (seen.some((c) => c.gone || now - c.born < LIFE)) later = window.setTimeout(wake, seen.some((c) => now - c.born < 9) ? 24 : 90);
   };
   const wake = () => {
-    if (frame || document.hidden) return;
+    if (frame || away || document.hidden) return;
     frame = requestAnimationFrame(draw);
   };
 
   /** Une spore tombe (x : depuis le milieu de la page). Sur des taches déjà superposées, elle est plus pourrie. */
   const sow = (x: number, y: number, size: number, rot = 0) => {
+    if (away) return;
     const now = seconds();
     const close = (c: Colony, much: number) => Math.hypot(c.x - x, c.y - y) < much;
     if (colonies.some((c) => now - c.born < 34 && close(c, (c.size + size) * 0.42))) return; // la place est prise
@@ -256,7 +321,7 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
 
   // Une tache laissée seule cinq minutes repart, plus grande et plus pourrie, et envoie une spore à côté.
   setInterval(() => {
-    if (document.hidden) return;
+    if (away || document.hidden) return;
     const now = seconds();
     if (since && now - since > DAY) { // la page était restée ouverte : tout s'efface doucement
       since = 0;
@@ -303,7 +368,14 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
     sow(between(-0.5, 0.5) * width, scrollY + between(0.08, 0.92) * innerHeight, Math.random() < 0.4 ? between(70, 115) : between(24, 60));
   }, { passive: true });
 
-  const again = () => { at = scrollY; place(); read(); wake(); };
+  const again = () => {
+    away = !!document.querySelector('.rest');
+    if (away) return;
+    at = scrollY;
+    place();
+    read();
+    wake();
+  };
   addEventListener('resize', again);
   document.addEventListener('visibilitychange', wake);
   document.addEventListener('astro:page-load', again);
@@ -312,4 +384,8 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
   again();
 }
 
-if (holder && canvas && gl && !matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches) void start(holder, canvas, gl).catch(() => {});
+if (holder && canvas && gl && !matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches) {
+  // La page d'abord, la moisissure ensuite.
+  const go = () => setTimeout(() => void start(holder, canvas, gl).catch(() => {}), 200);
+  if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true });
+}
