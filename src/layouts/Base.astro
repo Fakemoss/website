@@ -50,8 +50,8 @@ const here = Astro.url.pathname;
     <header class="top">
       {here === '/' ? <h1><a class="brand" href="/" aria-current="page"><span class="brand-name" data-stone>{settings.artistName}</span><BrandChain /></a></h1> : <a class="brand" href="/"><span class="brand-name" data-stone>{settings.artistName}</span><BrandChain /></a>}
       {!bare && <nav aria-label="Main">
-        <a href="/biography/" aria-current={here === '/biography/' ? 'page' : undefined}>Bio</a>
-        <a href="/contact/" aria-current={here === '/contact/' ? 'page' : undefined}>Contact</a>
+        <a href="/biography/" aria-current={here === '/biography/' ? 'page' : undefined}><span data-stone>Bio</span></a>
+        <a href="/contact/" aria-current={here === '/contact/' ? 'page' : undefined}><span data-stone>Contact</span></a>
       </nav>}
     </header>
     <main id="main"><slot /></main>
