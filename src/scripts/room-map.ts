@@ -18,27 +18,35 @@ export const EXITS = [{ x: 5.1, width: 1.05, out: -1 }, { x: 4.85, width: 1.15, 
 /** Muret et pilier entre le lavabo et les urinoirs. */
 export const STUB = { left: 0, right: 0.55, z: 3.45, thick: 0.18 };
 
-/** Les quatre enceintes, numérotées comme sur le dessin ; `y` est leur hauteur. `reach` : la zone en couleur du dessin, une ovale (centre, puis demi-largeur et demi-longueur). `close` : la piste 1 est dense, elle ne monte que tout près. */
+/** Les quatre enceintes, numérotées comme sur le dessin ; `y` est leur hauteur. */
 export const SPEAKERS = [
-  { x: 0.45, y: 2.5, z: 3.45, reach: { x: 0, z: 4.3, w: 3.75, l: 3.6 }, close: true },
-  { x: 2.4, y: 2.5, z: 4.4, reach: { x: 3.3, z: 4.1, w: 3.8, l: 3.1 }, close: false },
-  { x: 2.3, y: 2.5, z: 8.2, reach: { x: 2.7, z: 7.3, w: 3.5, l: 3.4 }, close: false },
-  { x: 7.4, y: 2.5, z: 9.2, reach: { x: 5, z: 7.1, w: 3.7, l: 3.2 }, close: false }
+  { x: 0.45, y: 2.5, z: 3.45 },
+  { x: 2.4, y: 2.5, z: 4.4 },
+  { x: 2.3, y: 2.5, z: 8.2 },
+  { x: 7.4, y: 2.5, z: 9.2 }
 ];
-/** Volume sur le trait, puis à quelle vitesse il monte en s'approchant : plus c'est grand, plus il faut être près. */
-const EDGE = [0.28, 0.07], RISE = [1.3, 2.8];
-const TAIL = 0.6; // au-delà du trait, la piste s'éteint sur cette part de la distance
+/** Zone de la piste 1 sur le dessin, une ovale : centre, demi-largeur, demi-longueur. */
+const ZONE = { x: 0, z: 4.3, w: 3.75, l: 3.6 };
+/** Les pistes 2, 3 et 4 ne descendent jamais sous cette part : elles restent toujours superposées. */
+const ALWAYS = 0.2;
 
-/** Volume des quatre pistes à un endroit : 1 sous l'enceinte, puis moins jusqu'au trait de sa zone. */
+/** Piste 1 : dense, elle ne monte que tout près de son enceinte et s'éteint au bord de sa zone. */
+const first = (x: number, z: number) => {
+  const [s] = SPEAKERS;
+  // part du chemin parcourue entre l'enceinte et le bord de l'ovale, dans cette direction
+  const [px, pz] = [(s.x - ZONE.x) / ZONE.w, (s.z - ZONE.z) / ZONE.l], [dx, dz] = [(x - s.x) / ZONE.w, (z - s.z) / ZONE.l];
+  const [a, b, c] = [dx * dx + dz * dz, px * dx + pz * dz, px * px + pz * pz - 1];
+  const t = a < 1e-9 ? 0 : a / (-b + Math.sqrt(b * b - a * c));
+  return t < 1 ? 0.07 + 0.93 * (1 - t) ** 2.8 : 0.07 * Math.max(0, 1 - (t - 1) / 0.6) ** 1.5;
+};
+
+/** Volume des quatre pistes à un endroit. 2, 3 et 4 : au même niveau au milieu des trois enceintes, puis la plus proche passe devant. */
 export const levels = (x: number, z: number) => {
-  const all = SPEAKERS.map((s) => {
-    // part du chemin parcourue entre l'enceinte et le bord de l'ovale, dans cette direction
-    const [px, pz] = [(s.x - s.reach.x) / s.reach.w, (s.z - s.reach.z) / s.reach.l], [dx, dz] = [(x - s.x) / s.reach.w, (z - s.z) / s.reach.l];
-    const [a, b, c] = [dx * dx + dz * dz, px * dx + pz * dz, px * px + pz * pz - 1];
-    const t = a < 1e-9 ? 0 : a / (-b + Math.sqrt(b * b - a * c));
-    const [edge, rise] = [EDGE[+s.close], RISE[+s.close]];
-    return t < 1 ? edge + (1 - edge) * (1 - t) ** rise : edge * Math.max(0, 1 - (t - 1) / TAIL) ** 1.5;
-  });
+  const one = first(x, z), far = SPEAKERS.slice(1).map((s) => Math.hypot(x - s.x, z - s.z));
+  const near = far.map((d) => 1 / (d * d + 0.5)), sum = Math.hypot(...near);
+  const away = Math.max(0, Math.min(1, (Math.min(...far) - 3.6) / 1.8)); // loin des trois, vers l'entrée, tout est un peu plus bas
+  const trio = near.map((n) => ALWAYS + (1 - ALWAYS) * (n / sum)), full = Math.hypot(...trio);
+  const all = [one, ...trio.map((v) => (v / full) * (1 - 0.45 * away) * (1 - 0.7 * one))];
   const loud = Math.max(1, Math.hypot(...all));
   return all.map((v) => v / loud);
 };

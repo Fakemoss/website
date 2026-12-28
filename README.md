@@ -68,7 +68,7 @@ La chaîne, en marbre blanc, apparaît nue, puis se couvre lentement de mousse. 
 
 - **Textes, durée et pistes :** `room` dans `site.json`. Les quatre MP3 vont dans `public/audio/`, dans l'ordre des enceintes 1 à 4. Une piste absente reste muette, une piste courte recommence.
 - **Portes et chasse :** près d'une porte, « Open », « Close » ou « Locked » apparaît (clic, touche E ou doigt). Le son de la chasse est `room.flush`. Les portes libres et la cabine à chasse se choisissent dans le plan (`free`, `open`, `flush`).
-- **Plan :** `src/scripts/room-map.ts`, en mètres : cabines ouvertes, enceintes, et la zone où chaque piste s'entend (`reach`).
+- **Plan :** `src/scripts/room-map.ts`, en mètres : cabines ouvertes, enceintes, et le mélange (`levels`) : 2, 3 et 4 toujours superposées, à égalité au milieu des trois ; la 1 seulement de près.
 - **Dessin et lumière :** `room-build.ts`, avec les textures de `src/assets/room/room.png`. Marche, son et timer : `room.ts`. La bibliothèque `three` n'est chargée que sur cette page.
 
 ### Ajouter un morceau
