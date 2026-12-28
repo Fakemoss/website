@@ -435,6 +435,11 @@ const start = async () => {
 document.addEventListener('contextmenu', (e) => {
   if ((e as PointerEvent).pointerType === 'touch' && (e.target as Element).closest?.('[data-stone], .top a, .chain, .listen, .rest, .enter')) e.preventDefault();
 });
+// Il ne décolle pas non plus le lien pour le faire glisser (ordinateur sans écran tactile : inchangé).
+document.addEventListener('dragstart', (e) => {
+  const at = e.target instanceof Element ? e.target : (e.target as Node).parentElement;
+  if (matchMedia('(any-pointer: coarse)').matches && at?.closest('[data-stone], .top a, .chain, .listen, a:has(> [data-stone], .chain)')) e.preventDefault();
+});
 // Tout de suite, sans attendre les photos, puis à chaque changement de page.
 void start();
 document.addEventListener('astro:after-swap', () => void start());
