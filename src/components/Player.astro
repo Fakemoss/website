@@ -157,9 +157,9 @@
       swapFunctions.swapRootAttributes(next);
       swapFunctions.swapHeadElements(next);
       const restoreFocus = swapFunctions.saveFocus();
-      const chain = document.querySelector('.brand-chain')!;
+      const kept = ['.brand-name', '.brand-chain'].map((part) => [part, document.querySelector(part)!] as const);
       for (const area of ['.top', '#main']) document.querySelector(area)!.replaceWith(next.querySelector(area)!);
-      document.querySelector('.brand-chain')!.replaceWith(chain); // sa mousse continue de pousser d'une page à l'autre
+      for (const [part, el] of kept) document.querySelector(part)!.replaceWith(el); // le nom reste en marbre, et la mousse de la chaîne continue de pousser d'une page à l'autre
       restoreFocus();
     };
   });

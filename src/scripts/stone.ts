@@ -1,4 +1,4 @@
-// Le texte taillé dans le marbre, avec la mousse qui pousse sous la souris (titres de page et liens de Contact : attribut `data-stone`).
+// Le texte taillé dans le marbre, avec la mousse qui pousse sous la souris (nom en haut de page, titres et liens de Contact : attribut `data-stone`).
 // La pierre est calculée à partir du vrai texte, qui reste en place, transparent : un nouveau titre est en marbre tout seul.
 const GROW = 700; // la mousse gagne les lettres, en ms…
 const FADE = 1500; // … et se retire quand la souris s'en va
@@ -131,9 +131,10 @@ const carve = async (el: HTMLElement, box: DOMRect, w: number, h: number, ratio:
   const above = soften(shift(a, 0, R * 0.62), w, h, R * 0.36);
   await breathe();
   const [patch, tuft, frond, speck] = [noise(66), noise(28), noise(15), noise(9)];
+  const bare = 0.04 + 0.34 * clamp((40 - size) / 12); // moins de mousse sur les petits textes, qui restent lisibles
   const [cover, order]: [Field, Field] = [new Float32Array(n), new Float32Array(n)];
   for (let i = 0; i < n; i++) {
-    const f = (1 - above[i] - 0.6) * 2.6 + patch[i] * 0.55 + tuft[i] * 0.34 + frond[i] * 0.16 + speck[i] * 0.1 - 0.04;
+    const f = (1 - above[i] - 0.6) * 2.6 + patch[i] * 0.55 + tuft[i] * 0.34 + frond[i] * 0.16 + speck[i] * 0.1 - bare;
     cover[i] = smooth(f / 0.34 + 0.5) * a[i];
     order[i] = clamp(0.5 - clamp(f, -1, 1.4) * 0.3 + frond[i] * 0.05);
   }
@@ -254,6 +255,8 @@ const dress = async (el: HTMLElement) => {
   };
 };
 
+const made = new WeakMap<Element, (on: boolean) => void>(); // le nom en haut de page reste d'une page à l'autre
+
 const make = async (el: HTMLElement) => {
   let state = await dress(el);
   let rest = 0;
@@ -261,7 +264,7 @@ const make = async (el: HTMLElement) => {
   // Au doigt, seulement sur les liens, et la mousse finit de pousser même si le toucher est bref.
   const on = (e: PointerEvent) => {
     const touch = e.pointerType === 'touch';
-    if (touch && !el.matches('a')) return;
+    if (touch && !el.closest('a')) return;
     clearTimeout(rest);
     state?.set(true, e.clientX - el.getBoundingClientRect().left);
     if (touch) rest = window.setTimeout(off, GROW + 500);
@@ -270,8 +273,7 @@ const make = async (el: HTMLElement) => {
   el.addEventListener('pointerenter', on);
   el.addEventListener('pointerdown', on);
   el.addEventListener('pointerleave', leave);
-  el.addEventListener('focus', () => { if (el.matches(':focus-visible')) state?.set(true); });
-  el.addEventListener('blur', off);
+  made.set(el, (on) => state?.set(on));
   // Les lettres se replacent quand la page change de largeur.
   let wait = 0;
   new ResizeObserver(() => {
@@ -281,13 +283,20 @@ const make = async (el: HTMLElement) => {
   }).observe(el);
 };
 
+// Au clavier, la mousse pousse sur le lien choisi.
+for (const type of ['focusin', 'focusout']) document.addEventListener(type, (e) => {
+  const link = e.target as Element;
+  const el = link.matches('[data-stone]') ? link : link.querySelector(':scope > [data-stone]');
+  if (el && (type === 'focusout' || link.matches(':focus-visible'))) made.get(el)?.(type === 'focusin');
+});
+
 document.addEventListener('astro:page-load', async () => {
   const all = [...document.querySelectorAll<HTMLElement>('[data-stone]')];
   if (!all.length || matchMedia('(forced-colors: active)').matches) return;
   await document.fonts.ready;
   // Un texte après l'autre : la page répond entre deux.
   for (const el of all) {
-    if (el.isConnected) await make(el);
+    if (el.isConnected && !made.has(el)) await make(el);
     await breathe();
   }
 });

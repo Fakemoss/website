@@ -30,7 +30,7 @@ const here = Astro.url.pathname;
     <meta name="description" content={about} />
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={url} />}
     <meta name="theme-color" content="#d0dbc4" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.png" type="image/png" sizes="192x192" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href={roman} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={italic} as="font" type="font/woff2" crossorigin />
@@ -48,7 +48,7 @@ const here = Astro.url.pathname;
     {here === '/' && <Enter name={settings.artistName} />}
     <a class="skip" href="#main">Skip to content</a>
     <header class="top">
-      {here === '/' ? <h1><a class="brand" href="/" aria-current="page">{settings.artistName}<BrandChain /></a></h1> : <a class="brand" href="/">{settings.artistName}<BrandChain /></a>}
+      {here === '/' ? <h1><a class="brand" href="/" aria-current="page"><span class="brand-name" data-stone>{settings.artistName}</span><BrandChain /></a></h1> : <a class="brand" href="/"><span class="brand-name" data-stone>{settings.artistName}</span><BrandChain /></a>}
       {!bare && <nav aria-label="Main">
         <a href="/biography/" aria-current={here === '/biography/' ? 'page' : undefined}>Bio</a>
         <a href="/contact/" aria-current={here === '/contact/' ? 'page' : undefined}>Contact</a>
@@ -56,5 +56,8 @@ const here = Astro.url.pathname;
     </header>
     <main id="main"><slot /></main>
     <Player />
+    <script>
+      import '../scripts/stone';
+    </script>
   </body>
 </html>
