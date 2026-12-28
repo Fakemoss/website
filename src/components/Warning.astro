@@ -33,7 +33,7 @@ const { warning } = await getSite();
     const layer = document.createElement('div');
     layer.className = 'glitch';
     layer.inert = true;
-    const parts = [...document.querySelectorAll('body > .top, body > main')];
+    const parts = [...document.querySelectorAll('body > .mould, body > .top, body > main')];
     const bands = [0, 1, 2, 3].map(() => {
       const band = document.createElement('div');
       for (const part of parts) {
@@ -47,14 +47,14 @@ const { warning } = await getSite();
       return band;
     });
     const top = -scrollY;
-    const low = Math.min(innerHeight, parts[1].firstElementChild!.getBoundingClientRect().bottom) - 20; // là où il y a du texte
+    const low = Math.min(innerHeight, parts.at(-1)!.firstElementChild!.getBoundingClientRect().bottom) - 20; // là où il y a du texte
     glitching = true;
     document.body.append(layer);
     const start = performance.now();
     let last = -1;
     const frame = (now: number) => {
       const t = now - start;
-      if (t >= BURSTS.at(-1)![1] || !parts[1].isConnected) {
+      if (t >= BURSTS.at(-1)![1] || !parts.at(-1)!.isConnected) {
         layer.remove();
         glitching = false;
         return then();
@@ -125,7 +125,7 @@ const { warning } = await getSite();
   .warning::backdrop { background: rgb(8 10 7 / 0.55); }
   .glitch { position: fixed; inset: 0; z-index: 3; overflow: hidden; }
   .glitch[hidden] { display: none; }
-  .glitch > div { position: absolute; left: 0; display: flex; flex-direction: column; width: 100%; min-height: 100%; background: var(--paper); }
+  .glitch > div { position: absolute; left: 0; display: flex; flex-direction: column; width: 100%; min-height: 100%; background: var(--paper); isolation: isolate; }
   .warning-text { min-height: 1.2em; margin-bottom: 12px; line-height: 1.2; }
   .warning:not(.ready) .talk-choice { visibility: hidden; }
   .warning .talk-choice a { display: inline-flex; align-items: center; text-decoration: none; }

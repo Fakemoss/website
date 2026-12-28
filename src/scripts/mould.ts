@@ -27,7 +27,7 @@ uniform sampler2D shade, height, order, texts;
 uniform vec2 from, sheet;
 uniform int count;
 uniform vec4 spots[${MOST}]; // x, y, rayon final, âge en secondes
-uniform vec4 kinds[${MOST}]; // sorte (2 : petite et claire), hasard, pourriture, présence
+uniform vec3 kinds[${MOST}]; // hasard, pourriture, présence
 const vec3 DARK = vec3(.085, .088, .072), OLIVE = vec3(.25, .265, .165), AMBER = vec3(.60, .44, .20);
 const vec3 DUST = vec3(.15, .165, .155), STAIN = vec3(.33, .34, .26), GLOW = vec3(.95, .96, .92);
 void main() {
@@ -36,70 +36,73 @@ void main() {
   float rough = texture(order, tile * .9).r - .5;
   float beads = texture(order, tile * 2.9 + .31).r - .5;
   float h = texture(height, tile).r;
-  float best = -1e3, near = 0., since = 0., dead = 0., luck = 0., rot = 0., halo = 0., clean = 1., foul = 0.;
-  vec2 way = vec2(0.);
+  float wisp = texture(order, tile * 6.3 + .7).r - .5;
+  float fray = rough * 24. + (beads * 11. + wisp * 15.) * (.55 + rough * 1.4); // des bords irréguliers
+  // Chaque colonie se fond dans ses voisines : on garde partout le plus dense, et une moyenne de leurs couleurs.
+  float solid = 0., much = 0., shadow = 0., glow = 0., halo = 0., clean = 1., foul = 0., weight = 1e-6;
+  vec3 mood = vec3(0.); // lumière, chaleur, pourriture
   for (int i = 0; i < count; i++) {
     vec4 c = spots[i];
     vec2 off = page - c.xy;
     if (abs(off.x) > c.z * 1.7 || abs(off.y) > c.z * 1.7) continue;
     float far = length(off);
     float angle = atan(off.y, off.x);
-    float seed = kinds[i].y * 6.28;
+    float seed = kinds[i].x * 6.28;
     // Un contour lobé, jamais un cercle parfait.
     float lobes = 1. + .10 * sin(angle * 3. + seed) + .06 * sin(angle * 5. - seed * 2.) + .035 * sin(angle * 11. + seed * 3.);
     float d = far / (c.z * lobes) * (1. + rough * .55) + beads * .14;
-    float t = c.w, worse = kinds[i].z;
+    float t = c.w, worse = kinds[i].y;
     float front = 1. - exp(-t / 5.5);
     // Depuis combien de temps la colonie est arrivée ici : le milieu est toujours le plus vieux.
     float local = t + 5.5 * log(max(1. - min(d, .985), .015));
     float dying = clamp((t - 30. - d * 9. - h * 5. + rough * 10.) / 14., 0., 1.);
     if (worse > 1.5) dying = min(dying, 1. - .3 * smoothstep(.15, .36, beads + rough * .5 + d * .10 - .06 * (3. - worse))); // très pourri, il reste toujours des miettes
     float over = (front - d) * c.z;
-    float key = dying < 1. && kinds[i].w > .5 ? over : -1e3;
     halo = max(halo, smoothstep(1.55, .7, far / (c.z * max(front, .05))) * smoothstep(0., 3., t) * (1. - smoothstep(40., 58., t)));
     float ring = smoothstep(1.02, .9, d) * (.45 + .16 * worse + (.55 - .1 * worse) * smoothstep(.55, .9, d));
-    float mark = ring * smoothstep(32., 48., t) * mix(1., .5 + .17 * worse, smoothstep(54., ${LIFE}., t)) * kinds[i].w;
+    float mark = ring * smoothstep(32., 48., t) * mix(1., .5 + .17 * worse, smoothstep(54., ${LIFE}., t)) * kinds[i].z;
     clean *= 1. - mark * (.42 + .10 * worse + .8 * max(rough + .12, 0.)); // les taches s'additionnent
     foul = max(foul, mark * worse / 3.);
-    if (key > best) { best = key; near = d; since = local; dead = dying; luck = kinds[i].y; rot = kinds[i].z / 3.; way = off / max(far, 1.); }
+    if (dying >= 1. || kinds[i].z < .5) continue;
+    // Un velours sombre et flou, éclairé d'un côté, dont les bords partent en poussière.
+    float edge = over + fray;
+    float ripe = clamp((local - 2.5) / 11. - h * .22 - beads * .3, 0., 1.);
+    float gone = smoothstep(.0, .6, dying - .25 + beads * .9 + rough * .5); // il s'effrite par plaques
+    float fade = 1. - smoothstep(.1, .9, dying);
+    float dense = smoothstep(2., 44., edge) * smoothstep(.12, .75, ripe) * (1. - gone) * .95;
+    solid = max(solid, dense);
+    // La poussière est serrée au bord et au début, puis partout quand il meurt.
+    much = max(much, smoothstep(-30., 16., over + rough * 34.) * (.05 + .30 * (1. - smoothstep(.2, .8, ripe)) + .40 * smoothstep(-10., 12., edge) * smoothstep(46., 14., edge) + .42 * gone) * (1. - smoothstep(.45, 1., dying)));
+    // Une ombre douce, et juste autour une lueur, comme sur un photogramme.
+    shadow = max(shadow, smoothstep(-8., 58., over + rough * 30.) * (.12 + .26 * ripe) * fade);
+    glow = max(glow, exp(-pow((over + rough * 26. + 5.) / 13., 2.)) * .42 * fade * smoothstep(0., .4, ripe + .1));
+    float w = dense * dense;
+    weight += w;
+    mood += w * vec3(dot(off / max(far, 1.), vec2(-.62, -.78)) * smoothstep(.15, 1., d) * .5, smoothstep(.35, 1., kinds[i].x + rough), worse / 3.);
   }
-  // Un velours sombre et flou, éclairé d'un côté, dont les bords partent en poussière.
-  float hair = texture(order, way * 1.7 + luck * 3. + near * .05).r - .5;
-  float strand = texture(order, way * (3. + near * 5.5) + luck * 5.).r - .5;
-  float edge = best + rough * 24. + (hair * 11. + strand * 15.) * (.55 + rough * 1.4);
-  float ripe = clamp((since - 2.5) / 11. - h * .22 - beads * .3, 0., 1.);
-  float gone = smoothstep(.0, .6, dead - .25 + beads * .9 + rough * .5); // il s'effrite par plaques
-  float solid = smoothstep(2., 44., edge) * smoothstep(.12, .75, ripe) * (1. - gone) * .95;
-  float tuft = texture(shade, tile * 2.6 + luck).r;
-  float lamp = clamp(dot(way, vec2(-.62, -.78)) * smoothstep(.15, 1., near) * .5 + .42 + (h - .5) * .5, 0., 1.);
-  vec3 velvet = mix(DARK, mix(OLIVE, AMBER, smoothstep(.35, 1., luck + rough)), lamp * lamp * 1.45);
-  velvet *= .4 + 1.15 * smoothstep(.25, .95, tuft);
-  velvet = mix(velvet, DUST, rot * .5);
+  mood /= weight;
+  float lamp = clamp(mood.x + .42 + (h - .5) * .5, 0., 1.);
+  vec3 velvet = mix(DARK, mix(OLIVE, AMBER, mood.y), lamp * lamp * 1.45);
+  velvet *= .4 + 1.15 * smoothstep(.25, .95, texture(shade, tile * 2.6).r);
+  velvet = mix(velvet, DUST, mood.z * .5);
+  glow *= 1. - smoothstep(.1, .5, solid);
 
-  // La poussière : des grains, serrés au bord et au début, puis partout quand il meurt.
   vec2 cell = floor(page / 1.9);
   vec3 toss = fract(sin(vec3(dot(cell, vec2(12.9898, 78.233)), dot(cell, vec2(39.346, 11.135)), dot(cell, vec2(73.156, 52.235)))) * 43758.5453);
   float dice = toss.x * .996 + .004;
   float speck = smoothstep(1.25, .35, length(page - (cell + .25 + toss.yz * .5) * 1.9) / (.45 + .75 * fract(toss.y * 5.7))); // ronds et inégaux
-  float wide = smoothstep(-30., 16., best + rough * 34.);
-  float much = wide * (.05 + .30 * (1. - smoothstep(.2, .8, ripe)) + .40 * smoothstep(-10., 12., edge) * smoothstep(46., 14., edge) + .42 * gone) * (1. - smoothstep(.45, 1., dead));
   float grain = step(dice, much) * speck * .85;
-
-  // Une ombre douce, et juste autour une lueur, comme sur un photogramme.
-  float fade = 1. - smoothstep(.1, .9, dead);
-  float shadow = smoothstep(-8., 58., best + rough * 30.) * (.12 + .26 * ripe) * fade;
-  float glow = exp(-pow((best + rough * 26. + 5.) / 13., 2.)) * .42 * fade * smoothstep(0., .4, ripe + .1);
 
   // Les taches qui restent : un lavis, et un peu de poussière.
   float stain = clamp(1. - (1. - halo * .05) * (.5 + .5 * clean), 0., 1.);
-  float old = step(fract(dice * 7.31) + .004, stain * (.34 + .5 * foul)) * speck * .6;
-  vec4 seen = vec4(mix(STAIN, DUST, foul * .5), 1.) * stain * .75;
+  float old = step(fract(dice * 7.31) + .004, stain * (.34 + 1.1 * foul)) * speck * .6;
+  vec4 seen = vec4(mix(STAIN, DUST, foul * .5), 1.) * stain * (.75 - .3 * foul) * (1. + rough * 1.6 * foul);
   seen = vec4(DUST, 1.) * old + seen * (1. - old);
   seen = vec4(GLOW, 1.) * glow + seen * (1. - glow);
   seen = vec4(DUST, 1.) * shadow + seen * (1. - shadow);
   seen = vec4(velvet, 1.) * solid + seen * (1. - solid);
   seen = vec4(DUST, 1.) * grain + seen * (1. - grain);
-  color = seen * (1. - .94 * texture(texts, vec2((page.x + sheet.x * .5) / sheet.x, page.y / sheet.y)).r); // un simple voile sous les textes
+  color = seen * (1. - .97 * texture(texts, vec2((page.x + sheet.x * .5) / sheet.x, page.y / sheet.y)).r); // un simple voile sous les textes
 }`;
 
 const holder = document.querySelector<HTMLElement>('.mould');
@@ -114,7 +117,7 @@ const load = (src: string) => new Promise<HTMLImageElement>((resolve, reject) =>
 });
 
 /** born : en secondes depuis 1970 ; rot : degré de pourriture ; done : ne repartira plus ; gone : s'efface pour laisser la place. */
-interface Colony { x: number; y: number; size: number; born: number; kind: number; luck: number; rot: number; done?: boolean; gone?: number }
+interface Colony { x: number; y: number; size: number; born: number; luck: number; rot: number; done?: boolean; gone?: number }
 
 async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
   const images = await Promise.all([shadeUrl, heightUrl, orderUrl].map(load));
@@ -238,7 +241,7 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
       if (!some.length) { gl.clear(gl.COLOR_BUFFER_BIT); continue; }
       gl.uniform1i(count, some.length);
       gl.uniform4fv(spots, some.flatMap((c) => [c.x, c.y, c.size, Math.min(now - c.born, LIFE)]));
-      gl.uniform4fv(kinds, some.flatMap((c) => [c.kind, c.luck, c.rot, c.gone ? Math.max(0, 1 - (now - c.gone) / 8) : 1]));
+      gl.uniform3fv(kinds, some.flatMap((c) => [c.luck, c.rot, c.gone ? Math.max(0, 1 - (now - c.gone) / 8) : 1]));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     whole = false;
@@ -265,10 +268,8 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
       if (!old.length) return;
       old.sort((a, b) => a.rot - b.rot || a.born - b.born)[0].gone = now; // la plus légère s'efface
     }
-    const chance = Math.random();
-    const kind = chance < 0.5 ? 0 : chance < 0.82 ? 1 : 2;
     since ||= now;
-    colonies.push({ x: Math.round(x), y: Math.round(y), size: Math.round(size * (kind === 2 ? 0.55 : 1) * (1 + rot * 0.14)), born: Math.round(now * 100) / 100, kind, luck: Math.round(Math.random() * 1000) / 1000, rot });
+    colonies.push({ x: Math.round(x), y: Math.round(y), size: Math.round(size * (Math.random() < 0.18 ? 0.55 : 1) * (1 + rot * 0.14)), born: Math.round(now * 100) / 100, luck: Math.round(Math.random() * 1000) / 1000, rot });
     wake();
   };
 
