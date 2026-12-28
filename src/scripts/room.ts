@@ -65,14 +65,16 @@ function enter(root: HTMLElement) {
     void sound.resume();
     if (config.flush) void fetch(config.flush).then((r) => r.arrayBuffer()).then((data) => sound!.decodeAudioData(data)).then((b) => { rush = b; }).catch(() => {});
   };
-  // --- La chasse : une fois à la fois, plus faible de loin ---
+  // --- La chasse, plus faible de loin. L'eau tourne quelques secondes ; le réservoir se remplit jusqu'à la fin du son ---
   let rush: AudioBuffer | undefined, water: { gain: GainNode; side: StereoPannerNode } | undefined;
   const flush = { time: 0, length: 0 };
   const pull = () => {
     if (flush.length || !sound) return;
-    flush.time = 0; flush.length = Math.min(12, rush?.duration ?? 6);
+    flush.time = 0; flush.length = Math.min(7, rush?.duration ?? 7);
     if (!rush) return;
     const source = sound.createBufferSource(), gain = sound.createGain(), side = sound.createStereoPanner();
+    water?.gain.gain.cancelScheduledValues(0); water?.gain.gain.setTargetAtTime(0, sound.currentTime, 0.15); // la précédente s'efface
+    gain.gain.value = 0;
     source.buffer = rush; source.connect(gain).connect(side).connect(master!); source.start();
     water = { gain, side }; hear(true);
   };
