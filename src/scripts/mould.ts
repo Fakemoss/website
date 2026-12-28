@@ -1,13 +1,24 @@
 // La page est une boîte de Petri : la souris (ou le défilement, sur téléphone) y sème des spores.
-// Chaque spore devient une colonie ronde : duvet blanc, anneaux bleu-vert ou olive, puis elle brunit, s'effondre par le milieu et laisse une auréole.
+// Chaque spore devient une colonie ronde : duvet blanc, anneaux bleu-vert ou olive, puis elle brunit, s'effondre par le milieu et laisse une tache qui ne part plus.
+// Les taches s'additionnent et restent d'une visite à l'autre (localStorage). Trop de passages, ou cinq minutes d'abandon, et la pourriture gagne.
 // Cette toile est derrière le contenu. La matière vient de trois images qui se répètent (ombres, relief, irrégularités).
 import shadeUrl from '../assets/mould/shade.webp?url';
 import heightUrl from '../assets/mould/height.webp?url';
 import orderUrl from '../assets/mould/order.webp?url';
 
 const TILE = 700; // largeur du motif, en pixels de page
-const MOST = 40; // colonies à la fois
-const LIFE = 78; // secondes, de la spore à la dernière trace
+const MOST = 84; // colonies et taches à la fois
+const LIFE = 78; // secondes, de la spore à la tache définitive
+const ALONE = 5 * 60; // secondes d'abandon avant qu'une tache reparte et s'étende
+const WORST = 3; // degrés de pourriture
+
+// Couleurs : duvet, liseré, mort, fin, tache, puis trois sortes de colonies (jeune, mûre, cœur).
+const PALETTES: Record<string, string> = {
+  moss: 'e6e8d8 d8d0a0 b59a63 6f5c3c 5f5a38 b4c096 7f8c50 5b6836 c4c9a6 949a62 6b7340 e4dcc0 d2c398 b7a472',
+  ash: 'dfe0dc c9c4b4 8a8275 3d3832 3d3f38 b5bab3 6f7a74 3f4743 a9ada4 5a5f58 2e332f d6d2c6 aaa598 87806f',
+  rust: 'f0e6dc f0d8c0 8d5c42 4d3228 7a4a38 e2c2b4 b98270 7d4438 d8c4a8 a98256 744c32 ecdcd0 dcb5ae c08a88',
+  lichen: 'e4ebe4 d9a85a a98f5c 665539 5c5a3e b6cbc4 8fb0a8 d3c98a cfd3a2 c2b452 9a9a4a e6e2d0 cfd8cc a9bdb2',
+};
 const CELL = 16; // finesse de la carte des textes, en pixels de page
 
 const vertex = `#version 300 es
@@ -20,14 +31,15 @@ uniform sampler2D shade, height, order, texts;
 uniform vec2 from, sheet;
 uniform int count;
 uniform vec4 spots[${MOST}]; // x, y, rayon final, âge en secondes
-uniform vec2 kinds[${MOST}]; // sorte (0 bleu-vert, 1 olive, 2 crème), hasard
+uniform vec4 kinds[${MOST}]; // sorte (2 : petite et claire), hasard, pourriture, présence
+uniform vec3 pal[14];
 void main() {
   vec2 page = at + from; // depuis le haut et le milieu de la page
   vec2 tile = page / ${TILE}.;
   float rough = texture(order, tile * .9).r - .5;
   float beads = texture(order, tile * 2.9 + .31).r - .5;
   float h = texture(height, tile).r;
-  float best = -1e3, next = -1e3, near = 0., since = 0., dead = 0., kind = 0., luck = 0., halo = 0., mark = 0.;
+  float best = -1e3, next = -1e3, near = 0., since = 0., dead = 0., kind = 0., luck = 0., rot = 0., halo = 0., clean = 1., foul = 0.;
   vec2 way = vec2(0.);
   for (int i = 0; i < count; i++) {
     vec4 c = spots[i];
@@ -39,17 +51,20 @@ void main() {
     // Un contour lobé, jamais un cercle parfait.
     float lobes = 1. + .10 * sin(angle * 3. + seed) + .06 * sin(angle * 5. - seed * 2.) + .035 * sin(angle * 11. + seed * 3.);
     float d = far / (c.z * lobes) * (1. + rough * .55) + beads * .14;
-    float t = c.w;
+    float t = c.w, worse = kinds[i].z;
     float front = 1. - exp(-t / 5.5);
     // Depuis combien de temps la colonie est arrivée ici : le milieu est toujours le plus vieux.
     float local = t + 5.5 * log(max(1. - min(d, .985), .015));
     float dying = clamp((t - 30. - d * 9. - h * 5. + rough * 10.) / 14., 0., 1.);
+    if (worse > 1.5) dying = min(dying, 1. - .3 * smoothstep(.15, .36, beads + rough * .5 + d * .10 - .06 * (3. - worse))); // très pourri, il reste toujours des miettes
     float over = (front - d) * c.z;
-    float key = dying < 1. ? over : -1e3;
+    float key = dying < 1. && kinds[i].w > .5 ? over : -1e3;
     halo = max(halo, smoothstep(1.55, .7, far / (c.z * max(front, .05))) * smoothstep(0., 3., t) * (1. - smoothstep(40., 58., t)));
-    float ring = smoothstep(1.02, .9, d) * (.45 + .55 * smoothstep(.55, .9, d));
-    mark = max(mark, ring * smoothstep(32., 48., t) * (1. - smoothstep(54., ${LIFE}., t)));
-    if (key > best) { next = best; best = key; near = d; since = local; dead = dying; kind = kinds[i].x; luck = kinds[i].y; way = off / max(far, 1.); }
+    float ring = smoothstep(1.02, .9, d) * (.45 + .16 * worse + (.55 - .1 * worse) * smoothstep(.55, .9, d));
+    float mark = ring * smoothstep(32., 48., t) * mix(1., .5 + .17 * worse, smoothstep(54., ${LIFE}., t)) * kinds[i].w;
+    clean *= 1. - mark * (.42 + .10 * worse + .8 * max(rough + .12, 0.)); // les taches s'additionnent
+    foul = max(foul, mark * worse / 3.);
+    if (key > best) { next = best; best = key; near = d; since = local; dead = dying; kind = kinds[i].x; luck = kinds[i].y; rot = kinds[i].z / 3.; way = off / max(far, 1.); }
     else next = max(next, key);
   }
   float s = texture(shade, tile + luck * .37).r;
@@ -57,30 +72,29 @@ void main() {
   float a = smoothstep(0., 9., best + fuzz * 14.);
   float ripe = clamp((since - 2.5) / 11. - h * .22 - beads * .3, 0., 1.);
 
-  vec3 white = vec3(1.42, 1.43, 1.36);
-  vec3 one = kind < .5 ? vec3(.92, 1.17, 1.06) : kind < 1.5 ? vec3(1.06, 1.24, 1.00) : vec3(1.42, 1.36, 1.12);
-  vec3 two = kind < .5 ? vec3(.46, .66, .57) : kind < 1.5 ? vec3(.70, .82, .48) : vec3(1.30, 1.18, .86);
-  vec3 heart = kind < .5 ? vec3(.84, .92, .74) : kind < 1.5 ? vec3(.52, .62, .34) : vec3(1.18, 1.02, .70);
+  int first = 5 + int(kind + .5) * 3;
+  vec3 white = mix(pal[0], pal[2], rot * .45), one = pal[first], two = mix(pal[first + 1], pal[3], rot * .5), heart = mix(pal[first + 2], pal[3] * .7, rot * .6);
   vec3 tint = mix(white, one, smoothstep(.02, .35, ripe));
   tint = mix(tint, two, smoothstep(.3, .8, ripe));
   // Les anneaux : un cœur d'une autre couleur, un fin liseré rosé, des perles blanches éparses, le bord toujours blanc.
   float inner = .42 + luck * .16;
   tint = mix(tint, heart, smoothstep(inner + .05, inner - .08, near) * smoothstep(.45, 1., ripe));
-  tint = mix(tint, vec3(1.34, 1.08, .92), exp(-pow((near - inner) / .035, 2.)) * .75 * smoothstep(.5, 1., ripe));
+  tint = mix(tint, pal[1], exp(-pow((near - inner) / .035, 2.)) * .75 * smoothstep(.5, 1., ripe));
   tint = mix(tint, white, smoothstep(.13, .33, beads + rough * .15 + (h - .5) * .1) * .6 * smoothstep(.2, .5, ripe));
   tint = mix(tint, white, smoothstep(.80, .97, near) * .85);
   // La mort : brun, puis des trous qui s'ouvrent.
-  tint = mix(tint, vec3(.92, .80, .56), smoothstep(0., .4, dead) * .85);
-  tint = mix(tint, vec3(.56, .47, .36), smoothstep(.35, .8, dead));
+  tint = mix(tint, pal[2], smoothstep(0., .4, dead) * .85);
+  tint = mix(tint, pal[3], smoothstep(.35, .8, dead));
+  tint = mix(vec3(dot(tint, vec3(.3, .55, .15))), tint, .62); // sourd, comme une vraie matière
   float relief = (kind > 1.5 ? .6 : .8) + .35 * smoothstep(.2, .9, ripe);
   float body = .62 + (s - .62) * relief;
   body += dot(way, vec2(-.55, -.7)) * .13 * smoothstep(26., 0., best); // le bord est bombé
   body *= 1. - .35 * smoothstep(9., 0., best - next) * step(0., next); // un pli là où deux colonies se touchent
   a *= 1. - smoothstep(.72, .98, dead + fuzz * .2);
 
-  float low = halo * .13 + mark * (.20 + .5 * max(rough + .15, 0.));
+  float low = 1. - (1. - halo * .13) * (.5 + .5 * clean);
   low = clamp(low, 0., 1.) * (1. - a);
-  vec4 seen = vec4(tint * body * a + vec3(.40, .38, .24) * low, a + low);
+  vec4 seen = vec4(tint * body * a + mix(pal[4], pal[3] * .6, foul * .6) * low, a + low);
   color = seen * (1. - .68 * texture(texts, vec2((page.x + sheet.x * .5) / sheet.x, page.y / sheet.y)).r); // un simple voile sous les textes
 }`;
 
@@ -95,7 +109,8 @@ const load = (src: string) => new Promise<HTMLImageElement>((resolve, reject) =>
   image.src = src;
 });
 
-interface Colony { x: number; y: number; size: number; born: number; kind: number; luck: number }
+/** born : en secondes depuis 1970 ; rot : degré de pourriture ; done : ne repartira plus ; gone : s'efface pour laisser la place. */
+interface Colony { x: number; y: number; size: number; born: number; kind: number; luck: number; rot: number; done?: boolean; gone?: number }
 
 async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
   const images = await Promise.all([shadeUrl, heightUrl, orderUrl].map(load));
@@ -110,7 +125,7 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return; // la page reste unie
   gl.useProgram(program);
   const uniform = (name: string) => gl.getUniformLocation(program, name);
-  const [size, from, sheet, count, spots, kinds] = ['size', 'from', 'sheet', 'count', 'spots', 'kinds'].map(uniform);
+  const [size, from, sheet, count, spots, kinds, pal] = ['size', 'from', 'sheet', 'count', 'spots', 'kinds', 'pal'].map(uniform);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 2, 0, 0, 2]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(gl.getAttribLocation(program, 'p'));
@@ -128,8 +143,21 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
   texture(3, 'texts', gl.CLAMP_TO_EDGE);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
-  // Les colonies restent en place quand on change de page.
-  let colonies: Colony[] = [];
+  const palette = PALETTES[new URLSearchParams(location.search).get('mould') ?? ''] ?? PALETTES.moss;
+  gl.uniform3fv(pal, palette.split(' ').flatMap((hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255 / 0.62)));
+
+  // Les colonies restent en place quand on change de page, et d'une visite à l'autre.
+  const seconds = () => Date.now() / 1000;
+  const recall = (): Colony[] => { try { return JSON.parse(localStorage.getItem('mould') ?? '[]'); } catch { return []; } };
+  const remember = () => { try { localStorage.setItem('mould', JSON.stringify(colonies)); } catch { /* navigation privée */ } };
+  let colonies = recall();
+  // Pendant l'absence, la pourriture a continué.
+  for (const c of colonies) {
+    const steps = c.done ? 0 : Math.min(WORST - c.rot, Math.floor(Math.max(0, seconds() - c.born - LIFE) / ALONE));
+    c.rot += steps;
+    c.size *= 1.18 ** steps;
+    if (steps) c.done = c.rot >= WORST;
+  }
   let top = 0, width = 0, height = 0, frame = 0, later = 0;
 
   const place = () => {
@@ -178,36 +206,60 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
 
   const draw = () => {
     frame = 0;
-    const now = performance.now() / 1000;
-    colonies = colonies.filter((c) => now - c.born < LIFE);
-    const seen = colonies.filter((c) => c.y + c.size * 1.7 > top && c.y - c.size * 1.7 < top + height);
+    const now = seconds();
+    colonies = colonies.filter((c) => !c.gone || now - c.gone < 8);
+    const seen = colonies.filter((c) => c.y + c.size * 1.7 > top && c.y - c.size * 1.7 < top + height).slice(-MOST);
     gl.uniform2f(size, width, height);
     gl.uniform2f(from, -width / 2, top);
     gl.uniform1i(count, seen.length);
     if (seen.length) {
-      gl.uniform4fv(spots, seen.flatMap((c) => [c.x, c.y, c.size, now - c.born]));
-      gl.uniform2fv(kinds, seen.flatMap((c) => [c.kind, c.luck]));
+      gl.uniform4fv(spots, seen.flatMap((c) => [c.x, c.y, c.size, Math.min(now - c.born, LIFE)]));
+      gl.uniform4fv(kinds, seen.flatMap((c) => [c.kind, c.luck, c.rot, c.gone ? Math.max(0, 1 - (now - c.gone) / 8) : 1]));
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     clearTimeout(later);
-    // Vieillir est lent : inutile de redessiner à chaque image.
-    if (seen.length) later = window.setTimeout(wake, seen.some((c) => now - c.born < 9) ? 24 : 90);
+    // Vieillir est lent : inutile de redessiner à chaque image, et les taches ne bougent plus.
+    if (seen.some((c) => c.gone || now - c.born < LIFE)) later = window.setTimeout(wake, seen.some((c) => now - c.born < 9) ? 24 : 90);
   };
   const wake = () => {
     if (frame || document.hidden) return;
     frame = requestAnimationFrame(draw);
   };
 
-  /** Une spore tombe (x : depuis le milieu de la page). */
-  const sow = (x: number, y: number, size: number) => {
-    if (colonies.length >= MOST) return;
-    const now = performance.now() / 1000;
-    if (colonies.some((c) => now - c.born < 34 && Math.hypot(c.x - x, c.y - y) < (c.size + size) * 0.42)) return; // la place est prise
-    const draw = Math.random();
-    const kind = draw < 0.5 ? 0 : draw < 0.82 ? 1 : 2;
-    colonies.push({ x, y, size: kind === 2 ? size * 0.55 : size, born: now, kind, luck: Math.random() });
+  /** Une spore tombe (x : depuis le milieu de la page). Sur des taches déjà superposées, elle est plus pourrie. */
+  const sow = (x: number, y: number, size: number, rot = 0) => {
+    const now = seconds();
+    const close = (c: Colony, much: number) => Math.hypot(c.x - x, c.y - y) < much;
+    if (colonies.some((c) => now - c.born < 34 && close(c, (c.size + size) * 0.42))) return; // la place est prise
+    const under = colonies.filter((c) => now - c.born > 45 && close(c, c.size * 0.9));
+    rot = Math.min(WORST, Math.max(rot, Math.floor(under.length / 2), ...under.map((c) => c.rot)));
+    const old = colonies.filter((c) => !c.gone && now - c.born > LIFE);
+    if (colonies.length >= MOST) {
+      if (!old.length) return;
+      old.sort((a, b) => a.rot - b.rot || a.born - b.born)[0].gone = now; // la plus légère s'efface
+    }
+    const chance = Math.random();
+    const kind = chance < 0.5 ? 0 : chance < 0.82 ? 1 : 2;
+    colonies.push({ x: Math.round(x), y: Math.round(y), size: Math.round(size * (kind === 2 ? 0.55 : 1) * (1 + rot * 0.14)), born: Math.round(now * 100) / 100, kind, luck: Math.round(Math.random() * 1000) / 1000, rot });
     wake();
   };
+
+  // Une tache laissée seule cinq minutes repart, plus grande et plus pourrie, et envoie une spore à côté.
+  setInterval(() => {
+    if (document.hidden) return;
+    const now = seconds();
+    const alone = colonies.find((c) => !c.done && !c.gone && now - c.born > LIFE + ALONE);
+    if (alone) {
+      alone.done = true;
+      if (alone.rot < WORST) {
+        const [turn, away] = [between(0, 6.28), alone.size * between(1.1, 1.6)];
+        sow(alone.x, alone.y, alone.size * 1.12, alone.rot + 1);
+        sow(alone.x + Math.cos(turn) * away, Math.max(0, alone.y + Math.sin(turn) * away), alone.size * between(0.4, 0.8), alone.rot);
+      }
+    }
+    remember();
+  }, 4000);
+  addEventListener('pagehide', remember);
   const between = (a: number, b: number) => a + Math.random() * (b - a);
 
   let before: { x: number; y: number } | null = null;
