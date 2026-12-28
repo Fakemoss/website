@@ -321,18 +321,21 @@ const make = async (el: HTMLElement) => {
   await cut(wanted, { time: music(), goal: music() });
   let rest = 0;
   const off = () => state?.set(false);
-  // Au doigt, seulement sur les liens, et la mousse finit de pousser même si le toucher est bref.
+  // Au doigt, elle reste tant qu'on appuie, et finit de pousser même si le toucher est bref.
   const on = (e: PointerEvent) => {
-    const touch = e.pointerType === 'touch';
-    if (touch && !el.closest('a, button, summary')) return;
     clearTimeout(rest);
     state?.set(true, e.clientX - el.getBoundingClientRect().left);
-    if (touch) rest = window.setTimeout(off, GROW + 500);
+  };
+  const lift = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch') return;
+    clearTimeout(rest);
+    rest = window.setTimeout(off, GROW + 500);
   };
   const leave = (e: PointerEvent) => { if (e.pointerType !== 'touch') off(); };
   el.addEventListener('pointerenter', on);
   el.addEventListener('pointerdown', on);
   el.addEventListener('pointerleave', leave);
+  for (const type of ['pointerup', 'pointercancel'] as const) el.addEventListener(type, lift);
   made.set(el, (on) => state?.set(on));
   // Les lettres se replacent quand la page change de largeur.
   let wait = 0;
@@ -360,6 +363,10 @@ const start = async () => {
     await breathe();
   }
 };
+// Un appui long fait pousser la mousse, il n'ouvre pas le menu du téléphone (pour l'iPhone : -webkit-touch-callout, dans global.css).
+document.addEventListener('contextmenu', (e) => {
+  if ((e as PointerEvent).pointerType === 'touch' && (e.target as Element).closest?.('[data-stone], .top a, .chain, .listen, .rest, .enter')) e.preventDefault();
+});
 // Tout de suite, sans attendre les photos, puis à chaque changement de page.
 void start();
 document.addEventListener('astro:after-swap', () => void start());

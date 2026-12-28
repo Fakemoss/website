@@ -200,8 +200,7 @@ const grow = async (img: HTMLImageElement) => {
 
   // Moins d'animations demandé : la chaîne est tout de suite couverte, et immobile.
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // La petite chaîne sous « Fake Moss » donne son heure de départ ; les autres partent de zéro à chaque page.
-  const start = Number(img.dataset.start) || Date.now();
+  const start = Date.now(); // toutes les chaînes partent de zéro à chaque page
   const duration = Number(img.dataset.duration) || DURATION; // plus court sur l'écran d'entrée
   const progress = () => Math.min(1, Math.max(0, (Date.now() - start) / duration));
   const rotting = () => rots && !still ? Math.min(1, Math.max(0, (Date.now() - start - ROT.from) / ROT.lasts)) : 0;

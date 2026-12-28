@@ -48,13 +48,13 @@ En arrivant sur l'accueil, un écran sombre montre « Fake Moss » taillé dans 
 
 ### La pourriture
 
-La page est une boîte de Petri (`src/scripts/mould.ts`) : la souris y sème des spores, ou le défilement sur téléphone. Chacune arrive en poussière, devient un velours sombre éclairé d'un côté, s'effrite, et laisse une tache qui ne part plus. Les taches s'additionnent ; laissées seules cinq minutes, elles repartent plus grandes et plus pourries. Chaque visiteur a les siennes, gardées dans son navigateur, et tout redevient propre 24 heures après sa première spore. Durées et nombre maximum sont en haut du fichier, les couleurs (`DARK`, `OLIVE`, `AMBER`, `DUST`…) juste en dessous. La matière vient de trois images qui se répètent (`src/assets/mould`). Elle s'efface sous les petits textes pour qu'on puisse lire, passe derrière les photos, et n'existe ni chez Mors, ni pour les visiteurs qui ont demandé moins d'animations.
+La page est une boîte de Petri (`src/scripts/mould.ts`) : la souris y sème des spores, ou le doigt sur téléphone, même pendant le défilement. Chacune arrive en poussière, devient un velours sombre éclairé d'un côté, s'effrite, et laisse une tache qui ne part plus. Les taches s'additionnent ; laissées seules cinq minutes, elles repartent plus grandes et plus pourries. Chaque visiteur a les siennes, gardées dans son navigateur, et tout redevient propre 24 heures après sa première spore. Durées et nombre maximum sont en haut du fichier, les couleurs (`DARK`, `OLIVE`, `AMBER`, `DUST`…) juste en dessous. La matière vient de trois images qui se répètent (`src/assets/mould`). Derrière les textes elle continue en plus pâle, pour qu'on puisse lire (`VEIL`), passe derrière les photos, et n'existe ni chez Mors, ni pour les visiteurs qui ont demandé moins d'animations.
 
 ### Les chaînes
 
 Chaque titre de page (sauf l'accueil) est posé sur une chaîne de `src/assets/chains-moss`, tirée au sort à chaque chargement. Les pages Contact et Biography en ont une deuxième, différente : entre Bookings et les réseaux, et à la fin du texte. Sur l'accueil, deux chaînes différentes, tirées au sort de la même façon avec en plus celles de `chains-moss/home`, encadrent la liste des œuvres : la première œuvre de `site.json` s'affiche tout en haut, dans le menu Works, avant Releases et Collaborations, et les suivantes entre les deux chaînes. Position, décalage et opacité : `.chain` dans `src/styles/global.css`.
 
-Une petite chaîne, toujours la même, souligne « Fake Moss » sur toutes les pages (`src/components/BrandChain.astro`). Sa mousse a son propre temps : elle continue de page en page et après un rechargement, reste au maximum une fois couverte, et repart de zéro à la visite suivante.
+Une petite chaîne, toujours la même, souligne « Fake Moss » sur toutes les pages (`src/components/BrandChain.astro`). Sa mousse suit le même rythme que les autres chaînes : elle repart de zéro à chaque page.
 
 Sur Contact, « Bookings » ouvre d'abord un avertissement façon jeu vidéo (`src/components/Warning.astro`) ; ses textes sont dans `warning`, dans `src/content/site.json`.
 
