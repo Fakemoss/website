@@ -64,6 +64,8 @@ ul + .chain, .fold + .chain, .prose + .chain { margin-block: 20px; }
 /* Un appui long au doigt anime la pierre et Mors, sans sélectionner le texte ni proposer de le copier. */
 .rest, .talk, .angry, .enter { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 @media (any-pointer: coarse) { [data-stone], .top a, summary, .chain, .listen, a:has(> [data-stone]) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }
+/* Sur téléphone, un appui long ne décolle pas non plus le lien de la page pour le faire glisser. */
+@media (any-pointer: coarse) { [data-stone], .top a, .listen, .chain, .chain a, .chain img, .brand img, a:has(> [data-stone], .chain) { -webkit-user-drag: none; } }
 [data-stone] > canvas { position: absolute; max-width: none; pointer-events: none; }
 .contact li a[data-stone] { padding: 4px 0; font-size: 28px; line-height: 1.35; font-weight: 700; font-style: italic; letter-spacing: -0.02em; text-decoration: none; }
 @media print { [data-stone].stone { -webkit-text-fill-color: currentColor; } .stone > canvas { display: none; } }
