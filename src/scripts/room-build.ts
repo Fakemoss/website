@@ -1,7 +1,7 @@
 // Construit les toilettes à partir du plan (room-map.ts) : murs, cabines, urinoirs, tuyaux, et leur lumière calculée une fois.
-import { BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
 import { GUEST } from './room-guest';
-import { AISLE, BASIN, BLOCK, EXITS, LOW, ROOM, ROW, SPEAKERS, STUB } from './room-map';
+import { AISLE, BASIN, BLOCK, EXITS, GAP, LOW, ROOM, ROW, SPEAKERS, START, STUB } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
@@ -14,7 +14,7 @@ interface Solid extends Wall { y0: number; y1: number }
 /** Morceaux de l'image des textures : x, y, largeur, hauteur, puis taille en mètres quand le motif se répète. */
 const TEXTURES = {
   brick: [0, 0, 128, 128, 1.7], door: [128, 0, 64, 128], portrait: [192, 0, 64, 128], curtain: [256, 0, 64, 128], club: [320, 0, 64, 128], care: [384, 0, 64, 96], poster: [448, 0, 64, 86],
-  ceiling: [0, 128, 128, 128, 2.4], duct: [128, 128, 64, 32, 0.6], mesh: [192, 128, 32, 32, 0.12], steel: [224, 128, 32, 32, 0.8], plain: [256, 128, 32, 32, 1], glass: [288, 128, 32, 32], plan: [320, 128, 32, 32], drain: [352, 128, 32, 32], floor: [0, 256, 256, 256, 4.6], guest: [256, 224, 104, 268]
+  ceiling: [0, 128, 128, 128, 2.4], duct: [128, 128, 64, 32, 0.6], mesh: [192, 128, 32, 32, 0.12], steel: [224, 128, 32, 32, 0.8], plain: [256, 128, 32, 32, 1], glass: [288, 128, 32, 32], plan: [320, 128, 32, 32], drain: [352, 128, 32, 32], floor: [0, 256, 256, 256, 4.6], guest: [256, 224, 104, 268], tag: [0, 512, 300, 172], horned: [360, 160, 112, 214], acab: [304, 520, 200, 120]
 } as const;
 type Texture = keyof typeof TEXTURES;
 
@@ -31,7 +31,7 @@ const LIGHTS: { at: V; color: V; power: number }[] = [
 
 export function buildRoom(image: HTMLImageElement) {
   const solids: Solid[] = [], walls: Wall[] = [], doors: Door[] = [];
-  let bowl: Bowl | undefined, guest: { x: number; z: number; out: number } | undefined;
+  let bowl: Bowl | undefined, guest: { x: number; z: number; out: number; wall: Wall } | undefined, feet: { x: number; z: number; out: number } | undefined;
   const parts = new Map<Texture, { p: number[]; n: number[]; uv: number[]; c: number[] }>();
   const part = (t: Texture) => parts.get(t) ?? parts.set(t, { p: [], n: [], uv: [], c: [] }).get(t)!;
   const rgb = (hex: string) => { const c = new Color(hex); return [c.r, c.g, c.b]; };
@@ -87,6 +87,7 @@ export function buildRoom(image: HTMLImageElement) {
   panel('brick', W / 2, 0, 0, 1, W, 0, H); panel('brick', W / 2, D, 0, -1, W, 0, H);
   panel('brick', 0, D / 2, 1, 0, D, 0, H); panel('brick', W, D / 2, -1, 0, D, 0, H);
   walls.push({ x0: -1, x1: 0, z0: -1, z1: D + 1 }, { x0: W, x1: W + 1, z0: -1, z1: D + 1 }, { x0: -1, x1: W + 1, z0: -1, z1: 0 }, { x0: -1, x1: W + 1, z0: D, z1: D + 1 });
+  panel('tag', 0.012, 1.42, 1, 0, 2.6, 1.08, 2.42); // le graffiti derrière le lavabo
   quad('drain', [1, 0.004, 3], [0.22, 0, 0], [0, 0, 0.22], [0, 1, 0]);
 
   // --- Mur de l'entrée : la porte vers le club, la vitre rose, le séchoir ---
@@ -116,7 +117,7 @@ export function buildRoom(image: HTMLImageElement) {
   box('brick', STUB.left, STUB.right, 0, LOW, STUB.z - STUB.thick / 2, STUB.z + STUB.thick / 2, { solid: true });
 
   // --- Une cabine : façade vers (nx), porte, cuvette au fond ---
-  const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean, taken: boolean) => {
+  const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean, taken: boolean, stood: boolean, sprayed: boolean) => {
     const nx = Math.sign(front - back), mid = (z0 + z1) / 2, w = z1 - z0 - 0.18, wall = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const;
     const [f0, f1] = wall(front, front - nx * 0.06), [i0, i1] = wall(front, back);
     for (const z of [z0, z1 - 0.09]) box('plain', f0, f1, 0, LOW, z, z + 0.09, { tint: GREEN, solid: true });
@@ -128,6 +129,7 @@ export function buildRoom(image: HTMLImageElement) {
       // la cuvette suspendue, la plaque, l'étagère
       const wx = back + nx * 0.02;
       panel('brick', wx, mid, nx, 0, z1 - z0, 0, LOW);
+      if (sprayed) panel('acab', wx + nx * 0.012, mid, nx, 0, 0.84, 1.45, 1.95);
       if (!taken) box('plain', ...wall(back, back + nx * 0.2), 0, 1.05, z0 + 0.03, z1 - 0.03, { tint: GREEN, solid: true });
       const from = taken ? back : back + nx * 0.2, at = from + nx * 0.22; // sans étagère, la cuvette est contre le mur
       shape('plain', lathe([[0.06, 0], [0.13, 0.1], [0.18, 0.24], [0.19, 0.29], [0.13, 0.29], [0.1, 0.18], [0, 0.14]], 10), move(at, 0.17, mid).multiply(new Matrix4().makeScale(1.25, 1, 1)), WHITE);
@@ -135,8 +137,8 @@ export function buildRoom(image: HTMLImageElement) {
       panel('plain', from + nx * 0.005, mid, nx, 0, 0.24, taken ? 1.02 : 0.82, taken ? 1.18 : 0.98, '#c9cec8');
       walls.push({ ...(([x0, x1]) => ({ x0, x1 }))(wall(back, from + nx * 0.46)), z0: mid - 0.2, z1: mid + 0.2 });
       if (taken) {
-        guest = { x: back + nx * 0.76, z: mid - 0.02, out: nx };
-        walls.push({ x0: guest.x - 0.17, x1: guest.x + 0.17, z0: mid - 0.27, z1: mid + 0.25 });
+        const x = back + nx * 0.76, wall = { x0: x - 0.17, x1: x + 0.17, z0: mid - 0.27, z1: mid + 0.25 };
+        guest = { x, z: mid - 0.02, out: nx, wall }; walls.push(wall);
         // le couvercle relevé et le rouleau posé par terre
         shape('plain', new CylinderGeometry(0.19, 0.19, 0.02, 12, 1), new Matrix4().makeTranslation(back + nx * 0.06, 0.68, mid).multiply(new Matrix4().makeRotationZ(Math.PI / 2 - nx * 0.12)).multiply(new Matrix4().makeScale(1.25, 1, 1)), WHITE);
         shape('plain', new CylinderGeometry(0.05, 0.05, 0.11, 9, 1), move(back + nx * 0.75, 0.056, z1 - 0.13), '#f2f1ea');
@@ -149,15 +151,16 @@ export function buildRoom(image: HTMLImageElement) {
       shape('plain', new CylinderGeometry(0.055, 0.055, 0.1, 9, 1), move(back + nx * 0.1, 1.1, mid), '#f2f1ea');
       shape('plain', new CylinderGeometry(0.12, 0.12, 0.1, 12, 1), new Matrix4().makeTranslation(back + nx * 0.62, 0.95, z0 + 0.08).multiply(new Matrix4().makeRotationX(Math.PI / 2)), '#cfd6d2');
     } else {
-      panel('door', front - nx * 0.025, mid, nx, 0, w, 0.1, LOW - 0.12);
-      solids.push({ x0: f0, x1: f1, y0: 0.1, y1: LOW, z0, z1 });
+      if (stood) feet = { x: front - nx * 0.13, z: mid, out: nx };
+      panel('door', front - nx * 0.025, mid, nx, 0, w, GAP, LOW - 0.12);
+      solids.push({ x0: f0, x1: f1, y0: GAP, y1: LOW, z0, z1 });
       walls.push({ x0: i0, x1: i1, z0, z1 });
     }
   };
-  const cabins = (front: number, back: number, from: number, to: number, count: number, { free, open, flush, guest: taken }: { free: number[]; open: number[]; flush: number; guest: number }, hinge: 'near' | 'far') => {
+  const cabins = (front: number, back: number, from: number, to: number, count: number, { free, open, flush, guest: taken, feet: stood, acab: sprayed }: { free: number[]; open: number[]; flush: number; guest: number; feet: number; acab: number }, hinge: 'near' | 'far') => {
     const step = (to - from) / count, [x0, x1] = [Math.min(front, back), Math.max(front, back)];
-    for (let i = 0; i <= count; i++) box('plain', x0, x1, i === 0 || i === count ? 0 : 0.1, LOW, from + i * step - 0.025, from + i * step + 0.025, { tint: GREEN, solid: true });
-    for (let i = 0; i < count; i++) cabin(front, back, from + i * step, from + (i + 1) * step, free.includes(i), open.includes(i), i === 0 ? hinge : 'far', i === flush, i === taken); // sur le dessin, seule la première porte s'ouvre vers l'entrée
+    for (let i = 0; i <= count; i++) box('plain', x0, x1, i === 0 || i === count ? 0 : GAP, LOW, from + i * step - 0.025, from + i * step + 0.025, { tint: GREEN, solid: true });
+    for (let i = 0; i < count; i++) cabin(front, back, from + i * step, from + (i + 1) * step, free.includes(i), open.includes(i), i === 0 ? hinge : 'far', i === flush, i === taken, i === stood, i === sprayed); // sur le dessin, seule la première porte s'ouvre vers l'entrée
   };
   cabins(BLOCK.right, BLOCK.left + 0.1, BLOCK.from + 0.05, BLOCK.to, BLOCK.cabins, BLOCK, 'near');
   cabins(ROW.left, ROW.right, ROW.from, ROW.to, ROW.cabins, ROW, 'far');
@@ -267,7 +270,7 @@ export function buildRoom(image: HTMLImageElement) {
     const map = texture(name);
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
-    group.add(Object.assign(new Mesh(g, new MeshBasicMaterial({ map, vertexColors: true, side: DoubleSide })), { name }));
+    group.add(Object.assign(new Mesh(g, new MeshBasicMaterial({ map, vertexColors: true, side: DoubleSide, transparent: name === 'tag' || name === 'acab' })), { name }));
   }
   // --- Les néons eux-mêmes ---
   for (const { at, color } of LIGHTS.slice(0, 8)) {
@@ -277,7 +280,7 @@ export function buildRoom(image: HTMLImageElement) {
   // --- Les portes qui s'ouvrent : leur lumière est calculée fermée et ouverte, puis mélangée en tournant ---
   const paint = (group.children.find((m) => m.name === 'door') as Mesh).material;
   for (const door of doors.filter((d) => d.turn)) {
-    const [w, low, high, t] = [door.width, 0.1, LOW - 0.12, 0.018], p: number[] = [], uv: number[] = [], n: V[] = [];
+    const [w, low, high, t] = [door.width, GAP, LOW - 0.12, 0.018], p: number[] = [], uv: number[] = [], n: V[] = [];
     const side = (x0: number, x1: number, s0: number, s1: number, u0: number, u1: number, normal: V) => {
       for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
         const [k, y] = [(i + a) / 3, (j + b) / 5];
@@ -301,10 +304,11 @@ export function buildRoom(image: HTMLImageElement) {
     };
     door.turn(door.open);
   }
-  // --- La personne de dos : elle respire et change à peine d'appui ---
-  let breathe: ((time: number, calm: boolean) => void) | undefined;
+  // --- Ceux qu'on croise. `live` est appelé à chaque image avec la place du visiteur ---
+  const moves: ((time: number, dt: number, me: { x: number; z: number; turn: number }, calm: boolean) => void)[] = [];
+  // La personne de dos : elle respire et change à peine d'appui. On ne la croise qu'une fois : la porte refermée, elle est partie.
   if (guest) {
-    const { x, z, out } = guest, map = texture('guest'), whole = new Group(), top = new Group();
+    const { x, z, out, wall } = guest, map = texture('guest'), whole = new Group(), top = new Group();
     for (const [part, lift, into] of [[GUEST.body, 0, whole], [GUEST.head, GUEST.neck, top]] as const) {
       const c: number[] = [], p = part.p.map((v, i) => (i % 3 === 1 ? v - lift : v));
       part.n.forEach((n, i) => {
@@ -321,8 +325,71 @@ export function buildRoom(image: HTMLImageElement) {
     const basis = new Matrix4().makeBasis(new Vector3(0, 0, out), new Vector3(0, 1, 0), new Vector3(-out, 0, 0)).setPosition(x, 0, z), holder = new Group();
     holder.matrixAutoUpdate = false; holder.matrix.copy(basis); holder.add(whole); group.add(holder);
     const door = doors.find((d) => z > d.z0 && z < d.z1 && d.out === out)!;
+    let [met, gone] = [false, false];
     holder.visible = false; // on ne la découvre qu'en ouvrant la porte
-    breathe = (time, calm) => { holder.visible = door.open > 0; if (calm) return; whole.rotation.z = Math.sin(time * 0.7) * 0.007; whole.scale.y = 1 + Math.sin(time * 1.5) * 0.0025; top.rotation.x = Math.sin(time * 0.43) * 0.035; top.rotation.z = Math.sin(time * 0.31 + 1) * 0.02; };
+    moves.push((time, _, me, calm) => {
+      if (gone) return;
+      const inside = (me.x - door.x) * out < 0 && me.z > door.z0 && me.z < door.z1;
+      met ||= door.open > 0.6;
+      if (met && !door.open && !inside) { gone = true; holder.visible = false; walls.splice(walls.indexOf(wall), 1); return; }
+      holder.visible = door.open > 0 || inside;
+      if (calm) return;
+      whole.rotation.z = Math.sin(time * 0.7) * 0.007; whole.scale.y = 1 + Math.sin(time * 1.5) * 0.0025; top.rotation.x = Math.sin(time * 0.43) * 0.035; top.rotation.z = Math.sin(time * 0.31 + 1) * 0.02;
+    });
+  }
+  // Une fois par visite, quand on regarde le rideau depuis le couloir, une ombre à cornes passe derrière.
+  {
+    const map = texture('horned'), shade = new Mesh(new PlaneGeometry(curtain.width, 2.2), new MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+    Object.assign(map, { wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping });
+    shade.position.set(curtain.x, 1.1, D - 0.045); shade.rotation.y = Math.PI; shade.visible = false; group.add(shade);
+    let [since, stare, pass, done] = [0, 0, 0, false];
+    moves.push((_, dt, me, calm) => {
+      if (done) return;
+      if (shade.visible) {
+        pass += dt / 4.2;
+        if (pass >= 1) { done = true; shade.visible = false; return; }
+        // il traverse d'un pas lourd ; animations réduites : l'ombre monte et s'efface sur place
+        map.offset.set(calm ? 0 : 1.08 - pass * 2.16, calm ? 0 : -Math.abs(Math.sin(pass * Math.PI * 4)) * 0.012);
+        shade.material.opacity = calm ? Math.sin(pass * Math.PI) : 1;
+        return;
+      }
+      if (since || me.z > START.z + 0.5) since += dt;
+      const [dx, dz] = [curtain.x - me.x, D - me.z], off = Math.atan2(dx, dz) - me.turn;
+      const looking = dz > 1.8 && dz < 7.2 && me.x > BLOCK.right && me.x < ROW.left && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.35;
+      stare = looking ? stare + dt : 0;
+      if (since > 15 && stare > 0.6) shade.visible = true;
+    });
+  }
+  // Les chaussures sous une porte verrouillée : quand on approche, elles reculent, un pas après l'autre, et reviennent quand on est loin.
+  if (feet) {
+    const { x, z, out } = feet, shoes = [-1, 1].map((side) => {
+      const p: number[] = [], c: number[] = [], add = (g: BufferGeometry, m: Matrix4, tint: string) => {
+        const flat = (g.index ? g.toNonIndexed() : g).applyMatrix4(m), at = flat.attributes.position.array, n = flat.attributes.normal.array, color = rgb(tint);
+        for (let i = 0; i < at.length; i += 3) { const l = light([x - out * 0.2, 0.3, z], [n[i] * 0.8, n[i + 1], n[i + 2]]); p.push(at[i], at[i + 1], at[i + 2]); c.push(...color.map((v, k) => v * (l[k] * 0.8 + 0.4))); }
+      };
+      const bump = (r: number, sx: number, sy: number, sz: number, at: V, tint: string) => add(new SphereGeometry(r, 9, 6), new Matrix4().makeTranslation(...at).multiply(new Matrix4().makeScale(sx, sy, sz)), tint);
+      // la pointe vers la porte
+      bump(0.05, 2.7, 0.42, 1.05, [-out * 0.03, 0.021, 0], '#d8d6c8'); bump(0.05, 1.35, 0.95, 0.95, [out * 0.045, 0.048, 0], '#26241f'); bump(0.05, 1.7, 1.25, 0.9, [-out * 0.05, 0.062, 0], '#26241f');
+      add(new CylinderGeometry(0.062, 0.055, 0.34, 9, 1), new Matrix4().makeTranslation(-out * 0.09, 0.25, 0), '#3d4a5c');
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
+      const mesh = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }));
+      mesh.position.set(x, 0, z + side * 0.095); mesh.rotation.y = side * out * 0.14; group.add(mesh);
+      return { mesh, back: 0 };
+    });
+    let away = false, walk = 0;
+    moves.push((_, dt, me, calm) => {
+      const far = Math.hypot(me.x - x, me.z - z);
+      if (!away && far < 2.2) { away = true; walk = 0; } else if (away && far > 3.8) { away = false; walk = 0; }
+      walk += dt;
+      shoes.forEach((shoe, i) => {
+        // chaque pied attend son tour ; deux pas pour disparaître
+        const steps = [0, 1].map((k) => { const t = calm ? 1 : Math.max(0, Math.min(1, (walk - 0.12 - (k * 2 + i) * 0.34) / 0.3)); return { t, e: t * t * (3 - 2 * t) }; });
+        const done = (steps[0].e + steps[1].e) / 2;
+        shoe.back = (away ? done : 1 - done) * 0.62;
+        shoe.mesh.position.x = x - out * shoe.back; shoe.mesh.position.y = Math.max(...steps.map((s) => Math.sin(Math.PI * s.t))) * 0.018;
+      });
+    });
   }
   // --- L'eau de la cuvette : elle tourne, descend, puis remonte ---
   if (bowl) {
@@ -340,5 +407,5 @@ export function buildRoom(image: HTMLImageElement) {
     };
   }
   group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
-  return { group, walls, doors, bowl, breathe };
+  return { group, walls, doors, bowl, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }

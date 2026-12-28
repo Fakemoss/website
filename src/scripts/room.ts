@@ -21,7 +21,7 @@ function enter(root: HTMLElement) {
   const [canvas, gate, clock, leave, hint, pad, stick, black] = [root.querySelector('canvas')!, $('gate'), $('clock'), $('leave'), $('hint'), $('pad'), $('stick'), $('black')];
   const act = $<HTMLButtonElement>('act');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowl: Bowl | undefined, breathe: ((time: number, calm: boolean) => void) | undefined;
+  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowl: Bowl | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined;
   let playing = false, over = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
@@ -78,6 +78,19 @@ function enter(root: HTMLElement) {
     source.buffer = rush; source.connect(gain).connect(side).connect(master!); source.start();
     water = { gain, side }; hear(true);
   };
+  /** Trois petits coups, de l'autre côté d'une porte verrouillée. Le son est fabriqué ici : un bois creux, frappé du doigt. */
+  const knock = (door: Door) => {
+    if (!sound || !master) return;
+    const rate = sound.sampleRate, buffer = sound.createBuffer(1, rate * 1.7, rate), data = buffer.getChannelData(0);
+    for (const [at, force] of [[0, 0.8], [0.47, 0.68], [0.98, 1]]) for (let i = 0; i < rate * 0.3; i++) {
+      const t = i / rate, thud = Math.sin(2 * Math.PI * (128 * t + 1.1 * (1 - Math.exp(-t * 70)))) * Math.exp(-t * 26) + 0.45 * Math.sin(2 * Math.PI * 331 * t) * Math.exp(-t * 48) + 0.3 * (Math.random() * 2 - 1) * Math.exp(-t * 320);
+      data[Math.round(at * rate) + i] += thud * force * 0.62;
+    }
+    const source = sound.createBufferSource(), side = sound.createStereoPanner(), [dx, dz] = [door.x - me.x, door.mid - me.z];
+    source.buffer = buffer; side.pan.value = Math.sin(Math.atan2(dx, dz) - me.turn) * 0.6;
+    source.connect(side).connect(master); source.start(sound.currentTime + 1.2);
+  };
+  const tries = new Map<Door, number>();
   const hear = (now = false) => {
     if (!sound) return;
     if (water && bowl) {
@@ -124,7 +137,7 @@ function enter(root: HTMLElement) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowl, breathe } = room); scene.add(room.group); });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowl, live } = room); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
   const keys = new Set<string>(), KEYS = { ahead: ['KeyW', 'ArrowUp'], behind: ['KeyS', 'ArrowDown'], west: ['KeyA'], east: ['KeyD'], turnWest: ['ArrowLeft'], turnEast: ['ArrowRight'] };
@@ -218,7 +231,11 @@ function enter(root: HTMLElement) {
     if (!playing || !facing) return;
     if (facing.word === 'flush') pull();
     else if (facing.door?.turn) facing.door.goal = facing.door.goal ? 0 : 1;
-    else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no'); }
+    else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
+      const n = (tries.get(facing.door!) ?? 0) + 1;
+      tries.set(facing.door!, n);
+      if (n === 3) knock(facing.door!); // on n'a de réponse qu'une fois par porte
+    }
   };
   act.addEventListener('click', () => { act.blur(); touch(); }, { signal });
   const speed = { ahead: 0, east: 0 };
@@ -270,7 +287,7 @@ function enter(root: HTMLElement) {
     }
     eye.position.set(me.x, EYE + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
     eye.rotation.set(me.tilt, -me.turn, 0);
-    breathe?.(performance.now() / 1000, calm);
+    live?.(performance.now() / 1000, dt, me, calm);
     mirror.visible = me.z < BLOCK.from;
     renderer.setRenderTarget(small); renderer.render(scene, eye);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
@@ -295,7 +312,7 @@ function enter(root: HTMLElement) {
     void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, flush, facing: () => facing?.word, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, flush, tries, facing: () => facing?.word, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 
