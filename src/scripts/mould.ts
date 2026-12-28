@@ -1,5 +1,5 @@
 // La page est une boîte de Petri : la souris (ou le défilement, sur téléphone) y sème des spores.
-// Chaque spore devient une colonie ronde : duvet blanc, anneaux gris et presque noirs, puis elle brunit, s'effondre par le milieu et laisse une tache qui ne part plus.
+// Chaque spore devient une colonie : de la poussière, puis un velours sombre dans une ombre floue, qui s'effrite et laisse une tache qui ne part plus.
 // Les taches s'additionnent et restent d'une visite à l'autre (localStorage), pendant 24 heures. Trop de passages, ou cinq minutes d'abandon, et la pourriture gagne.
 // Cette toile est derrière le contenu. La matière vient de trois images qui se répètent (ombres, relief, irrégularités).
 import shadeUrl from '../assets/mould/shade.webp?url';
@@ -13,8 +13,6 @@ const ALONE = 5 * 60; // secondes d'abandon avant qu'une tache reparte et s'éte
 const DAY = 24 * 3600; // secondes après la première spore : la page redevient propre
 const WORST = 3; // degrés de pourriture
 
-// Les cendres : duvet, liseré, mort, fin, tache, puis trois sortes de colonies (jeune, mûre, cœur).
-const COLOURS = 'dfe0dc c9c4b4 8a8275 3d3832 3d3f38 b5bab3 6f7a74 3f4743 a9ada4 5a5f58 2e332f d6d2c6 aaa598 87806f';
 const PIECE = 256; // la toile est peinte par carrés, et seuls ceux où quelque chose vit sont repeints
 const FINEST = 7e6; // pixels de toile au plus, pour les très grands écrans
 const CELL = 16; // finesse de la carte des textes, en pixels de page
@@ -30,15 +28,15 @@ uniform vec2 from, sheet;
 uniform int count;
 uniform vec4 spots[${MOST}]; // x, y, rayon final, âge en secondes
 uniform vec4 kinds[${MOST}]; // sorte (2 : petite et claire), hasard, pourriture, présence
-uniform vec3 pal[14];
-uniform int look;
+const vec3 DARK = vec3(.085, .088, .072), OLIVE = vec3(.25, .265, .165), AMBER = vec3(.60, .44, .20);
+const vec3 DUST = vec3(.15, .165, .155), STAIN = vec3(.33, .34, .26), GLOW = vec3(.95, .96, .92);
 void main() {
   vec2 page = at + from; // depuis le haut et le milieu de la page
   vec2 tile = page / ${TILE}.;
   float rough = texture(order, tile * .9).r - .5;
   float beads = texture(order, tile * 2.9 + .31).r - .5;
   float h = texture(height, tile).r;
-  float best = -1e3, next = -1e3, near = 0., since = 0., dead = 0., kind = 0., luck = 0., rot = 0., halo = 0., clean = 1., foul = 0.;
+  float best = -1e3, near = 0., since = 0., dead = 0., luck = 0., rot = 0., halo = 0., clean = 1., foul = 0.;
   vec2 way = vec2(0.);
   for (int i = 0; i < count; i++) {
     vec4 c = spots[i];
@@ -63,86 +61,44 @@ void main() {
     float mark = ring * smoothstep(32., 48., t) * mix(1., .5 + .17 * worse, smoothstep(54., ${LIFE}., t)) * kinds[i].w;
     clean *= 1. - mark * (.42 + .10 * worse + .8 * max(rough + .12, 0.)); // les taches s'additionnent
     foul = max(foul, mark * worse / 3.);
-    if (key > best) { next = best; best = key; near = d; since = local; dead = dying; kind = kinds[i].x; luck = kinds[i].y; rot = kinds[i].z / 3.; way = off / max(far, 1.); }
-    else next = max(next, key);
+    if (key > best) { best = key; near = d; since = local; dead = dying; luck = kinds[i].y; rot = kinds[i].z / 3.; way = off / max(far, 1.); }
   }
-  float s = texture(shade, tile + luck * .37).r;
-  float fuzz = texture(shade, tile * 3.3 + .17).r - .6;
-  float a = smoothstep(0., 9., best + fuzz * 14.);
+  // Un velours sombre et flou, éclairé d'un côté, dont les bords partent en poussière.
+  float hair = texture(order, way * 1.7 + luck * 3. + near * .05).r - .5;
+  float strand = texture(order, way * (3. + near * 5.5) + luck * 5.).r - .5;
+  float edge = best + rough * 24. + (hair * 11. + strand * 15.) * (.55 + rough * 1.4);
   float ripe = clamp((since - 2.5) / 11. - h * .22 - beads * .3, 0., 1.);
+  float gone = smoothstep(.0, .6, dead - .25 + beads * .9 + rough * .5); // il s'effrite par plaques
+  float solid = smoothstep(2., 44., edge) * smoothstep(.12, .75, ripe) * (1. - gone) * .95;
+  float tuft = texture(shade, tile * 2.6 + luck).r;
+  float lamp = clamp(dot(way, vec2(-.62, -.78)) * smoothstep(.15, 1., near) * .5 + .42 + (h - .5) * .5, 0., 1.);
+  vec3 velvet = mix(DARK, mix(OLIVE, AMBER, smoothstep(.35, 1., luck + rough)), lamp * lamp * 1.45);
+  velvet *= .4 + 1.15 * smoothstep(.25, .95, tuft);
+  velvet = mix(velvet, DUST, rot * .5);
 
-  int first = 5 + int(kind + .5) * 3;
-  vec3 white = mix(pal[0], pal[2], rot * .45), one = pal[first], two = mix(pal[first + 1], pal[3], rot * .5), heart = mix(pal[first + 2], pal[3] * .7, rot * .6);
-  vec3 tint = mix(white, one, smoothstep(.02, .35, ripe));
-  tint = mix(tint, two, smoothstep(.3, .8, ripe));
-  // Les anneaux : un cœur d'une autre couleur, un fin liseré rosé, des perles blanches éparses, le bord toujours blanc.
-  float inner = .42 + luck * .16;
-  tint = mix(tint, heart, smoothstep(inner + .05, inner - .08, near) * smoothstep(.45, 1., ripe));
-  tint = mix(tint, pal[1], exp(-pow((near - inner) / .035, 2.)) * .75 * smoothstep(.5, 1., ripe));
-  tint = mix(tint, white, smoothstep(.13, .33, beads + rough * .15 + (h - .5) * .1) * .6 * smoothstep(.2, .5, ripe));
-  tint = mix(tint, white, smoothstep(.80, .97, near) * .85);
-  // La mort : brun, puis des trous qui s'ouvrent.
-  tint = mix(tint, pal[2], smoothstep(0., .4, dead) * .85);
-  tint = mix(tint, pal[3], smoothstep(.35, .8, dead));
-  tint = mix(vec3(dot(tint, vec3(.3, .55, .15))), tint, .62); // sourd, comme une vraie matière
-  float relief = (kind > 1.5 ? .6 : .8) + .35 * smoothstep(.2, .9, ripe);
-  float body = .62 + (s - .62) * relief;
-  body += dot(way, vec2(-.55, -.7)) * .13 * smoothstep(26., 0., best); // le bord est bombé
-  body *= 1. - .35 * smoothstep(9., 0., best - next) * step(0., next); // un pli là où deux colonies se touchent
-  a *= 1. - smoothstep(.72, .98, dead + fuzz * .2);
+  // La poussière : des grains, serrés au bord et au début, puis partout quand il meurt.
+  vec2 cell = floor(page / 1.9);
+  vec3 toss = fract(sin(vec3(dot(cell, vec2(12.9898, 78.233)), dot(cell, vec2(39.346, 11.135)), dot(cell, vec2(73.156, 52.235)))) * 43758.5453);
+  float dice = toss.x * .996 + .004;
+  float speck = smoothstep(1.25, .35, length(page - (cell + .25 + toss.yz * .5) * 1.9) / (.45 + .75 * fract(toss.y * 5.7))); // ronds et inégaux
+  float wide = smoothstep(-30., 16., best + rough * 34.);
+  float much = wide * (.05 + .30 * (1. - smoothstep(.2, .8, ripe)) + .40 * smoothstep(-10., 12., edge) * smoothstep(46., 14., edge) + .42 * gone) * (1. - smoothstep(.45, 1., dead));
+  float grain = step(dice, much) * speck * .85;
 
-  float low = 1. - (1. - halo * .13) * (.5 + .5 * clean);
-  low = clamp(low, 0., 1.) * (1. - a);
-  vec4 seen = vec4(tint * body * a + mix(pal[4], pal[3] * .6, foul * .6) * low, a + low);
-  if (look > 0) {
-    vec3 ink = vec3(.15, .17, .16);
-    float on = smoothstep(0., 2.5, best + fuzz * 3.);
-    float fade = 1. - smoothstep(.1, 1., dead);
-    float stain = clamp(1. - (1. - halo * .06) * (.5 + .5 * clean), 0., 1.);
-    if (look == 1) { // encre dans l'eau : des lavis et des lignes de marée
-      float wob = near + rough * .30 + beads * .10;
-      float tide = exp(-max(best + beads * 14., 0.) / 4.) * .55 + exp(-max(best, 0.) / 26.) * .20;
-      float rings = exp(-pow((wob - .30) / .022, 2.)) * .5 + exp(-pow((wob - .55) / .016, 2.)) * .4 + exp(-pow((wob - .74) / .012, 2.)) * .3;
-      float p = on * fade * (.07 + .13 * (h + rough) + tide + rings * smoothstep(.2, .8, ripe) + .22 * smoothstep(.4, .0, wob) * ripe);
-      seen = vec4(ink * p, p) + vec4(pal[4] * stain, stain) * (1. - p);
-    } else if (look == 2) { // courbes de niveau : seulement des lignes
-      float f = (best + rough * 34. + beads * 5.) / (6. + 5. * luck);
-      float line = 1. - smoothstep(.45, 1.35, abs(fract(f + .5) - .5) / max(fwidth(f), .001));
-      float p = line * on * fade * (.30 + .55 * smoothstep(.0, .9, ripe) * smoothstep(.95, .1, near));
-      stain *= .55;
-      seen = vec4(ink * p, p) + vec4(pal[4] * stain, stain) * (1. - p);
-    } else if (look == 3) { // poussière : une empreinte de spores, en grains
-      vec2 cell = floor(page / 1.5);
-      float dice = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453) * .996 + .004;
-      float wide = smoothstep(-14., 18., best + rough * 30.);
-      float much = wide * fade * (.07 + .75 * smoothstep(.62, .92, near + rough * .3) * smoothstep(1.02, .92, near) + .65 * smoothstep(.45, .05, near + rough * .3) * ripe + .18 * h);
-      float p = step(dice, much) * .8;
-      float old = step(fract(dice * 7.31), stain * .75) * .5;
-      seen = vec4(ink * p, p) + vec4(pal[4] * old, old) * (1. - p);
-    } else if (look == 5) { // velours : des coussins sombres aux bords poilus, un peu d'ambre du côté de la lumière, des coulures
-      float hair = texture(order, way * 1.7 + luck * 3. + near * .05).r - .5;
-      float strand = texture(order, way * (3. + near * 5.5) + luck * 5.).r - .5;
-      float edge = best + rough * 22. + (hair * 11. + strand * 15.) * (.55 + rough * 1.4);
-      float body5 = smoothstep(-7., 13., edge) * step(-90., best) * fade;
-      float tuft = texture(shade, tile * 2.6 + luck).r;
-      float lamp = clamp(dot(way, vec2(-.62, -.78)) * smoothstep(.15, 1., near) * .5 + .42 + (h - .5) * .5, 0., 1.);
-      vec3 moss5 = mix(vec3(.075, .075, .055), mix(vec3(.25, .27, .13), vec3(.50, .36, .15), smoothstep(.1, .9, luck + rough)), lamp * lamp * 1.25);
-      moss5 *= .35 + 1.25 * smoothstep(.25, .95, tuft);
-      moss5 = mix(moss5 * 1.5 + .12, moss5, smoothstep(.0, .5, ripe));
-      float run = smoothstep(.0, .22, texture(order, vec2(tile.x * 3.1, tile.y * .22)).r - .5) * smoothstep(-46., 0., best) * smoothstep(.1, .9, way.y) * smoothstep(1.55, 1.1, near) * .34 * fade;
-      float shadow5 = smoothstep(-34., 6., best + rough * 20.) * smoothstep(1.55, 1.05, near) * .26 * fade;
-      float under5 = max(run, shadow5);
-      float p = under5 + stain * (1. - under5);
-      seen = vec4(moss5 * body5, body5) + vec4(mix(pal[4], ink, .55) * p, p) * (1. - body5);
-    } else { // photogramme : des ombres floues, bordées de lumière
-      float soft = smoothstep(-6., 60., best + rough * 30.);
-      float rim = exp(-pow((best + rough * 26. + 2.) / 10., 2.)) * .55 * fade;
-      float p = soft * fade * (.30 + .42 * ripe * smoothstep(.9, .1, near));
-      stain *= .8;
-      vec4 under = vec4(ink * p, p) + vec4(pal[4] * stain, stain) * (1. - p);
-      seen = vec4(vec3(.95, .96, .92) * rim, rim) + under * (1. - rim);
-    }
-  }
+  // Une ombre douce, et juste autour une lueur, comme sur un photogramme.
+  float fade = 1. - smoothstep(.1, .9, dead);
+  float shadow = smoothstep(-8., 58., best + rough * 30.) * (.12 + .26 * ripe) * fade;
+  float glow = exp(-pow((best + rough * 26. + 5.) / 13., 2.)) * .42 * fade * smoothstep(0., .4, ripe + .1);
+
+  // Les taches qui restent : un lavis, et un peu de poussière.
+  float stain = clamp(1. - (1. - halo * .05) * (.5 + .5 * clean), 0., 1.);
+  float old = step(fract(dice * 7.31) + .004, stain * (.34 + .5 * foul)) * speck * .6;
+  vec4 seen = vec4(mix(STAIN, DUST, foul * .5), 1.) * stain * .75;
+  seen = vec4(DUST, 1.) * old + seen * (1. - old);
+  seen = vec4(GLOW, 1.) * glow + seen * (1. - glow);
+  seen = vec4(DUST, 1.) * shadow + seen * (1. - shadow);
+  seen = vec4(velvet, 1.) * solid + seen * (1. - solid);
+  seen = vec4(DUST, 1.) * grain + seen * (1. - grain);
   color = seen * (1. - .94 * texture(texts, vec2((page.x + sheet.x * .5) / sheet.x, page.y / sheet.y)).r); // un simple voile sous les textes
 }`;
 
@@ -174,7 +130,7 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
   gl.useProgram(program);
   gl.enable(gl.SCISSOR_TEST);
   const uniform = (name: string) => gl.getUniformLocation(program, name);
-  const [size, from, sheet, count, spots, kinds, pal] = ['size', 'from', 'sheet', 'count', 'spots', 'kinds', 'pal'].map(uniform);
+  const [size, from, sheet, count, spots, kinds] = ['size', 'from', 'sheet', 'count', 'spots', 'kinds'].map(uniform);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 2, 0, 0, 2]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(gl.getAttribLocation(program, 'p'));
@@ -191,9 +147,6 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
   });
   texture(3, 'texts', gl.CLAMP_TO_EDGE);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-
-  gl.uniform1i(uniform('look'), Number(new URLSearchParams(location.search).get('rot') ?? 0)); // essais
-  gl.uniform3fv(pal, COLOURS.split(' ').flatMap((hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255 / 0.62)));
 
   // Les colonies restent en place quand on change de page, et d'une visite à l'autre.
   const seconds = () => Date.now() / 1000;
