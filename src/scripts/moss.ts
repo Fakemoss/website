@@ -2,6 +2,7 @@
 import { rot as site } from './level';
 const DURATION = 120000; // temps pour que la mousse couvre la chaîne, en ms
 const ROT = { from: 90000, lasts: 120000 }; // puis elle pâlit, et la chaîne devient du sable qui garde sa forme : début et durée, en ms
+const ENTRY = { from: 4500, lasts: 11500 }; // la même chose sur l'écran d'entrée (data-duration, dans Enter.astro, règle sa mousse)
 const SAND = { loose: 0.16, drop: 26 }; // part des grains qui s'écartent, et chute de ceux qui tombent, en px
 const RUSH = { on: 6000, off: 3000 }; // sous la souris ou le doigt, du marbre propre au sable, puis le retour à l'état d'avant, en ms
 const SOFT = 0.32; // part de ce temps que met chaque brin à apparaître
@@ -134,8 +135,6 @@ document.addEventListener('pointerdown', reach, { passive: true });
 for (const type of ['pointerup', 'pointercancel'] as const) document.addEventListener(type, (e) => { if (e.pointerType === 'touch') hand = null; });
 document.documentElement.addEventListener('pointerleave', () => { hand = null; });
 
-// ESSAI, à enlever : ?enter=a ou ?enter=c
-const TRIAL = new URLSearchParams(location.search).get('enter');
 /** La pierre nue de l'écran d'entrée, pour retrouver les lettres même en sable (fall.ts). */
 export const shapes = new WeakMap<HTMLCanvasElement, { from: Uint8ClampedArray; pad: number; w: number; h: number; ratio: number; sandy: () => number }>();
 
@@ -154,9 +153,9 @@ const grow = async (img: HTMLImageElement) => {
   const sway: Sway = fixed ? () => 0 : link ? swim(img.width) : water(size);
   const pad = link ? LINK.height + 4 : Math.ceil(3 * size);
   const edge = link ? GLITCH.shift + 4 : 0; // de la place à droite pour ce qui dépasse
-  // La chaîne vers Mors, et tout chez Mors, gardent leur vraie mousse. L'écran d'entrée ne dure pas assez longtemps.
-  const entry = TRIAL === 'a' && !!img.closest('.enter');
-  const rots = brand || entry || (!fixed && !link && !img.dataset.duration && !document.querySelector('.rest'));
+  // La chaîne vers Mors, et tout chez Mors, gardent leur vraie mousse. Sur l'écran d'entrée, tout va plus vite.
+  const entry = !!img.closest('.enter');
+  const rots = brand || entry || (!link && !document.querySelector('.rest'));
   const drop = rots ? Math.round(SAND.drop * size) : 0; // et en bas pour le sable qui tombe
   const canvas = Object.assign(document.createElement('canvas'), { width: w + edge * ratio, height: h + (2 * pad + drop) * ratio });
   Object.assign(canvas.style, { width: `${Number(img.getAttribute('width')) + edge}px`, position: 'relative', top: `${-pad}px`, marginBottom: `${-2 * pad - drop}px` });
@@ -267,7 +266,7 @@ const grow = async (img: HTMLImageElement) => {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const start = Date.now(); // les chaînes partent de zéro à chaque page
   const duration = Number(img.dataset.duration) || DURATION; // plus court sur l'écran d'entrée
-  const ends = entry ? { from: 9000, lasts: 14000 } : ROT;
+  const ends = entry ? ENTRY : ROT;
   const part = (x: number) => Math.min(1, Math.max(0, x));
   let rush = 0; // de l'état normal (0) au sable (1), sous la souris : l'horloge, elle, ne change pas
   // La petite chaîne sous « Fake Moss » n'a pas d'heure : elle montre l'état du site, d'abord la mousse, puis la pourriture (jamais chez Mors).
@@ -312,13 +311,13 @@ const grow = async (img: HTMLImageElement) => {
       [time, rot] = state();
       if (!follows || time !== was[0] || rot !== was[1]) paint(time, rot);
     }
-    if (fixed && !entry ? now === painted : now - drawn > 30) {
+    if (now - drawn > 30) {
       drawn = now;
       const k = Math.min(1, (now - begin) / EASE);
       show(now, k * k * (3 - 2 * k));
       if (rot > 0.35) trickle(now, (rot - 0.35) / 0.65);
     }
-    if (!fixed || time < 1 || entry) frame = requestAnimationFrame(step);
+    frame = requestAnimationFrame(step);
   };
   // Rien ne tourne quand la chaîne n'est pas à l'écran.
   const seen = new IntersectionObserver((entries) => {

@@ -13,8 +13,8 @@ interface Props { name: string }
 const { name } = Astro.props;
 ---
 <dialog class="enter" aria-label={name}>
-  <p class="enter-name" aria-hidden="true"><img data-src={nameBare.src} data-moss={nameMoss.src} data-growth={nameGrowth.src} data-duration="14000" data-ratio={nameBare.width / nameBare.height} data-fixed alt={name} /></p>
-  <div class="enter-chain" aria-hidden="true"><img data-src={bare.src} data-moss={moss.src} data-growth={growth.src} data-duration="14000" data-ratio={bare.width / bare.height} alt="" /></div>
+  <p class="enter-name" aria-hidden="true"><img data-src={nameBare.src} data-moss={nameMoss.src} data-growth={nameGrowth.src} data-duration="10000" data-ratio={nameBare.width / nameBare.height} data-fixed alt={name} /></p>
+  <div class="enter-chain" aria-hidden="true"><img data-src={bare.src} data-moss={moss.src} data-growth={growth.src} data-duration="10000" data-ratio={bare.width / bare.height} alt="" /></div>
   <button type="button"><span class="enter-key">Enter</span><span class="enter-tap">Tap to enter</span></button>
 </dialog>
 <script is:inline>
@@ -49,7 +49,7 @@ const { name } = Astro.props;
 </script>
 <script>
   import { collapse } from '../scripts/fall';
-  import '../scripts/enter-mould'; // ESSAI C
+  import '../scripts/enter-mould';
   const screen = document.querySelector<HTMLDialogElement & { collapse?: () => boolean }>('.enter');
   if (screen) screen.collapse = () => collapse(screen, () => screen.close());
 </script>
