@@ -7,7 +7,7 @@ const LINK = { height: 5, turns: 1.3, period: 6500 };
 const HAZE = 0.5; // … tremblement de l'air, en px…
 const GLITCH = { every: [2200, 6500], shift: 9 }; // … et l'image qui décroche un instant : entre deux fois, en ms, et de combien, en px.
 // Où les maillons de chaque chaîne s'articulent, en px dans l'image d'origine (à mesurer pour une nouvelle chaîne).
-const JOINTS: Record<string, number[]> = {
+export const JOINTS: Record<string, number[]> = {
   1: [110, 160, 207, 264, 340],
   2: [100, 167, 229, 285, 330, 385, 457, 533, 590, 642, 700, 767, 832, 895, 965],
   3: [125, 202, 252, 300, 370, 430, 497, 577, 630, 690],
@@ -95,6 +95,7 @@ const grow = async (img: HTMLImageElement) => {
   const edge = link ? GLITCH.shift + 4 : 0; // de la place à droite pour ce qui dépasse
   const canvas = Object.assign(document.createElement('canvas'), { width: w + edge * ratio, height: h + 2 * pad * ratio });
   Object.assign(canvas.style, { width: `${Number(img.getAttribute('width')) + edge}px`, position: 'relative', top: `${-pad}px`, marginBottom: `${-2 * pad}px` });
+  canvas.dataset.width = String(img.width); // sans la place à droite (fall.ts)
   const view = canvas.getContext('2d')!;
   const pixels = (image: HTMLImageElement) => {
     ctx.clearRect(0, 0, w, h);
