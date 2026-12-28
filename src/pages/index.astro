@@ -15,27 +15,27 @@ const schema = [website(site), artist(site), ...site.upcoming.filter((u) => u.co
 ---
 <Base schema={schema}>
   <details class="fold">
-    <summary><h2><span class="line">Works</span></h2></summary>
+    <summary><h2 data-stone><span class="line">Works</span></h2></summary>
     <Works items={[first]} />
   </details>
   {site.releases.length > 0 && (
     <details class="fold">
-      <summary><h2><span class="line">Releases</span></h2></summary>
+      <summary><h2 data-stone><span class="line">Releases</span></h2></summary>
       <ul class="works">{site.releases.map((r) => <li><a href={r.url}><span class="line"><b>{r.label}</b></span></a></li>)}</ul>
     </details>
   )}
   {collaborations.length > 0 && (
     <details class="fold">
-      <summary><h2><span class="line">Collaborations</span></h2></summary>
+      <summary><h2 data-stone><span class="line">Collaborations</span></h2></summary>
       <Works items={collaborations} />
     </details>
   )}
   <Chain home />
-  <Works items={others} />
+  <Works items={others} stone />
   <Chain home />
   {gigs.filter(({ dates }) => dates.length > 0).map(({ name, dates }) => (
     <details class="fold">
-      <summary><h2><span class="line">{name}</span></h2></summary>
+      <summary><h2 data-stone><span class="line">{name}</span></h2></summary>
       <ul class="plain">{dates.map((g) => <li>{g.url ? <a href={g.url}><b>{g.dateLabel}</b>, <Fragment set:html={italic(g.title)} /></a> : <><b>{g.dateLabel}</b>, <Fragment set:html={italic(g.title)} /></>}</li>)}</ul>
     </details>
   ))}
