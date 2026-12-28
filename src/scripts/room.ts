@@ -49,7 +49,10 @@ function enter(root: HTMLElement) {
   const listen = () => {
     const session = (navigator as { audioSession?: { type: string } }).audioSession;
     if (session) session.type = 'playback'; // iPhone : le son ne dépend pas du bouton silencieux
-    sound = new AudioContext(); master = sound.createGain(); master.gain.value = 0; master.connect(sound.destination);
+    sound = new AudioContext(); master = sound.createGain(); master.gain.value = 0; 
+    // quatre pistes fortes au même moment ne doivent pas saturer ; le dernier volume annule celui que le limiteur ajoute
+    const limit = new DynamicsCompressorNode(sound, { threshold: -3, knee: 0, ratio: 20, attack: 0.003, release: 0.25 });
+    master.connect(limit).connect(new GainNode(sound, { gain: 0.82 })).connect(sound.destination);
     master.gain.setTargetAtTime(1, sound.currentTime, 0.7);
     config.tracks.forEach((src, i) => {
       if (!src) return;
