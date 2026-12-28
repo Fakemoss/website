@@ -96,7 +96,7 @@ void main() {
   float low = 1. - (1. - halo * .13) * (.5 + .5 * clean);
   low = clamp(low, 0., 1.) * (1. - a);
   vec4 seen = vec4(tint * body * a + mix(pal[4], pal[3] * .6, foul * .6) * low, a + low);
-  color = seen * (1. - .68 * texture(texts, vec2((page.x + sheet.x * .5) / sheet.x, page.y / sheet.y)).r); // un simple voile sous les textes
+  color = seen * (1. - .94 * texture(texts, vec2((page.x + sheet.x * .5) / sheet.x, page.y / sheet.y)).r); // un simple voile sous les textes
 }`;
 
 const holder = document.querySelector<HTMLElement>('.mould');
@@ -189,14 +189,15 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
     const cols = Math.ceil(width / CELL);
     const rows = Math.min(Math.ceil(document.documentElement.scrollHeight / CELL), 2000);
     let map = new Float32Array(cols * rows);
-    document.querySelectorAll('.top a, .title, summary, .cut, .prose, .label, .facts dt, .facts dd, main li, main p').forEach((el) => {
+    document.querySelectorAll('.top a, .title, summary, .cut, .prose, .label, .facts dt, .facts dd, main li, main p, .events *').forEach((el) => {
       if (!el.checkVisibility()) return; // dans un onglet fermé
+      const much = el.closest('.top, .title, summary, .cut') ? 0.25 : 1; // les noms en marbre ressortent mieux sur le sombre
       const range = document.createRange();
       range.selectNodeContents(el);
       for (const box of range.getClientRects()) {
         if (!box.width) continue;
         for (let r = Math.max(0, Math.floor((box.top + scrollY) / CELL)); r < Math.min(rows, (box.bottom + scrollY) / CELL); r++) {
-          map.fill(1, r * cols + Math.max(0, Math.floor(box.left / CELL)), r * cols + Math.max(0, Math.min(cols, Math.ceil(box.right / CELL))));
+          for (let k = Math.max(0, Math.floor(box.left / CELL)); k < Math.min(cols, box.right / CELL); k++) map[r * cols + k] = Math.max(map[r * cols + k], much);
         }
       }
     });
@@ -208,7 +209,7 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
       }
       map = soft;
     }
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, cols, rows, 0, gl.RED, gl.UNSIGNED_BYTE, Uint8Array.from(map, (v) => Math.min(1, v * 1.5) * 255));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, cols, rows, 0, gl.RED, gl.UNSIGNED_BYTE, Uint8Array.from(map, (v) => Math.min(1, v * 3) * 255));
     gl.uniform2f(sheet, cols * CELL, rows * CELL);
   };
 
