@@ -473,6 +473,22 @@
       ]
     }
   },
+  "room": {
+    "name": "! WARNING",
+    "text": "This room contains explicit sound (18+). Headphones recommended.",
+    "yes": "Enter",
+    "no": "Not now",
+    "link": "Enter",
+    "leave": "Leave",
+    "hint": "Arrows or WASD to walk, mouse to look, click to touch",
+    "hintTouch": "Left thumb to walk, right thumb to look. Tap the words.",
+    "error": "This device can't open the room.",
+    "alt": "Green toilets seen in first person, with urinals, cubicles and four speakers",
+    "words": { "open": "Open", "close": "Close", "locked": "Locked", "flush": "Flush" },
+    "minutes": 5,
+    "flush": "One Night Only - Flush.mp3",
+    "tracks": ["One Night Only - Room 1.mp3", "One Night Only - Room 2.mp3", "One Night Only - Room 3.mp3", "One Night Only - Room 4.mp3"]
+  },
   "warning": {
     "name": "! WARNING",
     "text": "There's no coming back. Proceed?",

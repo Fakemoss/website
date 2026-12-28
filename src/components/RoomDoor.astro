@@ -1,0 +1,19 @@
+---
+// « Enter », sous la photo de One Night Only : en pixels, il flotte comme sur l'écran d'accueil d'un vieux jeu.
+import '../styles/pixel.css';
+interface Props { href: string; label: string }
+const { href, label } = Astro.props;
+---
+<a class="door" href={href}><span class="door-word">{label}</span></a>
+<style>
+  .door { position: relative; display: flex; justify-content: center; align-items: center; width: fit-content; min-height: 56px; margin: 22px auto 0; padding: 0 22px 14px; color: var(--ink); font-family: 'Jersey 10', monospace; font-size: 40px; line-height: 1; text-decoration: none; }
+  .door:hover { color: var(--ink); }
+  .door-word { display: flex; align-items: center; animation: door-float 3.2s steps(1) infinite; }
+  .door-word::before { content: ''; width: 15px; height: 25px; margin-right: 14px; background: currentColor; clip-path: polygon(0 0, 33% 0, 33% 20%, 67% 20%, 67% 40%, 100% 40%, 100% 60%, 67% 60%, 67% 80%, 33% 80%, 33% 100%, 0 100%); }
+  /* l'ombre au sol, plus petite quand le mot monte */
+  .door::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 88px; height: 4px; margin-left: -44px; background: currentColor; opacity: 0.22; animation: door-shade 3.2s steps(1) infinite; }
+  .door:is(:hover, :focus-visible) .door-word, .door:is(:hover, :focus-visible)::after { animation-duration: 1.6s; }
+  @keyframes door-float { 0%, 100% { transform: none; } 12%, 88% { transform: translateY(-2px); } 24%, 76% { transform: translateY(-4px); } 36%, 64% { transform: translateY(-6px); } 48% { transform: translateY(-8px); } }
+  @keyframes door-shade { 0%, 100% { transform: none; } 12%, 88% { transform: scaleX(0.95); } 24%, 76% { transform: scaleX(0.86); } 36%, 64% { transform: scaleX(0.77); } 48% { transform: scaleX(0.68); } }
+  @media (prefers-reduced-motion: reduce) { .door-word, .door::after { animation: none; } }
+</style>

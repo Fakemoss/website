@@ -1,0 +1,307 @@
+// Construit les toilettes à partir du plan (room-map.ts) : murs, cabines, urinoirs, tuyaux, et leur lumière calculée une fois.
+import { BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
+import { AISLE, BASIN, BLOCK, EXITS, LOW, ROOM, ROW, SPEAKERS, STUB } from './room-map';
+
+export interface Wall { x0: number; x1: number; z0: number; z1: number }
+type V = [number, number, number];
+/** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée. */
+export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void }
+/** La cuvette où on peut tirer la chasse. */
+export interface Bowl { x: number; z: number; z0: number; z1: number; out: number; front: number; swirl: (progress: number, time: number) => void }
+interface Solid extends Wall { y0: number; y1: number }
+
+/** Morceaux de l'image des textures : x, y, largeur, hauteur, puis taille en mètres quand le motif se répète. */
+const TEXTURES = {
+  brick: [0, 0, 128, 128, 1.7], door: [128, 0, 64, 128], portrait: [192, 0, 64, 128], curtain: [256, 0, 64, 128], club: [320, 0, 64, 128], care: [384, 0, 64, 96], poster: [448, 0, 64, 86],
+  ceiling: [0, 128, 128, 128, 2.4], duct: [128, 128, 64, 32, 0.6], mesh: [192, 128, 32, 32, 0.12], steel: [224, 128, 32, 32, 0.8], plain: [256, 128, 32, 32, 1], glass: [288, 128, 32, 32], plan: [320, 128, 32, 32], drain: [352, 128, 32, 32], floor: [0, 256, 256, 256, 4.6]
+} as const;
+type Texture = keyof typeof TEXTURES;
+
+const GREEN = '#2f8458', DARK = '#1d5b3b', WHITE = '#e9ece4', BLACK = '#1c1d1f', BLUE = '#27598f', CREAM = '#cfd0be';
+/** Lumières : position, couleur, force. Vert-jaune côté urinoirs, plus froid dans le couloir, rouge venant du club. */
+const LIGHTS: { at: V; color: V; power: number }[] = [
+  ...[1.7, 4.8, 7.8].map((z) => ({ at: [4.9, 3.6, z] as V, color: [0.84, 1.06, 1.05] as V, power: 3.4 })),
+  ...[5, 7.3].map((z) => ({ at: [1, 3.6, z] as V, color: [1.06, 1.06, 0.78] as V, power: 2.8 })),
+  { at: [1.6, 3.6, 1.7], color: [1.04, 1.04, 0.86], power: 2.8 },
+  ...[3.6, 7.2].map((z) => ({ at: [7, 3.6, z] as V, color: [0.86, 1.05, 1.02] as V, power: 2 })),
+  { at: [5.1, 1.1, 0.25], color: [1.5, 0.3, 0.36], power: 0.9 },
+  { at: [4.9, 1, 9.3], color: [0.8, 0.3, 1.2], power: 0.5 }
+];
+
+export function buildRoom(image: HTMLImageElement) {
+  const solids: Solid[] = [], walls: Wall[] = [], doors: Door[] = [];
+  let bowl: Bowl | undefined;
+  const parts = new Map<Texture, { p: number[]; n: number[]; uv: number[]; c: number[] }>();
+  const part = (t: Texture) => parts.get(t) ?? parts.set(t, { p: [], n: [], uv: [], c: [] }).get(t)!;
+  const rgb = (hex: string) => { const c = new Color(hex); return [c.r, c.g, c.b]; };
+
+  /** Un panneau : `at` est le coin en bas à gauche pour qui le regarde. `size` fixe les morceaux, donc la finesse de l'ombre. */
+  const quad = (t: Texture, at: V, u: V, v: V, n: V, tint = '#ffffff', shift: [number, number] = [0, 0]) => {
+    const { p, n: ns, uv, c } = part(t), scale = TEXTURES[t][4], [lu, lv] = [Math.hypot(...u), Math.hypot(...v)], color = rgb(tint);
+    const [nu, nv] = [Math.max(1, Math.ceil(lu / 0.4)), Math.max(1, Math.ceil(lv / 0.4))];
+    const corner = (i: number, j: number) => {
+      const [a, b] = [i / nu, j / nv];
+      p.push(at[0] + u[0] * a + v[0] * b, at[1] + u[1] * a + v[1] * b, at[2] + u[2] * a + v[2] * b);
+      ns.push(...n); c.push(...color);
+      uv.push(...(scale ? [(a * lu + shift[0]) / scale, (b * lv + shift[1]) / scale] : [a, b]));
+    };
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { corner(i, j); corner(i + 1, j); corner(i + 1, j + 1); corner(i, j); corner(i + 1, j + 1); corner(i, j + 1); }
+  };
+  /** Panneau debout qui regarde vers (nx, nz), centré en (x, z). */
+  const panel = (t: Texture, x: number, z: number, nx: number, nz: number, w: number, y0: number, y1: number, tint?: string) => {
+    const r: V = [-nz * w, 0, nx * w]; // la droite de qui le regarde
+    quad(t, [x - r[0] / 2, y0, z - r[2] / 2], r, [0, y1 - y0, 0], [nx, 0, nz], tint, [(r[0] ? -nz * x : nx * z) - w / 2 + 20, y0]);
+  };
+  const box = (t: Texture, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, { tint, solid = false, shade = true }: { tint?: string; solid?: boolean; shade?: boolean } = {}) => {
+    const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2];
+    panel(t, x, z0, 0, -1, x1 - x0, y0, y1, tint); panel(t, x, z1, 0, 1, x1 - x0, y0, y1, tint);
+    panel(t, x0, z, -1, 0, z1 - z0, y0, y1, tint); panel(t, x1, z, 1, 0, z1 - z0, y0, y1, tint);
+    quad(t, [x0, y1, z0], [x1 - x0, 0, 0], [0, 0, z1 - z0], [0, 1, 0], tint, [x0, z0]);
+    if (y0 > 0) quad(t, [x0, y0, z0], [x1 - x0, 0, 0], [0, 0, z1 - z0], [0, -1, 0], tint, [x0, z0]);
+    if (shade) solids.push({ x0, x1, y0, y1, z0, z1 });
+    if (solid) walls.push({ x0, x1, z0, z1 });
+  };
+  const shape = (t: Texture, g: BufferGeometry, matrix: Matrix4, tint: string) => {
+    const flat = (g.index ? g.toNonIndexed() : g).applyMatrix4(matrix), out = part(t), color = rgb(tint);
+    out.p.push(...flat.attributes.position.array); out.n.push(...flat.attributes.normal.array); out.uv.push(...flat.attributes.uv.array);
+    for (let i = 0; i < flat.attributes.position.count; i++) out.c.push(...color);
+  };
+  const move = (x: number, y: number, z: number, turn = 0) => new Matrix4().makeRotationY(turn).setPosition(x, y, z);
+  /** Tuyau d'un point à l'autre. */
+  const pipe = (from: V, to: V, r: number, tint: string) => {
+    const [a, b] = [new Vector3(...from), new Vector3(...to)], d = b.clone().sub(a);
+    const g = new CylinderGeometry(r, r, d.length(), 6, Math.ceil(d.length() / 0.8), true);
+    const m = new Matrix4().makeTranslation(...a.clone().add(b).multiplyScalar(0.5).toArray());
+    const up = new Vector3(0, 1, 0), dir = d.clone().normalize(), axis = up.clone().cross(dir);
+    if (axis.lengthSq() > 1e-6) m.multiply(new Matrix4().makeRotationAxis(axis.normalize(), up.angleTo(dir)));
+    shape('plain', g, m, tint);
+  };
+  const lathe = (points: [number, number][], sides = 10, from = 0, length = Math.PI * 2) => new LatheGeometry(points.map(([x, y]) => new Vector2(x, y)), sides, from, length);
+
+  const { width: W, depth: D, height: H } = ROOM;
+
+  // --- Sol, plafond, quatre murs ---
+  quad('floor', [0, 0, 0], [W, 0, 0], [0, 0, D], [0, 1, 0]);
+  quad('ceiling', [0, H, 0], [W, 0, 0], [0, 0, D], [0, -1, 0]);
+  panel('brick', W / 2, 0, 0, 1, W, 0, H); panel('brick', W / 2, D, 0, -1, W, 0, H);
+  panel('brick', 0, D / 2, 1, 0, D, 0, H); panel('brick', W, D / 2, -1, 0, D, 0, H);
+  walls.push({ x0: -1, x1: 0, z0: -1, z1: D + 1 }, { x0: W, x1: W + 1, z0: -1, z1: D + 1 }, { x0: -1, x1: W + 1, z0: -1, z1: 0 }, { x0: -1, x1: W + 1, z0: D, z1: D + 1 });
+  quad('drain', [1, 0.004, 3], [0.22, 0, 0], [0, 0, 0.22], [0, 1, 0]);
+
+  // --- Mur de l'entrée : la porte vers le club, la vitre rose, le séchoir ---
+  const frame = (x: number, z: number, nz: number, w: number, h: number) => {
+    for (const s of [-1, 1]) box('plain', x + s * (w / 2 + 0.04) - 0.05, x + s * (w / 2 + 0.04) + 0.05, 0, h + 0.09, Math.min(z, z + nz * 0.07), Math.max(z, z + nz * 0.07), { tint: DARK, shade: false });
+    box('plain', x - w / 2, x + w / 2, h, h + 0.09, Math.min(z, z + nz * 0.07), Math.max(z, z + nz * 0.07), { tint: DARK, shade: false });
+  };
+  const [club, curtain] = EXITS;
+  panel('club', club.x, 0.02, 0, 1, club.width, 0, 2.15); frame(club.x, 0, 1, club.width, 2.15);
+  panel('glass', 1.5, 0.02, 0, 1, 1.3, 1.05, 2.05);
+  for (const [x0, x1, y0, y1] of [[0.8, 0.85, 1, 2.1], [2.15, 2.2, 1, 2.1], [0.8, 2.2, 1, 1.05], [0.8, 2.2, 2.05, 2.1]]) box('plain', x0, x1, y0, y1, 0, 0.05, { tint: DARK, shade: false });
+  box('steel', 3.1, 3.4, 1.15, 1.5, 0, 0.17, { shade: false });
+  panel('plan', 4.2, 0.02, 0, 1, 0.36, 1.3, 1.72);
+  box('plain', 3.75, 4.1, 0, 0.62, 0.08, 0.4, { tint: BLACK, solid: true });
+  box('plain', 0.12, 0.5, 0.42, 0.47, 0.5, 2.7, { tint: '#3a4038', solid: true }); // le banc
+  for (const z of [0.6, 1.55, 2.55]) box('plain', 0.18, 0.44, 0, 0.42, z, z + 0.06, { tint: '#2b302a', shade: false });
+
+  // --- Lavabo rond en inox et ses savons ---
+  const { x: bx, z: bz, radius: R } = BASIN;
+  shape('steel', lathe([[0.3, 0], [0.16, 0.12], [0.13, 0.55], [0.3, 0.72], [R, 0.84], [R, 0.93], [R - 0.05, 0.93], [R - 0.12, 0.82], [0.12, 0.76], [0.1, 1.02], [0.17, 1.06], [0.17, 1.12], [0, 1.13]], 16), move(bx, 0, bz), '#ffffff');
+  for (const a of [0.4, 2.4, 4.5]) { shape('plain', lathe([[0.035, 0], [0.035, 0.15], [0.012, 0.17], [0.012, 0.21], [0, 0.21]], 6), move(bx + Math.sin(a) * 0.09, 1.12, bz + Math.cos(a) * 0.09), WHITE); pipe([bx, 1.06, bz], [bx + Math.sin(a + 0.7) * 0.32, 1.06, bz + Math.cos(a + 0.7) * 0.32], 0.018, '#b9beb8'); }
+  walls.push({ x0: bx - R * 0.8, x1: bx + R * 0.8, z0: bz - R * 0.8, z1: bz + R * 0.8 });
+  solids.push({ x0: bx - R * 0.7, x1: bx + R * 0.7, y0: 0.74, y1: 0.9, z0: bz - R * 0.7, z1: bz + R * 0.7 });
+
+  // --- Pilier et muret, avant les urinoirs ---
+  box('brick', 0, 0.3, 0, H, STUB.z - 0.5, STUB.z - 0.12, { solid: true });
+  box('brick', STUB.left, STUB.right, 0, LOW, STUB.z - STUB.thick / 2, STUB.z + STUB.thick / 2, { solid: true });
+
+  // --- Une cabine : façade vers (nx), porte, cuvette au fond ---
+  const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean) => {
+    const nx = Math.sign(front - back), mid = (z0 + z1) / 2, w = z1 - z0 - 0.18, wall = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const;
+    const [f0, f1] = wall(front, front - nx * 0.06), [i0, i1] = wall(front, back);
+    for (const z of [z0, z1 - 0.09]) box('plain', f0, f1, 0, LOW, z, z + 0.09, { tint: GREEN, solid: true });
+    box('plain', f0, f1, LOW - 0.12, LOW, z0, z1, { tint: GREEN });
+    const door: Door = { x: front - nx * 0.02, z: hinge === 'near' ? z0 + 0.09 : z1 - 0.09, width: w, out: nx, along: hinge === 'near' ? 1 : -1, mid, z0, z1, open: open ? 1 : 0, goal: open ? 1 : 0 };
+    doors.push(door);
+    if (free) {
+      door.turn = () => {}; // la porte elle-même est dessinée plus bas, une fois la lumière connue
+      // la cuvette suspendue, la plaque, l'étagère
+      const wx = back + nx * 0.02;
+      panel('brick', wx, mid, nx, 0, z1 - z0, 0, LOW);
+      box('plain', ...wall(back, back + nx * 0.2), 0, 1.05, z0 + 0.03, z1 - 0.03, { tint: GREEN, solid: true });
+      const at = back + nx * 0.42;
+      shape('plain', lathe([[0.06, 0], [0.13, 0.1], [0.18, 0.24], [0.19, 0.29], [0.13, 0.29], [0.1, 0.18], [0, 0.14]], 10), move(at, 0.17, mid).multiply(new Matrix4().makeScale(1.25, 1, 1)), WHITE);
+      box('plain', ...wall(back + nx * 0.2, back + nx * 0.25), 0.3, 0.46, mid - 0.16, mid + 0.16, { tint: WHITE, shade: false });
+      panel('plain', back + nx * 0.205, mid, nx, 0, 0.24, 0.82, 0.98, '#c9cec8');
+      walls.push({ ...(([x0, x1]) => ({ x0, x1 }))(wall(back, back + nx * 0.66)), z0: mid - 0.2, z1: mid + 0.2 });
+      if (flush) bowl = { x: at, z: mid, z0, z1, out: nx, front, swirl: () => {} };
+      // sur l'étagère : la poubelle, la brosse, le papier ; au mur, le distributeur
+      box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
+      shape('plain', new CylinderGeometry(0.045, 0.045, 0.12, 8, 1), move(back + nx * 0.1, 1.11, z0 + 0.2), WHITE); pipe([back + nx * 0.1, 1.15, z0 + 0.2], [back + nx * 0.1, 1.42, z0 + 0.2], 0.01, WHITE);
+      shape('plain', new CylinderGeometry(0.055, 0.055, 0.1, 9, 1), move(back + nx * 0.1, 1.1, mid), '#f2f1ea');
+      shape('plain', new CylinderGeometry(0.12, 0.12, 0.1, 12, 1), new Matrix4().makeTranslation(back + nx * 0.62, 0.95, z0 + 0.08).multiply(new Matrix4().makeRotationX(Math.PI / 2)), '#cfd6d2');
+    } else {
+      panel('door', front - nx * 0.025, mid, nx, 0, w, 0.1, LOW - 0.12);
+      solids.push({ x0: f0, x1: f1, y0: 0.1, y1: LOW, z0, z1 });
+      walls.push({ x0: i0, x1: i1, z0, z1 });
+    }
+  };
+  const cabins = (front: number, back: number, from: number, to: number, count: number, { free, open, flush }: { free: number[]; open: number[]; flush: number }, hinge: 'near' | 'far') => {
+    const step = (to - from) / count, [x0, x1] = [Math.min(front, back), Math.max(front, back)];
+    for (let i = 0; i <= count; i++) box('plain', x0, x1, i === 0 || i === count ? 0 : 0.1, LOW, from + i * step - 0.025, from + i * step + 0.025, { tint: GREEN, solid: true });
+    for (let i = 0; i < count; i++) cabin(front, back, from + i * step, from + (i + 1) * step, free.includes(i), open.includes(i), i === 0 ? hinge : 'far', i === flush); // sur le dessin, seule la première porte s'ouvre vers l'entrée
+  };
+  cabins(BLOCK.right, BLOCK.left + 0.1, BLOCK.from + 0.05, BLOCK.to, BLOCK.cabins, BLOCK, 'near');
+  cabins(ROW.left, ROW.right, ROW.from, ROW.to, ROW.cabins, ROW, 'far');
+  box('brick', BLOCK.left, BLOCK.left + 0.1, 0, LOW, BLOCK.from + 0.05, BLOCK.to, { solid: true });
+  // la face vers le lavabo : le miroir est posé dessus dans room.ts
+  box('plain', BLOCK.left, BLOCK.right, 0, LOW, BLOCK.from, BLOCK.from + 0.05, { tint: GREEN, solid: true });
+  panel('care', BLOCK.right - 0.32, BLOCK.from - 0.03, 0, -1, 0.46, 0.85, 1.55);
+  for (const [x, y, w] of [[2.45, 1.62, 0.17], [2.95, 1.7, 0.22]]) shape('plain', new CylinderGeometry(w, w, 0.02, 14), new Matrix4().makeTranslation(x, y, BLOCK.from - 0.03).multiply(new Matrix4().makeRotationX(Math.PI / 2)).multiply(new Matrix4().makeScale(1, 1, 1.35)), '#173f2b');
+
+  // --- Bout du bloc et de l'allée : la porte au portrait ---
+  box('brick', AISLE.left, AISLE.right + 0.1, 0, H, AISLE.to, AISLE.to + 0.12, { solid: true });
+  walls.push({ x0: 0, x1: BLOCK.right, z0: AISLE.to, z1: D });
+  box('brick', BLOCK.left + 0.1, BLOCK.right, 0, LOW, AISLE.to, D, {});
+  panel('door', BLOCK.right + 0.01, 9, 1, 0, 0.8, 0.02, 2.08);
+  panel('portrait', 1, AISLE.to - 0.02, 0, -1, 0.95, 0, 2.12); frame(1, AISLE.to, -1, 0.95, 2.12);
+
+  // --- Urinoirs, chasses et tuyau vert ---
+  const urinal = (x: number, z: number, nx: number) => {
+    const m = move(x + nx * 0.03, 0.52, z);
+    shape('plain', lathe([[0.02, 0], [0.1, 0.03], [0.16, 0.16], [0.19, 0.34], [0.2, 0.44], [0.16, 0.44], [0.13, 0.3], [0.07, 0.16], [0, 0.13]], 9, nx > 0 ? 0 : Math.PI, Math.PI).applyMatrix4(new Matrix4().makeScale(1.5, 1, 1)), m, WHITE);
+    shape('plain', new SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).applyMatrix4(new Matrix4().makeScale(0.35, 1.05, 1)), move(x + nx * 0.01, 0.94, z), WHITE);
+    box('plain', Math.min(x, x + nx * 0.07), Math.max(x, x + nx * 0.07), 0.6, 0.95, z - 0.18, z + 0.18, { tint: WHITE, shade: false });
+    panel('plain', x + nx * 0.075, z, nx, 0, 0.05, 0.66, 0.7, '#59605a');
+    pipe([x + nx * 0.05, 1.14, z], [x + nx * 0.05, 1.42, z], 0.013, '#c4c9c2');
+    box('steel', x + (nx > 0 ? 0 : -0.1), x + (nx > 0 ? 0.1 : 0), 1.4, 1.47, z - 0.035, z + 0.035, { shade: false });
+    walls.push({ x0: nx > 0 ? x : x - 0.3, x1: nx > 0 ? x + 0.3 : x, z0: z - 0.18, z1: z + 0.18 });
+  };
+  const gap = 0.82;
+  for (let i = 0; i < AISLE.urinals; i++) { const z = AISLE.from + 0.55 + i * gap; urinal(AISLE.left, z, 1); urinal(AISLE.right, z, -1); }
+  for (const x of [AISLE.left + 0.05, AISLE.right - 0.05]) { pipe([x, 1.48, AISLE.from + 0.2], [x, 1.48, AISLE.to - 0.3], 0.022, '#3f9a69'); pipe([x, 0.36, AISLE.from + 0.2], [x, 0.36, AISLE.to - 0.3], 0.04, '#24302a'); }
+  panel('poster', 0.02, AISLE.from + 0.55 + 2.5 * gap, 1, 0, 0.42, 1.6, 2.16);
+  // la chaîne, à droite de la porte
+  for (let i = 0; i < 26; i++) shape('plain', new TorusGeometry(0.02, 0.007, 4, 6), move(1.78, 2.2 - i * 0.034, AISLE.to - 0.06, i % 2 ? Math.PI / 2 : 0), '#9aa19b');
+
+  // --- Fond du couloir : le rideau violet ---
+  panel('curtain', curtain.x, D - 0.03, 0, -1, curtain.width, 0, 2.2); frame(curtain.x, D, -1, curtain.width, 2.2);
+  box('plain', 4.7, 5, 3.05, 3.2, D - 0.08, D, { tint: WHITE, shade: false }); // lampe de secours
+
+  // --- Tuyaux et goulottes ---
+  box('duct', 0, 0.07, 2.72, 2.95, 0.1, AISLE.to, { shade: false });
+  pipe([0.06, 2.6, 0], [0.06, 2.6, AISLE.to], 0.025, BLUE);
+  for (const [y, r] of [[3.1, 0.035], [3.22, 0.02], [3.3, 0.02], [3.42, 0.045]]) pipe([0.07, y, 0], [0.07, y, AISLE.to], r, CREAM);
+  pipe([0.12, 0, STUB.z - 0.55], [0.12, H, STUB.z - 0.55], 0.045, CREAM);
+  for (const y of [2.55, 2.63]) { pipe([W - 0.05, y, 0], [W - 0.05, y, D], 0.025, BLUE); pipe([2.2, y, 0.05], [W, y, 0.05], 0.025, BLUE); pipe([AISLE.right, y, D - 0.05], [W, y, D - 0.05], 0.022, y > 2.6 ? CREAM : BLUE); }
+  for (const y of [2.78, 2.86]) pipe([AISLE.right, y, D - 0.05], [W, y, D - 0.05], 0.018, '#3f9a69');
+  pipe([W - 0.2, LOW, 2.9], [W - 0.2, H, 2.9], 0.07, '#2a3730');
+  pipe([0, 3.78, 3.1], [W, 3.78, 3.1], 0.04, BLACK); pipe([3.9, 3.8, 0], [3.9, 3.8, D], 0.035, BLACK); pipe([2.6, 3.8, 3.1], [2.6, 3.8, D], 0.03, CREAM);
+  pipe([2.2, 3.5, 2.7], [6, 3.5, 2.7], 0.022, BLACK); // la rampe de projecteurs
+  for (let i = 0; i < 6; i++) { const x = 2.5 + i * 0.6; pipe([x, 3.5, 2.7], [x, 3.38, 2.7], 0.012, BLACK); shape('plain', new CylinderGeometry(0.05, 0.085, 0.2, 7), new Matrix4().makeTranslation(x, 3.3, 2.7 + (i % 2 ? 0.05 : -0.05)).multiply(new Matrix4().makeRotationX(i % 2 ? -0.7 : 0.6)), BLACK); }
+  panel('duct', 5.1, 0.02, 0, 1, 0.9, 2.9, 3.25, '#8b938a');
+
+  // --- Enceintes : une caisse noire penchée vers la pièce, sur son support ---
+  for (const { x, y, z } of SPEAKERS) {
+    const aim = Math.atan2(4.2 - x, (z < 6 ? 6 : 4) - z), m = move(x, y + 0.02, z, aim).multiply(new Matrix4().makeRotationX(0.42));
+    const face = (t: Texture, pts: V[], n: V, tint: string) => {
+      const out = part(t), color = rgb(tint), normal = new Vector3(...n).transformDirection(m), uvs = [[0, 0], [3, 0], [3, 4], [0, 0], [3, 4], [0, 4]];
+      [0, 1, 2, 0, 2, 3].forEach((k, i) => { out.p.push(...new Vector3(...pts[k]).applyMatrix4(m).toArray()); out.n.push(...normal.toArray()); out.uv.push(...uvs[i]); out.c.push(...color); });
+    };
+    const [a, b, h, f, k] = [0.19, 0.1, 0.27, 0.16, -0.16]; // large devant, étroite derrière
+    face('mesh', [[-a, -h, f], [a, -h, f], [a, h, f], [-a, h, f]], [0, 0, 1], '#ffffff'); face('plain', [[-0.05, -0.03, f + 0.004], [0.05, -0.03, f + 0.004], [0.05, 0, f + 0.004], [-0.05, 0, f + 0.004]], [0, 0, 1], '#8f9296');
+    face('plain', [[-b, -h, k], [b, -h, k], [b, h, k], [-b, h, k]], [0, 0, -1], '#2b2c2f');
+    face('plain', [[a, -h, f], [b, -h, k], [b, h, k], [a, h, f]], [1, 0, -0.3], '#34353a'); face('plain', [[-a, -h, f], [-b, -h, k], [-b, h, k], [-a, h, f]], [-1, 0, -0.3], '#34353a');
+    face('plain', [[-a, h, f], [a, h, f], [b, h, k], [-b, h, k]], [0, 1, 0], '#4a4b51'); face('plain', [[-a, -h, f], [a, -h, f], [b, -h, k], [-b, -h, k]], [0, -1, 0], '#232427');
+    box('plain', x - 0.05, x + 0.05, LOW - 0.02, y - 0.16, z - 0.05, z + 0.05, { tint: BLACK, shade: false });
+  }
+
+  // --- Lumière : calculée une fois par sommet, avec les ombres des cabines ---
+  const blocked = (a: V, b: V) => solids.some((s) => {
+    let [t0, t1] = [0.02, 0.97];
+    for (const [from, to, lo, hi] of [[a[0], b[0], s.x0, s.x1], [a[1], b[1], s.y0, s.y1], [a[2], b[2], s.z0, s.z1]]) {
+      const d = to - from;
+      if (Math.abs(d) < 1e-6) { if (from <= lo || from >= hi) return false; continue; }
+      const [p, q] = [(lo - from) / d, (hi - from) / d];
+      t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q));
+      if (t0 >= t1) return false;
+    }
+    return true;
+  });
+  const lit = new Map<string, V>();
+  const light = (p: V, n: V) => {
+    const key = [...p, ...n].map((v) => v.toFixed(2)).join();
+    const known = lit.get(key);
+    if (known) return known;
+    const from: V = [p[0] + n[0] * 0.05, p[1] + n[1] * 0.05, p[2] + n[2] * 0.05], sky = 0.2 + 0.09 * n[1] + 0.05 * Math.min(1, p[1] / 2), sum: V = [sky * 0.9, sky * 1.08, sky * 0.96];
+    for (const { at, color, power } of LIGHTS) {
+      const d: V = [at[0] - from[0], at[1] - from[1], at[2] - from[2]], far = Math.hypot(...d), facing = (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) / far;
+      if (facing <= 0 && at[1] < 3) continue;
+      const force = power * (Math.max(0, facing) * 0.8 + (at[1] > 3 ? 0.2 : 0)) / (1.4 + far * far * 0.62);
+      if (force < 0.015 || blocked(from, at)) continue;
+      for (const k of [0, 1, 2]) sum[k] += color[k] * force;
+    }
+    lit.set(key, sum);
+    return sum;
+  };
+
+  const group = new Group();
+  for (const [name, { p, n, uv, c }] of parts) {
+    for (let i = 0; i < p.length; i += 3) { const l = name === 'glass' || name === 'club' ? [1.15, 1.15, 1.15] : light([p[i], p[i + 1], p[i + 2]], [n[i], n[i + 1], n[i + 2]]); for (const k of [0, 1, 2]) c[i + k] *= l[k]; }
+    const [x, y, w, h] = TEXTURES[name], canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+    canvas.getContext('2d')!.drawImage(image, x, y, w, h, 0, 0, w, h);
+    const map = new CanvasTexture(canvas);
+    Object.assign(map, { magFilter: NearestFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping, colorSpace: SRGBColorSpace });
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
+    group.add(Object.assign(new Mesh(g, new MeshBasicMaterial({ map, vertexColors: true, side: DoubleSide })), { name }));
+  }
+  // --- Les néons eux-mêmes ---
+  for (const { at, color } of LIGHTS.slice(0, 8)) {
+    const g = new CylinderGeometry(0.045, 0.045, 1.25, 6), mesh = new Mesh(g, new MeshBasicMaterial({ color: new Color(1.5 * color[0], 1.5 * color[1], 1.5 * color[2]) }));
+    mesh.rotation.x = Math.PI / 2; mesh.position.set(at[0], at[1] + 0.06, at[2]); group.add(mesh);
+  }
+  // --- Les portes qui s'ouvrent : leur lumière est calculée fermée et ouverte, puis mélangée en tournant ---
+  const paint = (group.children.find((m) => m.name === 'door') as Mesh).material;
+  for (const door of doors.filter((d) => d.turn)) {
+    const [w, low, high, t] = [door.width, 0.1, LOW - 0.12, 0.018], p: number[] = [], uv: number[] = [], n: V[] = [];
+    const side = (x0: number, x1: number, s0: number, s1: number, u0: number, u1: number, normal: V) => {
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+        const [k, y] = [(i + a) / 3, (j + b) / 5];
+        p.push(x0 + (x1 - x0) * k, low + (high - low) * y, s0 + (s1 - s0) * k); uv.push(u0 + (u1 - u0) * k, y); n.push(normal);
+      }
+    };
+    side(0, w, -t, -t, 0, 1, [0, 0, -1]); side(0, w, t, t, 0, 1, [0, 0, 1]); side(w, w, -t, t, 0.02, 0.06, [1, 0, 0]);
+    // direction de la porte : le long de la cloison fermée, vers le couloir ouverte
+    const angle = (open: number) => Math.atan2(-door.along * Math.cos((open * Math.PI) / 2), door.out * Math.sin((open * Math.PI) / 2));
+    const seen = [0, 1].map((open) => {
+      const [c, s] = [Math.cos(angle(open)), Math.sin(angle(open))], turn = ([x, y, z]: V): V => [x * c + z * s, y, -x * s + z * c];
+      return n.flatMap((normal, i) => { const [x, y, z] = turn([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]); return light([x + door.x, y, z + door.z], turn(normal)); });
+    });
+    const g = new BufferGeometry(), color = new BufferAttribute(new Float32Array(p.length), 3), mesh = new Mesh(g, paint);
+    g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', color);
+    mesh.position.set(door.x, 0, door.z); group.add(mesh);
+    door.turn = (open) => {
+      door.open = open; mesh.rotation.y = angle(open);
+      for (let i = 0; i < p.length; i++) color.array[i] = seen[0][i] + (seen[1][i] - seen[0][i]) * open;
+      color.needsUpdate = true;
+    };
+    door.turn(door.open);
+  }
+  // --- L'eau de la cuvette : elle tourne, descend, puis remonte ---
+  if (bowl) {
+    const b: Bowl = bowl, g = new CircleGeometry(0.125, 12).toNonIndexed(), shade = light([b.x, 0.4, b.z], [0, 1, 0]), c: number[] = [];
+    for (let i = 0; i < 36; i++) c.push(...[0.5, 0.72, 0.74].map((v, k) => v * shade[k] * (Math.floor(i / 3) % 4 === 0 && i % 3 !== 0 ? 1.7 : 1)));
+    g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
+    const still = new MeshBasicMaterial({ color: new Color(0.5 * shade[0], 0.7 * shade[1], 0.7 * shade[2]), side: DoubleSide }), wild = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
+    const water = new Mesh(g, still);
+    water.rotation.x = -Math.PI / 2; water.position.set(b.x, 0.375, b.z); group.add(water);
+    b.swirl = (progress, time) => {
+      const moving = progress > 0 && progress < 1, down = moving ? Math.min(1, progress / 0.25, (1 - progress) / 0.45) : 0;
+      water.material = moving ? wild : still;
+      water.rotation.z = moving ? time * 9 : 0;
+      water.position.y = 0.375 - down * 0.022 + (moving ? Math.sin(time * 23) * 0.004 : 0); water.scale.setScalar(1 - down * 0.25);
+    };
+  }
+  group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
+  return { group, walls, doors, bowl };
+}
