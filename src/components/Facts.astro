@@ -1,0 +1,9 @@
+---
+// Les crédits d'une œuvre : l'intitulé à gauche, le nom à droite. Une ligne s'écrit « Intitulé: nom » dans site.json ; sans deux-points, elle prend toute la largeur.
+import Linked from './Linked.astro';
+interface Props { items: string[] }
+const rows = Astro.props.items.map((item) => item.match(/^([^:[\]]+):\s+(.+)$/s) ?? [item, '', item]);
+---
+<dl class="facts">
+  {rows.map(([, label, text]) => <div>{label && <dt>{label}</dt>}<dd><Linked text={text} /></dd></div>)}
+</dl>
