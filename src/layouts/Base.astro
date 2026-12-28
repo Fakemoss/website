@@ -45,6 +45,7 @@ const here = Astro.url.pathname;
     <ClientRouter />
   </head>
   <body>
+    <div class="mould" aria-hidden="true"><canvas></canvas></div>
     {here === '/' && <Enter name={settings.artistName} />}
     <a class="skip" href="#main">Skip to content</a>
     <header class="top">
@@ -58,6 +59,7 @@ const here = Astro.url.pathname;
     <Player />
     <script>
       import '../scripts/stone';
+      import '../scripts/mould';
     </script>
   </body>
 </html>
