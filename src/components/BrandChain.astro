@@ -8,10 +8,6 @@ const width = 148;
 ---
 <span class="brand-chain" aria-hidden="true">
   <img src={bare.src} data-moss={moss.src} data-growth={growth.src} width={width} height={Math.round((width * bare.height) / bare.width)} alt="" />
-  <script is:inline>
-    // Déjà atteinte : pas de chaîne nue le temps de la dessiner.
-    try { if (JSON.parse(localStorage.getItem('mould')).level > 0) document.querySelector('.brand-chain img').style.visibility = 'hidden'; } catch {}
-  </script>
 </span>
 <script>
   import '../scripts/moss';
