@@ -2,6 +2,7 @@
 // Chaque spore devient une colonie : de la poussière, puis un velours sombre dans une ombre floue, qui s'effrite et laisse une tache qui ne part plus.
 // Les taches s'additionnent et restent d'une visite à l'autre (localStorage), pendant 24 heures. Trop de passages, ou cinq minutes d'abandon, et la pourriture gagne.
 // Cette toile est derrière le contenu. La matière vient de trois images qui se répètent (ombres, relief, irrégularités).
+import { DAY, rot as rotten } from './level';
 import shadeUrl from '../assets/mould/shade.webp?url';
 import heightUrl from '../assets/mould/height.webp?url';
 import orderUrl from '../assets/mould/order.webp?url';
@@ -10,11 +11,13 @@ const TILE = 700; // largeur du motif, en pixels de page
 const MOST = 84; // colonies et taches à la fois
 const LIFE = 78; // secondes, de la spore à la tache définitive
 const ALONE = 5 * 60; // secondes d'abandon avant qu'une tache reparte et s'étende
-const DAY = 24 * 3600; // secondes après la première spore : la page redevient propre
+const FULL = 130; // total des colonies mûres (une très pourrie compte pour quatre) où la petite chaîne sous « Fake Moss » est au pire
 const WORST = 3; // degrés de pourriture
 
 const PIECE = 256; // la toile est peinte par carrés, et seuls ceux où quelque chose vit sont repeints
+const ROOM = 34; // place autour d'une colonie pour sa lueur, en pixels
 const FINEST = 7e6; // pixels de toile au plus, pour les très grands écrans
+const VEIL = { stone: 0.5, black: 0.68, grey: 1 }; // part de la pourriture qui s'efface (avant le fondu) derrière un nom en marbre, un texte noir, un petit texte gris
 const CELL = 16; // finesse de la carte des textes, en pixels de page
 
 const vertex = `#version 300 es
@@ -44,7 +47,8 @@ void main() {
   for (int i = 0; i < count; i++) {
     vec4 c = spots[i];
     vec2 off = page - c.xy;
-    if (abs(off.x) > c.z * 1.7 || abs(off.y) > c.z * 1.7) continue;
+    float room = c.z * 1.7 + ${ROOM}.; // au-delà, plus rien
+    if (abs(off.x) > room || abs(off.y) > room) continue;
     float far = length(off);
     float angle = atan(off.y, off.x);
     float seed = kinds[i].x * 6.28;
@@ -58,8 +62,9 @@ void main() {
     float dying = clamp((t - 30. - d * 9. - h * 5. + rough * 10.) / 14., 0., 1.);
     if (worse > 1.5) dying = min(dying, 1. - .3 * smoothstep(.15, .36, beads + rough * .5 + d * .10 - .06 * (3. - worse))); // très pourri, il reste toujours des miettes
     float over = (front - d) * c.z;
+    float inside = smoothstep(room, c.z * 1.3 + 10., far);
     halo = max(halo, smoothstep(1.55, .7, far / (c.z * max(front, .05))) * smoothstep(0., 3., t) * (1. - smoothstep(40., 58., t)));
-    float ring = smoothstep(1.02, .9, d) * (.45 + .16 * worse + (.55 - .1 * worse) * smoothstep(.55, .9, d));
+    float ring = inside * smoothstep(1.02, .9, d) * (.45 + .16 * worse + (.55 - .1 * worse) * smoothstep(.55, .9, d));
     float mark = ring * smoothstep(32., 48., t) * mix(1., .5 + .17 * worse, smoothstep(54., ${LIFE}., t)) * kinds[i].z;
     clean *= 1. - mark * (.42 + .10 * worse + .8 * max(rough + .12, 0.)); // les taches s'additionnent
     foul = max(foul, mark * worse / 3.);
@@ -72,10 +77,10 @@ void main() {
     float dense = smoothstep(2., 44., edge) * smoothstep(.12, .75, ripe) * (1. - gone) * .95;
     solid = max(solid, dense);
     // La poussière est serrée au bord et au début, puis partout quand il meurt.
-    much = max(much, smoothstep(-30., 16., over + rough * 34.) * (.05 + .30 * (1. - smoothstep(.2, .8, ripe)) + .40 * smoothstep(-10., 12., edge) * smoothstep(46., 14., edge) + .42 * gone) * (1. - smoothstep(.45, 1., dying)));
+    much = max(much, inside * smoothstep(-30., 16., over + rough * 34.) * (.05 + .30 * (1. - smoothstep(.2, .8, ripe)) + .40 * smoothstep(-10., 12., edge) * smoothstep(46., 14., edge) + .42 * gone) * (1. - smoothstep(.45, 1., dying)));
     // Une ombre douce, et juste autour une lueur, comme sur un photogramme.
-    shadow = max(shadow, smoothstep(-8., 58., over + rough * 30.) * (.12 + .26 * ripe) * fade);
-    glow = max(glow, exp(-pow((over + rough * 26. + 5.) / 13., 2.)) * .42 * fade * smoothstep(0., .4, ripe + .1));
+    shadow = max(shadow, inside * smoothstep(-8., 58., over + rough * 30.) * (.12 + .26 * ripe) * fade);
+    glow = max(glow, inside * exp(-pow((over + rough * 26. + 5.) / 13., 2.)) * .42 * fade * smoothstep(0., .4, ripe + .1));
     float w = dense * dense;
     weight += w;
     mood += w * vec3(dot(off / max(far, 1.), vec2(-.62, -.78)) * smoothstep(.15, 1., d) * .5, smoothstep(.35, 1., kinds[i].x + rough), worse / 3.);
@@ -102,7 +107,9 @@ void main() {
   seen = vec4(DUST, 1.) * shadow + seen * (1. - shadow);
   seen = vec4(velvet, 1.) * solid + seen * (1. - solid);
   seen = vec4(DUST, 1.) * grain + seen * (1. - grain);
-  color = seen * (1. - .97 * texture(texts, vec2((page.x + sheet.x * .5) / sheet.x, page.y / sheet.y)).r); // un simple voile sous les textes
+  // Derrière les textes, elle continue en plus pâle, avec un passage large et irrégulier.
+  vec2 there = page + vec2(rough + wisp * .3, beads) * 46.;
+  color = seen * (1. - texture(texts, vec2((there.x + sheet.x * .5) / sheet.x, there.y / sheet.y)).r);
 }`;
 
 const holder = document.querySelector<HTMLElement>('.mould');
@@ -161,8 +168,15 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
     } catch { /* rien, ou navigation privée */ }
     return { since: 0, colonies: [] };
   };
-  const remember = () => { try { localStorage.setItem('mould', JSON.stringify({ since, colonies })); } catch { /* navigation privée */ } };
+  const remember = () => { try { localStorage.setItem('mould', JSON.stringify({ since, colonies, level: rotten.level })); } catch { /* navigation privée */ } };
   let { since, colonies } = recall();
+  /** Ce que montre la petite chaîne : ça ne recule jamais, sauf quand tout redevient propre. */
+  const measure = () => {
+    const now = seconds();
+    const total = colonies.reduce((sum, c) => sum + (c.gone ? 0 : Math.min(1, Math.max(0, (now - c.born) / LIFE)) * (1 + c.rot)), 0);
+    rotten.level = since ? Math.max(rotten.level, Math.min(1, total / FULL)) : 0;
+  };
+  measure();
   // Pendant l'absence, la pourriture a continué.
   for (const c of colonies) {
     const steps = c.done ? 0 : Math.min(WORST - c.rot, Math.floor(Math.max(0, seconds() - c.born - LIFE) / ALONE));
@@ -198,7 +212,7 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
     let map = new Float32Array(cols * rows);
     document.querySelectorAll('.top a, .title, summary, .cut, .prose, .label, .facts dt, .facts dd, main li, main p, .events *').forEach((el) => {
       if (!el.checkVisibility()) return; // dans un onglet fermé
-      const much = el.closest('.top, .title, summary, .cut') ? 0.25 : 1; // les noms en marbre ressortent mieux sur le sombre
+      const much = el.closest('.top, .title, summary, .cut') ? VEIL.stone : el.closest('.label, dt') ? VEIL.grey : VEIL.black;
       const range = document.createRange();
       range.selectNodeContents(el);
       for (const box of range.getClientRects()) {
@@ -208,15 +222,18 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
         }
       }
     });
-    for (const [step, limit] of [[1, cols], [cols, rows], [1, cols], [cols, rows]]) {
-      const soft = new Float32Array(map.length);
+    // D'abord un peu plus large que les lettres, puis un fondu d'une centaine de pixels.
+    const spread = (step: number, limit: number, mix: (a: number, b: number, c: number) => number) => {
+      const next = new Float32Array(map.length);
       for (let i = 0; i < map.length; i++) {
         const k = step === 1 ? i % cols : Math.floor(i / cols);
-        soft[i] = (map[i] + (k ? map[i - step] : map[i]) + (k < limit - 1 ? map[i + step] : map[i])) / 3;
+        next[i] = mix(k ? map[i - step] : map[i], map[i], k < limit - 1 ? map[i + step] : map[i]);
       }
-      map = soft;
-    }
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, cols, rows, 0, gl.RED, gl.UNSIGNED_BYTE, Uint8Array.from(map, (v) => Math.min(1, v * 3) * 255));
+      map = next;
+    };
+    for (let i = 0; i < 2; i++) { spread(1, cols, Math.max); spread(cols, rows, Math.max); }
+    for (let i = 0; i < 7; i++) { spread(1, cols, (a, b, c) => (a + b + c) / 3); spread(cols, rows, (a, b, c) => (a + b + c) / 3); }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, cols, rows, 0, gl.RED, gl.UNSIGNED_BYTE, Uint8Array.from(map, (v) => v * 255));
     gl.uniform2f(sheet, cols * CELL, rows * CELL);
   };
 
@@ -224,7 +241,7 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
     frame = 0;
     if (away) return;
     const now = seconds();
-    const reach = (c: Colony, x: number, y: number, w: number, h: number) => c.x + c.size * 1.7 > x && c.x - c.size * 1.7 < x + w && c.y + c.size * 1.7 > y && c.y - c.size * 1.7 < y + h;
+    const reach = (c: Colony, x: number, y: number, w: number, h: number) => Math.abs(c.x - x - w / 2) < c.size * 1.7 + ROOM + w / 2 && Math.abs(c.y - y - h / 2) < c.size * 1.7 + ROOM + h / 2;
     const near = colonies.filter((c) => reach(c, -width / 2, top, width, height));
     const alive = near.filter((c) => c.gone || last - c.born < LIFE);
     colonies = colonies.filter((c) => !c.gone || now - c.gone < 8);
@@ -291,6 +308,7 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
         sow(alone.x + Math.cos(turn) * away, Math.max(0, alone.y + Math.sin(turn) * away), alone.size * between(0.4, 0.8), alone.rot);
       }
     }
+    measure();
     remember();
   }, 4000);
   addEventListener('pagehide', remember);
@@ -308,24 +326,43 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
     sow(here.x + between(-45, 45), here.y + between(-45, 45), Math.random() < 0.35 ? between(85, 150) : between(28, 75));
   }, { passive: true });
 
-  // Au doigt, c'est le défilement qui sème, à des endroits au hasard de l'écran.
-  const touch = matchMedia('(hover: none)');
+  // Au doigt : la poussière tombe autour de lui, même quand la page défile. Une fois levé, la page qui glisse encore garde sa trace.
+  let finger: { x: number; y: number } | null = null; // à l'écran
+  let held = false;
   let at = scrollY;
   let slid = 0;
+  const dust = (spread: number) => {
+    if (!finger) return;
+    slid = 0;
+    const [turn, away] = [between(0, 6.28), between(0, spread)];
+    sow(finger.x - width / 2 + Math.cos(turn) * away, finger.y + scrollY + Math.sin(turn) * away, Math.random() < 0.3 ? between(60, 95) : between(24, 55));
+  };
+  const touched = (e: TouchEvent) => {
+    held = e.touches.length > 0;
+    const touch = e.touches[0];
+    if (!touch || (e.target as Element).closest?.('dialog')) return;
+    const here = { x: touch.clientX, y: touch.clientY };
+    slid += finger && e.type === 'touchmove' ? Math.hypot(here.x - finger.x, here.y - finger.y) : 0;
+    finger = here;
+    if (e.type === 'touchstart') dust(8);
+    else if (slid > 45) dust(95);
+  };
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) document.addEventListener(type, touched, { passive: true });
   addEventListener('scroll', () => {
     before = null;
-    if (scrollY < top || scrollY + innerHeight > top + height) { place(); cancelAnimationFrame(frame); draw(); }
-    slid += Math.min(Math.abs(scrollY - at), 200);
+    if (!away && (scrollY < top || scrollY + innerHeight > top + height)) { place(); cancelAnimationFrame(frame); draw(); }
+    if (!held) {
+      slid += Math.min(Math.abs(scrollY - at), 200);
+      if (slid > 60) dust(40);
+    }
     at = scrollY;
-    if (!touch.matches || slid < 60) return;
-    slid = 0;
-    sow(between(-0.5, 0.5) * width, scrollY + between(0.08, 0.92) * innerHeight, Math.random() < 0.4 ? between(70, 115) : between(24, 60));
   }, { passive: true });
 
   const again = () => {
     away = !!document.querySelector('.rest');
     if (away) return;
     at = scrollY;
+    finger = null; // une nouvelle page défile d'elle-même vers le haut
     place();
     read();
     wake();
@@ -339,6 +376,7 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
 }
 
 if (holder && canvas && gl && !matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches) {
+  rotten.alive = true;
   // La page d'abord, la moisissure ensuite.
   const go = () => setTimeout(() => void start(holder, canvas, gl).catch(() => {}), 200);
   if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true });

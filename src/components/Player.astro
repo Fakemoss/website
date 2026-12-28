@@ -211,7 +211,7 @@
       const parts = '.top [data-stone], .brand-chain';
       const kept = [...document.querySelectorAll(parts)];
       for (const area of ['.top', '#main']) document.querySelector(area)!.replaceWith(next.querySelector(area)!);
-      document.querySelectorAll(parts).forEach((el, i) => { if (kept[i]) el.replaceWith(kept[i]); }); // les textes restent en marbre, et la mousse de la chaîne continue de pousser d'une page à l'autre
+      document.querySelectorAll(parts).forEach((el, i) => { if (kept[i]) el.replaceWith(kept[i]); }); // les textes restent en marbre, et la petite chaîne dans son état, d'une page à l'autre
       restoreFocus();
     };
   });

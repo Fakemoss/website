@@ -1,6 +1,8 @@
-// La mousse qui gagne lentement les chaînes puis pourrit, et le courant qui les fait bouger comme sous l'eau (Chain.astro et BrandChain.astro).
+// La mousse qui gagne lentement les chaînes puis tombe en sable avec la pierre, et le courant qui les fait bouger comme sous l'eau (Chain.astro et BrandChain.astro).
+import { rot as site } from './level';
 const DURATION = 120000; // temps pour que la mousse couvre la chaîne, en ms
-const ROT = { from: 90000, lasts: 120000 }; // puis elle pâlit, noircit et tombe par endroits : début et durée, en ms
+const ROT = { from: 90000, lasts: 120000 }; // puis elle pâlit, et la chaîne devient du sable qui garde sa forme : début et durée, en ms
+const SAND = { loose: 0.16, drop: 26 }; // part des grains qui s'écartent, et chute de ceux qui tombent, en px
 const SOFT = 0.32; // part de ce temps que met chaque brin à apparaître
 const SMALL = 0.4; // ampleur du mouvement de la petite chaîne sous « Fake Moss », 1 pour les autres
 // La chaîne qui mène à la page cachée et celle de l'écran d'entrée sont des mirages : hauteur en px, ondulations d'un bout à l'autre, temps d'une ondulation en ms…
@@ -80,30 +82,44 @@ const load = async (src: string) => {
   return image;
 };
 
-/** La mousse malade (pâle et duveteuse), puis morte (presque noire, tombée par endroits sur la pierre tachée), et l'ordre dans lequel elle pourrit. */
+/** La mousse malade (pâle et duveteuse), puis la chaîne en sable, grain par grain, et l'ordre dans lequel elle s'effrite. */
 const decay = (from: Uint8ClampedArray, to: Uint8ClampedArray, order: Uint8ClampedArray, w: number, ratio: number): [Uint8ClampedArray, Uint8ClampedArray, Float32Array] => {
-  const [pale, dead, late] = [new Uint8ClampedArray(to.length), new Uint8ClampedArray(to.length), new Float32Array(to.length / 4)];
+  const [pale, sand, late] = [new Uint8ClampedArray(to.length), new Uint8ClampedArray(to.length), new Float32Array(to.length / 4)];
   const [patch, grain] = [drift(), drift()];
+  const h = to.length / 4 / w;
+  const size = Math.max(1, Math.round(ratio * 0.6)); // un grain, en pixels de l'image
+  const cols = Math.ceil(w / size);
+  // Chaque grain : d'où il vient, s'il est là, sa teinte et son moment.
+  const dice = Float32Array.from({ length: cols * Math.ceil(h / size) * 5 }, Math.random);
   for (let p = 0; p < to.length; p += 4) {
-    if (!to[p + 3] && !from[p + 3]) continue;
-    const [x, y] = [(p / 4) % w / ratio, Math.floor(p / 4 / w) / ratio];
-    const [wide, fine] = [patch(x / 13, y / 13), grain(x / 2.2, y / 2.2)];
-    late[p / 4] = Math.min(1, Math.max(0, 0.45 * order[p] / 255 + 0.28 + 0.4 * wide + 0.12 * fine));
-    const light = 0.3 * to[p] + 0.55 * to[p + 1] + 0.15 * to[p + 2];
-    // Ce qui est vert, ou dépasse de la pierre, est de la mousse.
-    const moss = Math.min(1, Math.max(1 - from[p + 3] / 255, (Math.max(to[p], to[p + 1]) - to[p + 2] - 14) / 30, 0));
-    const fallen = Math.min(1, Math.max(0, (wide + 0.5 * fine - 0.12) * 5));
-    const fluff = Math.min(1, Math.max(0, (fine - 0.25) * 4));
-    [1, 1, 0.97].forEach((tint, c) => {
-      pale[p + c] = to[p + c] * (1 - moss) + (70 + light * 0.95) * tint * moss;
-      const stone = from[p + c] * [0.80, 0.77, 0.69][c];
-      const rotten = (light * 0.62 * (1 - fluff) + (110 + light * 0.6) * fluff) * [1, 0.99, 0.93][c];
-      dead[p + c] = stone * (1 - moss) + (from[p + 3] ? rotten * (1 - fallen) + stone * 0.82 * fallen : rotten) * moss;
-    });
-    pale[p + 3] = to[p + 3];
-    dead[p + 3] = to[p + 3] * (1 - moss * fallen) + from[p + 3] * moss * fallen;
+    const [px, py] = [(p / 4) % w, Math.floor(p / 4 / w)];
+    const [x, y] = [px / ratio, py / ratio];
+    const d = (Math.floor(py / size) * cols + Math.floor(px / size)) * 5;
+    const wide = patch(x / 13, y / 13);
+    if (to[p + 3] || from[p + 3]) {
+      const fluff = 0.9 + 0.25 * grain(x / 2.2, y / 2.2);
+      const light = (0.3 * to[p] + 0.55 * to[p + 1] + 0.15 * to[p + 2]) * fluff;
+      // Ce qui est vert, ou dépasse de la pierre, est de la mousse.
+      const moss = Math.min(1, Math.max(1 - from[p + 3] / 255, (Math.max(to[p], to[p + 1]) - to[p + 2] - 14) / 30, 0));
+      [1, 0.98, 0.9].forEach((tint, c) => { pale[p + c] = to[p + c] * (1 - moss) + (92 + light * 0.85) * tint * moss; });
+      pale[p + 3] = to[p + 3];
+    }
+    // Les grains libres viennent d'un peu plus haut ou d'à côté ; les autres bougent à peine.
+    const far = dice[d + 2] < SAND.loose ? 5 : 1.1;
+    const sx = Math.round(px - (dice[d] - 0.5) * far * ratio);
+    const sy = Math.round(py - (dice[d + 1] * 0.8 - 0.25) * far * ratio);
+    const q = sx < 0 || sx >= w || sy < 0 || sy >= h ? -1 : (sy * w + sx) * 4;
+    const solid = q < 0 ? 0 : from[q + 3] / 255;
+    const dust = q < 0 ? 0 : (to[q + 3] / 255) * (1 - solid) * 0.45; // la mousse qui dépassait : une poussière éparse
+    const there = dice[d + 3] < Math.max(solid * (0.8 - 0.55 * Math.max(0, wide)), dust) ? 1 : 0;
+    const under = from[p + 3] / 255 * (0.34 - 0.3 * Math.max(0, wide)); // ce qu'il reste de la pierre sous les grains
+    const stone = solid > 0.3 ? (from[q] + from[q + 1] + from[q + 2]) / 3 : 190;
+    const shade = (28 + stone * 0.9) * (0.86 + 0.28 * dice[d + 4]);
+    [1.03, 0.98, 0.87].forEach((tint, c) => { sand[p + c] = shade * tint; });
+    sand[p + 3] = 255 * Math.max(there * Math.max(0.35, solid), under);
+    late[p / 4] = Math.min(1, Math.max(0, 0.3 * (q < 0 ? 1 : order[q] / 255) + 0.24 + 0.36 * wide + 0.32 * dice[d + 4]));
   }
-  return [pale, dead, late];
+  return [pale, sand, late];
 };
 
 const grow = async (img: HTMLImageElement) => {
@@ -116,12 +132,17 @@ const grow = async (img: HTMLImageElement) => {
   const ctx = chain.getContext('2d')!;
   const fixed = 'fixed' in img.dataset; // le nom de l'écran d'entrée : de la pierre, il ne bouge pas
   const link = !fixed && !!img.closest('.chain a, .enter');
-  const size = img.closest('.brand-chain') ? SMALL : 1;
+  const brand = !!img.closest('.brand-chain');
+  const size = brand ? SMALL : 1;
   const sway: Sway = fixed ? () => 0 : link ? swim(img.width) : water(size);
   const pad = link ? LINK.height + 4 : Math.ceil(3 * size);
   const edge = link ? GLITCH.shift + 4 : 0; // de la place à droite pour ce qui dépasse
-  const canvas = Object.assign(document.createElement('canvas'), { width: w + edge * ratio, height: h + 2 * pad * ratio });
-  Object.assign(canvas.style, { width: `${Number(img.getAttribute('width')) + edge}px`, position: 'relative', top: `${-pad}px`, marginBottom: `${-2 * pad}px` });
+  // La chaîne vers Mors, et tout chez Mors, gardent leur vraie mousse. L'écran d'entrée ne dure pas assez longtemps.
+  const rots = brand || (!fixed && !link && !img.dataset.duration && !document.querySelector('.rest'));
+  const drop = rots ? Math.round(SAND.drop * size) : 0; // et en bas pour le sable qui tombe
+  const canvas = Object.assign(document.createElement('canvas'), { width: w + edge * ratio, height: h + (2 * pad + drop) * ratio });
+  Object.assign(canvas.style, { width: `${Number(img.getAttribute('width')) + edge}px`, position: 'relative', top: `${-pad}px`, marginBottom: `${-2 * pad - drop}px` });
+  if (drop) canvas.style.pointerEvents = 'none'; // le sable passe devant les liens du dessous, sans gêner le clic
   canvas.dataset.width = String(img.width); // sans la place à droite (fall.ts)
   const view = canvas.getContext('2d')!;
   const pixels = (image: HTMLImageElement) => {
@@ -132,9 +153,7 @@ const grow = async (img: HTMLImageElement) => {
   const [from, to, order] = [bare, moss, growth].map(pixels);
   const out = ctx.createImageData(w, h);
 
-  // La chaîne vers Mors, et tout chez Mors, gardent leur vraie mousse. L'écran d'entrée ne dure pas assez longtemps.
-  const rots = !fixed && !link && !img.dataset.duration && !document.querySelector('.rest');
-  const [pale, dead, late] = rots ? decay(from, to, order, w, ratio) : [];
+  const [pale, sand, late] = rots ? decay(from, to, order, w, ratio) : [];
 
   const paint = (time: number, rot: number) => {
     const front = time * (1 + SOFT);
@@ -149,10 +168,15 @@ const grow = async (img: HTMLImageElement) => {
       const age = rot * 1.7 - late![p / 4];
       if (age <= 0) continue;
       const [one, two] = [Math.min(1, age / 0.22), Math.min(1, Math.max(0, (age - 0.2) / 0.42))];
-      for (let c = 0; c < 4; c++) {
+      // Pondéré par l'opacité : un grain qui arrive ou s'en va ne noircit pas.
+      const old = out.data[p + 3] + (pale![p + 3] - out.data[p + 3]) * one;
+      const [stay, come] = [old * (1 - two), sand![p + 3] * two];
+      const sum = stay + come;
+      for (let c = 0; c < 3; c++) {
         const sick = out.data[p + c] + (pale![p + c] - out.data[p + c]) * one;
-        out.data[p + c] = sick + (dead![p + c] - sick) * two;
+        out.data[p + c] = sum ? (sick * stay + sand![p + c] * come) / sum : 0;
       }
+      out.data[p + 3] = sum;
     }
     ctx.putImageData(out, 0, 0);
   };
@@ -171,6 +195,29 @@ const grow = async (img: HTMLImageElement) => {
       c.drawImage(chain, left, 0, right - left, h, left, 0, right - left, h);
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
+  };
+
+  // Quelques grains se détachent du bas des maillons et tombent doucement.
+  const falling = rots ? Array.from({ length: Math.round(img.width / 3.5) }, () => ({ turn: -1, x: 0, y: 0, tone: '', offset: Math.random(), period: between(5000, 11000) })) : [];
+  const trickle = (now: number, much: number) => {
+    const side = Math.max(1, Math.round(ratio * 0.6));
+    falling.forEach((g, i) => {
+      if (i / falling.length >= much) return;
+      const t = now / g.period + g.offset;
+      if (Math.floor(t) !== g.turn) { // il repart d'un autre endroit de la pierre
+        g.turn = Math.floor(t);
+        g.x = Math.floor(Math.random() * w);
+        g.y = h - 1;
+        while (g.y > 0 && from[(g.y * w + g.x) * 4 + 3] < 200) g.y--;
+        const p = (g.y * w + g.x) * 4;
+        g.tone = [0, 1, 2].map((c) => Math.round(sand![p + c] * 0.78)).join(', '); // un peu plus foncé, pour le voir sur le fond
+      }
+      if (!g.y) return;
+      const k = t % 1;
+      const alpha = Math.min(1, k * 6) * (1 - k) ** 0.8;
+      view.fillStyle = `rgba(${g.tone}, ${alpha.toFixed(2)})`;
+      view.fillRect(Math.round(g.x + Math.sin(k * 5 + g.offset * 9) * 1.5 * ratio), Math.round(g.y + pad * ratio + k ** 1.7 * drop * ratio), side, side);
+    });
   };
 
   // Le mirage : la chaîne en mouvement est peinte à part, puis recopiée ligne par ligne à travers l'air qui tremble.
@@ -200,13 +247,17 @@ const grow = async (img: HTMLImageElement) => {
 
   // Moins d'animations demandé : la chaîne est tout de suite couverte, et immobile.
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // La petite chaîne sous « Fake Moss » donne son heure de départ ; les autres partent de zéro à chaque page.
-  const start = Number(img.dataset.start) || Date.now();
+  const start = Date.now(); // les chaînes partent de zéro à chaque page
   const duration = Number(img.dataset.duration) || DURATION; // plus court sur l'écran d'entrée
   const progress = () => Math.min(1, Math.max(0, (Date.now() - start) / duration));
   const rotting = () => rots && !still ? Math.min(1, Math.max(0, (Date.now() - start - ROT.from) / ROT.lasts)) : 0;
-  let time = still ? 1 : progress();
-  let rot = rotting();
+  // La petite chaîne sous « Fake Moss » n'a pas d'heure : elle montre l'état du site, d'abord la mousse, puis la pourriture (jamais chez Mors).
+  const follows = brand && site.alive && !still;
+  let level = site.level;
+  const state = (): [number, number] => follows
+    ? [Math.min(1, level / 0.5), document.querySelector('.rest') ? 0 : Math.max(0, (level - 0.4) / 0.6)]
+    : [still ? 1 : progress(), brand && document.querySelector('.rest') ? 0 : rotting()];
+  let [time, rot] = state();
   paint(time, rot);
   show(0, 0);
   img.replaceWith(canvas);
@@ -217,16 +268,18 @@ const grow = async (img: HTMLImageElement) => {
   const step = (now: number) => {
     frame = 0;
     if (!canvas.isConnected) return seen.disconnect();
-    if ((time < 1 || (rots && rot < 1)) && now - painted > (duration < DURATION ? 150 : 300)) {
+    if ((follows || time < 1 || (rots && rot < 1)) && now - painted > (duration < DURATION ? 150 : 300)) {
       painted = now;
-      time = progress();
-      rot = rotting();
-      paint(time, rot);
+      const was = [time, rot];
+      if (follows) level += Math.abs(site.level - level) < 0.004 ? 0 : Math.max(-0.035, Math.min(0.035, (site.level - level) * 0.2));
+      [time, rot] = state();
+      if (!follows || time !== was[0] || rot !== was[1]) paint(time, rot);
     }
     if (fixed ? now === painted : now - drawn > 30) {
       drawn = now;
       const k = Math.min(1, (now - begin) / EASE);
       show(now, k * k * (3 - 2 * k));
+      if (rot > 0.35) trickle(now, (rot - 0.35) / 0.65);
     }
     if (!fixed || time < 1) frame = requestAnimationFrame(step);
   };

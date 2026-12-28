@@ -1,7 +1,7 @@
 :root {
   --paper: #d0dbc4;
   --ink: #000;
-  --grey: #505050;
+  --grey: #404040;
   --font: 'Libre Franklin Variable', 'Helvetica Neue', Arial, sans-serif;
   color-scheme: light;
 }
@@ -61,6 +61,9 @@ ul + .chain, .fold + .chain, .prose + .chain { margin-block: 20px; }
   [data-stone] { -webkit-text-fill-color: #e6e1d5; text-shadow: 0.5px 0.8px 1px rgb(58 54 42 / 0.75), 1px 2px 4px rgb(58 54 42 / 0.4); }
 }
 [data-stone].stone { -webkit-text-fill-color: transparent; text-shadow: none; }
+/* Un appui long au doigt anime la pierre et Mors, sans sélectionner le texte ni proposer de le copier. */
+.rest, .talk, .angry, .enter { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+@media (any-pointer: coarse) { [data-stone], .top a, summary, .chain, .listen, a:has(> [data-stone]) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } }
 [data-stone] > canvas { position: absolute; max-width: none; pointer-events: none; }
 .contact li a[data-stone] { padding: 4px 0; font-size: 28px; line-height: 1.35; font-weight: 700; font-style: italic; letter-spacing: -0.02em; text-decoration: none; }
 @media print { [data-stone].stone { -webkit-text-fill-color: currentColor; } .stone > canvas { display: none; } }
