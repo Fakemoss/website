@@ -54,6 +54,8 @@ ul + .chain, .fold + .chain, .prose + .chain { margin-block: 20px; }
 .works a:not(.listen) { min-width: 0; padding: 7px 0; font-size: 18px; line-height: 1.6; font-style: italic; text-decoration: none; }
 a.listen { display: inline-flex; align-items: center; text-decoration: none; }
 .works b { font-weight: 700; }
+.works br { display: none; }
+@media (max-width: 599px) { main > .works br { display: inline; } } /* accueil sur téléphone : les années sous le titre */
 .nowrap { white-space: nowrap; }
 .listen, .note { font-size: 16px; color: var(--grey); }
 .listen { min-height: 44px; color: var(--grey); font-variant-numeric: tabular-nums; }
