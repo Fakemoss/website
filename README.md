@@ -42,7 +42,7 @@ Les différentes tailles et l’image de partage sont créées automatiquement. 
 
 ### L'écran d'entrée
 
-En arrivant sur l'accueil, un écran sombre montre « Fake Moss » taillé dans le même marbre que la chaîne (des images, `src/assets/enter`), une chaîne que la mousse gagne, et « Enter » (« Tap to enter » sur téléphone). On le voit une fois par visite : il ne revient pas en changeant de page ni en rechargeant, seulement quand on quitte le site et qu'on y revient. Un lien direct vers une autre page ne le montre pas. Tout est dans `src/components/Enter.astro`.
+En arrivant sur l'accueil, un écran sombre montre « Fake Moss » taillé dans le même marbre que la chaîne (des images, `src/assets/enter`), une chaîne que la mousse gagne, et « Enter » (« Tap to enter » sur téléphone). On le voit une fois par visite : il ne revient pas en changeant de page ni en rechargeant, seulement quand on quitte le site et qu'on y revient. Un lien direct vers une autre page ne le montre pas. Tout est dans `src/components/Enter.astro`. En entrant, le marbre s’effondre (`src/scripts/fall.ts`) : le nom se brise, tombe sur la chaîne et l’emporte hors de l’écran. Simple fondu si l’appareil ne sait pas l’afficher, et rien si le visiteur a demandé moins d’animations.
 
 ### Les chaînes
 
