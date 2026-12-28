@@ -4,8 +4,18 @@ const SOFT = 0.32; // part de ce temps que met chaque brin à apparaître
 const SMALL = 0.4; // ampleur du mouvement de la petite chaîne sous « Fake Moss », 1 pour les autres
 // La chaîne qui mène à la page cachée et celle de l'écran d'entrée sont des mirages : hauteur en px, ondulations d'un bout à l'autre, temps d'une ondulation en ms…
 const LINK = { height: 5, turns: 1.3, period: 6500 };
-const HAZE = 2.3; // … tremblement de l'air, en px…
+const HAZE = 0.5; // … tremblement de l'air, en px…
 const GLITCH = { every: [2200, 6500], shift: 9 }; // … et l'image qui décroche un instant : entre deux fois, en ms, et de combien, en px.
+// Où les maillons de chaque chaîne s'articulent, en px dans l'image d'origine (à mesurer pour une nouvelle chaîne).
+const JOINTS: Record<string, number[]> = {
+  1: [110, 160, 207, 264, 340],
+  2: [100, 167, 229, 285, 330, 385, 457, 533, 590, 642, 700, 767, 832, 895, 965],
+  3: [125, 202, 252, 300, 370, 430, 497, 577, 630, 690],
+  4: [110, 195, 240, 300, 385, 460, 527, 607, 660, 715, 770, 830, 880],
+  5: [102, 165, 215, 262, 345, 395, 445, 520, 590, 645, 738, 800, 872, 945, 980],
+  6: [110, 190, 245, 328, 380, 465, 540, 580],
+  7: [100, 185, 240, 310, 395, 425, 510, 585, 645, 732, 795, 865, 915, 950]
+};
 const EASE = 3000; // le mouvement commence en douceur
 
 /** Bruit doux entre -1 et 1, qui varie selon la position et le temps. */
@@ -20,15 +30,12 @@ const drift = () => {
   };
 };
 
-type Sway = (x: number, now: number) => [number, number];
+type Sway = (x: number, now: number) => number;
 
-/** Comme sous l'eau : chaque partie dérive à son propre rythme, de côté et en hauteur. */
+/** Comme sous l'eau : chaque articulation monte et descend à son propre rythme. */
 const water = (size: number): Sway => {
-  const [rise, detail, side] = [drift(), drift(), drift()];
-  return (x, now) => [
-    size * 1.8 * side(x / size / 150, now / 5200),
-    size * (2 * rise(x / size / 120, now / 3600) + 0.6 * detail(x / size / 55, now / 2500))
-  ];
+  const [rise, detail] = [drift(), drift()];
+  return (x, now) => size * (2 * rise(x / size / 120, now / 3600) + 0.8 * detail(x / size / 55, now / 2500));
 };
 
 /** La même chose en plus ample, avec autant d'ondulations et d'énergie sur une chaîne courte que sur une longue. */
@@ -40,8 +47,7 @@ const swim = (width: number): Sway => {
     const u = x / width, t = now / LINK.period;
     // Le rythme et la forme changent sans cesse, pour que rien ne se répète.
     const turn = a + 6.283 * (way * LINK.turns * u + t) + 0.8 * Math.sin(2.3 * u + 2.7 * t + b) + 0.5 * Math.sin(4.1 * u - 1.7 * t + c);
-    const lift = height * (0.86 + 0.14 * Math.sin(3 * u + 1.1 * t + d));
-    return [0.45 * lift * Math.cos(turn), lift * Math.sin(turn)];
+    return height * (0.86 + 0.14 * Math.sin(3 * u + 1.1 * t + d)) * Math.sin(turn);
   };
 };
 
@@ -84,7 +90,7 @@ const grow = async (img: HTMLImageElement) => {
   const fixed = 'fixed' in img.dataset; // le nom de l'écran d'entrée : de la pierre, il ne bouge pas
   const link = !fixed && !!img.closest('.chain a, .enter');
   const size = img.closest('.brand-chain') ? SMALL : 1;
-  const sway: Sway = fixed ? () => [0, 0] : link ? swim(img.width) : water(size);
+  const sway: Sway = fixed ? () => 0 : link ? swim(img.width) : water(size);
   const pad = link ? LINK.height + 4 : Math.ceil(3 * size);
   const edge = link ? GLITCH.shift + 4 : 0; // de la place à droite pour ce qui dépasse
   const canvas = Object.assign(document.createElement('canvas'), { width: w + edge * ratio, height: h + 2 * pad * ratio });
@@ -111,19 +117,20 @@ const grow = async (img: HTMLImageElement) => {
     ctx.putImageData(out, 0, 0);
   };
 
-  /** Recopie la chaîne par fines colonnes, chacune un peu déplacée. Les deux bouts ne bougent pas de côté. */
+  // Les endroits où les maillons s'articulent, d'un bout à l'autre de l'image.
+  const joints = [0, ...(fixed ? [] : JOINTS[/chain-(\d)-bare/.exec(img.src)?.[1] ?? ''] ?? []).map((x) => Math.round(x / bare.width * w)), w];
+
+  /** Recopie la chaîne maillon par maillon : chacun pivote d'un bloc sur ses voisins, sans se déformer. */
   const ripple = (c: CanvasRenderingContext2D, now: number, strength: number) => {
-    const move = (x: number) => {
-      const [side, lift] = sway(x / ratio, now);
-      return [side * strength * ratio * Math.min(1, x / w * 8, (1 - x / w) * 8), lift * strength * ratio];
-    };
     c.clearRect(0, 0, canvas.width, canvas.height);
-    let [shift, lift] = move(0);
-    for (let x = 0; x < w; x += 4) {
-      const [after, up] = move(Math.min(w, x + 4));
-      c.drawImage(chain, x - shift, 0, 4 + shift - after, h, x, pad * ratio + lift, 4, h);
-      [shift, lift] = [after, up];
+    const lifts = joints.map((x) => sway(x / ratio, now) * strength * ratio);
+    for (let i = 1; i < joints.length; i++) {
+      const [left, right] = [joints[i - 1], joints[i]];
+      const slope = (lifts[i] - lifts[i - 1]) / (right - left);
+      c.setTransform(1, slope, 0, 1, 0, pad * ratio + lifts[i - 1] - slope * left);
+      c.drawImage(chain, left, 0, right - left, h, left, 0, right - left, h);
     }
+    c.setTransform(1, 0, 0, 1, 0, 0);
   };
 
   // Le mirage : la chaîne en mouvement est peinte à part, puis recopiée ligne par ligne à travers l'air qui tremble.
