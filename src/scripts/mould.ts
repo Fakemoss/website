@@ -221,9 +221,9 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
     const cols = Math.ceil(width / CELL);
     const rows = Math.min(Math.ceil(document.documentElement.scrollHeight / CELL), 2000);
     let map = new Float32Array(cols * rows);
-    document.querySelectorAll('.top a, .title, summary, .cut, .prose, .label, .facts dt, .facts dd, main li, main p, .events *').forEach((el) => {
+    document.querySelectorAll('.top a, .title, summary, .cut, .prose, .label, .facts dt, .facts dd, main li, main p, .events *, figcaption, .door-word').forEach((el) => {
       if (!el.checkVisibility()) return; // dans un onglet fermé
-      const much = el.closest('.top, .title, summary, .cut') ? VEIL.stone : el.closest('.label, dt') ? VEIL.grey : VEIL.black;
+      const much = el.closest('.top, .title, summary, .cut') ? VEIL.stone : el.closest('.label, dt, figcaption') ? VEIL.grey : VEIL.black;
       const range = document.createRange();
       range.selectNodeContents(el);
       for (const box of range.getClientRects()) {

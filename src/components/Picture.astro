@@ -25,7 +25,7 @@ const props = (one: Image) => ({
         </button>
       </div>
     )
-    : <Img {...props(image)} loading="eager" fetchpriority="high" />}
+    : <div class="shot"><Img {...props(image)} loading="eager" fetchpriority="high" /></div>}
   {image.credit && <figcaption>{image.credit}</figcaption>}
   <slot />
 </figure>

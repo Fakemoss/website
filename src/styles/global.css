@@ -142,7 +142,8 @@ main > .works li:nth-child(3) { --turn: 5; }
 .columns { display: flex; flex-wrap: wrap-reverse; align-items: flex-end; gap: 32px 64px; margin-top: 24px; }
 .columns > * { flex: 1 1 320px; min-width: 0; }
 .columns .text { max-width: 560px; }
-.columns figure { max-width: 620px; margin: 0; background: var(--paper); } /* les photos sont un peu transparentes : la moisissure ne passe pas au travers */
+.columns figure { max-width: 620px; margin: 0; }
+.flip, .shot { background: var(--paper); } /* les photos sont un peu transparentes : la moisissure ne passe pas au travers */
 .columns figcaption { margin-top: 8px; font-size: 14px; color: var(--grey); }
 /* Toutes les photos au même format. Voile léger : le fond de la page passe à travers. */
 .columns figure img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; object-position: var(--focus, 50% 50%); opacity: calc(1 - var(--veil, 0.25)); }
