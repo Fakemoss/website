@@ -14,10 +14,8 @@ const gigs = [{ name: 'Next Dates', dates: site.upcoming }, { name: 'Past Dates'
 const schema = [website(site), artist(site), ...site.upcoming.filter((u) => u.confirmed && u.place && u.city).map(event)];
 ---
 <Base schema={schema}>
-  <details class="fold">
-    <summary><h2 data-stone><span class="line">Works</span></h2></summary>
-    <Works items={[first]} />
-  </details>
+  {/* Une seule œuvre pour l'instant : pas de menu « Works ». */}
+  <Works items={[first]} stone />
   {site.releases.length > 0 && (
     <details class="fold">
       <summary><h2 data-stone><span class="line">Releases</span></h2></summary>
