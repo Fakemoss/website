@@ -81,7 +81,16 @@ const letters = (el: HTMLElement, box: DOMRect, w: number, h: number, ratio: num
     const [x, y] = [left - box.left + PAD, top - box.top + PAD];
     ctx.beginPath();
     if (icon.dataset.shape === 'pause') { ctx.rect(x, y, width * 0.4, height); ctx.rect(x + width * 0.6, y, width * 0.4, height); }
-    else { ctx.moveTo(x, y); ctx.lineTo(x + width, y + height / 2); ctx.lineTo(x, y + height); }
+    else if (icon.dataset.shape === 'line') {
+      // Une bande de mousse aux bords irréguliers, plus fine aux deux bouts.
+      const edge = (px: number, k: number) => {
+        const lumps = Math.sin(px * 0.21 * k) * 0.5 + Math.sin(px * 0.083 * k + 2) * 0.7 + Math.sin(px * 0.47 * k + 1) * 0.3;
+        return height * (0.34 + lumps * 0.1) * Math.sqrt(clamp(Math.min(px, width - px) / 9));
+      };
+      ctx.moveTo(x, y + height / 2);
+      for (let px = 0; px <= width; px++) ctx.lineTo(x + px, y + height / 2 - edge(px, 1));
+      for (let px = width; px >= 0; px--) ctx.lineTo(x + px, y + height / 2 + edge(px, 1.3));
+    } else { ctx.moveTo(x, y); ctx.lineTo(x + width, y + height / 2); ctx.lineTo(x, y + height); }
     ctx.fill();
   }
   const { data } = ctx.getImageData(0, 0, w, h);
@@ -219,10 +228,11 @@ const carve = async (el: HTMLElement, box: DOMRect, w: number, h: number, ratio:
 /** `full` : la mousse couvre tout et suit la musique. `was` : où elle en était avant de retailler le texte. */
 const dress = async (el: HTMLElement, full: boolean, was: { time: number; goal: number }, valid: () => boolean) => {
   const box = el.getBoundingClientRect();
-  if (!box.width) return null;
+  if (!box.width) { el.querySelector(':scope > canvas')?.remove(); el.classList.remove('stone'); return null; } // caché : taillé quand il apparaît
   const ratio = 2;
   const [w, h] = [Math.ceil(box.width + 2 * PAD) * ratio, Math.ceil(box.height + 2 * PAD) * ratio];
   const { stone, moss, order } = await carve(el, box, w, h, ratio, full);
+  if (el.matches('.moss-line')) stone.fill(0); // pas de pierre dessous : rien avant que la mousse pousse
   if (!el.isConnected || !valid()) return null;
   const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h, ariaHidden: 'true' });
   Object.assign(canvas.style, { left: `${-PAD}px`, top: `${-PAD}px`, width: `${w / ratio}px`, height: `${h / ratio}px` });
@@ -257,14 +267,13 @@ const dress = async (el: HTMLElement, full: boolean, was: { time: number; goal: 
   const step = (now: number) => {
     const dt = Math.min(50, now - (last || now));
     last = now;
-    time = calm.matches ? goal : time + clamp(goal - time, -dt / FADE, dt / GROW);
+    time = calm.matches ? goal : time + clamp(goal - time, -dt / (full ? GROW : FADE), dt / GROW);
     paint(time);
     frame = time !== goal && canvas.isConnected ? requestAnimationFrame(step) : 0;
   };
   const go = (to: number) => { goal = to; if (!frame && time !== goal) { last = 0; frame = requestAnimationFrame(step); } };
   go(goal);
   return {
-    width: box.width,
     full,
     go,
     now: () => ({ time, goal }),
@@ -283,35 +292,39 @@ const make = async (el: HTMLElement) => {
   const music = () => Number(el.dataset.mossTime) || 0;
   let state: Awaited<ReturnType<typeof dress>> = null;
   let turn = 0;
+  let size = 0;
   const cut = async (full: boolean, was = { time: 0, goal: 0 }) => {
     const mine = ++turn;
+    size = el.getBoundingClientRect().width;
     const next = await dress(el, full, was, () => mine === turn);
     if (mine === turn) state = next;
   };
   // Le mot change (« Listen », « Pause ») : il est retaillé, avec sa mousse.
   el.addEventListener('stone:text', () => void cut(false, state?.now()));
   // La musique avance : la mousse gagne le titre. À la fin, elle se retire et la pierre redevient comme avant.
-  let wanted = false;
+  const line = el.matches('.moss-line');
+  let wanted = line; // la bande sous le titre suit toujours la musique
   let back = 0;
   el.addEventListener('stone:time', () => {
     const time = music();
     if (time) {
       clearTimeout(back);
       if (!wanted) { wanted = true; void cut(true).then(() => state?.go(music())); } else if (state?.full) state.go(time);
-    } else if (wanted) {
+    } else if (line) state?.go(0);
+    else if (wanted) {
       wanted = false;
       state?.go(0);
       back = window.setTimeout(() => void cut(false), FADE + 100);
     }
   });
-  wanted = music() > 0;
+  wanted = line || music() > 0;
   await cut(wanted, { time: music(), goal: music() });
   let rest = 0;
   const off = () => state?.set(false);
   // Au doigt, seulement sur les liens, et la mousse finit de pousser même si le toucher est bref.
   const on = (e: PointerEvent) => {
     const touch = e.pointerType === 'touch';
-    if (touch && !el.closest('a, summary')) return;
+    if (touch && !el.closest('a, button, summary')) return;
     clearTimeout(rest);
     state?.set(true, e.clientX - el.getBoundingClientRect().left);
     if (touch) rest = window.setTimeout(off, GROW + 500);
@@ -324,9 +337,9 @@ const make = async (el: HTMLElement) => {
   // Les lettres se replacent quand la page change de largeur.
   let wait = 0;
   new ResizeObserver(() => {
-    if (!state || Math.abs(el.getBoundingClientRect().width - state.width) < 1) return;
+    if (Math.abs(el.getBoundingClientRect().width - size) < 1) return;
     clearTimeout(wait);
-    wait = window.setTimeout(() => { if (el.isConnected && state) void cut(state.full, state.now()); }, 120);
+    wait = window.setTimeout(() => { if (el.isConnected) void cut(wanted, wanted ? { time: music(), goal: music() } : state?.now()); }, size ? 120 : 0);
   }).observe(el);
 };
 
