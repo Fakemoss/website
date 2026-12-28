@@ -132,7 +132,13 @@ main > .works li:nth-child(3) { --turn: 5; }
 .columns figcaption { margin-top: 8px; font-size: 14px; color: var(--grey); }
 /* Toutes les photos au même format. Voile léger : le fond de la page passe à travers. */
 .columns figure img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; object-position: var(--focus, 50% 50%); opacity: calc(1 - var(--veil, 0.25)); }
-.facts { margin-bottom: 24px; }
+.facts { display: grid; gap: 6px; margin: 0 0 32px; }
+.facts div { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); column-gap: 16px; align-items: baseline; }
+.facts dt { font-size: 15px; color: var(--grey); }
+.facts dd { margin: 0; text-wrap: balance; }
+.facts dd + dd { grid-column: 2; }
+.facts dd:only-child { grid-column: 1 / -1; }
+@media (max-width: 599px) { .facts div { grid-template-columns: 8.4em minmax(0, 1fr); column-gap: 12px; } .facts dt { font-size: 14px; } }
 .dates { margin-top: 24px; }
 .dates li { margin-top: 6px; }
 .prose a, .facts a, .dates a, .plain a { text-decoration-thickness: 1px; text-underline-offset: 4px; }
