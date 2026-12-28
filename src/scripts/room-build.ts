@@ -1,9 +1,13 @@
 // Construit les toilettes à partir du plan (room-map.ts) : murs, cabines, urinoirs, tuyaux, et leur lumière calculée une fois.
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
 import { AISLE, BASIN, BLOCK, EXITS, LOW, ROOM, ROW, SPEAKERS, STUB } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
+/** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée. */
+export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void }
+/** La cuvette où on peut tirer la chasse. */
+export interface Bowl { x: number; z: number; z0: number; z1: number; out: number; front: number; swirl: (progress: number, time: number) => void }
 interface Solid extends Wall { y0: number; y1: number }
 
 /** Morceaux de l'image des textures : x, y, largeur, hauteur, puis taille en mètres quand le motif se répète. */
@@ -25,7 +29,8 @@ const LIGHTS: { at: V; color: V; power: number }[] = [
 ];
 
 export function buildRoom(image: HTMLImageElement) {
-  const solids: Solid[] = [], walls: Wall[] = [], glow: Mesh[] = [];
+  const solids: Solid[] = [], walls: Wall[] = [], doors: Door[] = [];
+  let bowl: Bowl | undefined;
   const parts = new Map<Texture, { p: number[]; n: number[]; uv: number[]; c: number[] }>();
   const part = (t: Texture) => parts.get(t) ?? parts.set(t, { p: [], n: [], uv: [], c: [] }).get(t)!;
   const rgb = (hex: string) => { const c = new Color(hex); return [c.r, c.g, c.b]; };
@@ -110,16 +115,15 @@ export function buildRoom(image: HTMLImageElement) {
   box('brick', STUB.left, STUB.right, 0, LOW, STUB.z - STUB.thick / 2, STUB.z + STUB.thick / 2, { solid: true });
 
   // --- Une cabine : façade vers (nx), porte, cuvette au fond ---
-  const cabin = (front: number, back: number, z0: number, z1: number, open: boolean, hinge: 'near' | 'far') => {
+  const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean) => {
     const nx = Math.sign(front - back), mid = (z0 + z1) / 2, w = z1 - z0 - 0.18, wall = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const;
     const [f0, f1] = wall(front, front - nx * 0.06), [i0, i1] = wall(front, back);
     for (const z of [z0, z1 - 0.09]) box('plain', f0, f1, 0, LOW, z, z + 0.09, { tint: GREEN, solid: true });
     box('plain', f0, f1, LOW - 0.12, LOW, z0, z1, { tint: GREEN });
-    if (open) {
-      const hz = hinge === 'near' ? z0 + 0.09 : z1 - 0.09, [d0, d1] = wall(front, front + nx * w);
-      panel('door', (d0 + d1) / 2, hz - 0.02, 0, -1, w, 0.1, 2.08); panel('door', (d0 + d1) / 2, hz + 0.02, 0, 1, w, 0.1, 2.08);
-      walls.push({ x0: d0, x1: d1, z0: hz - 0.03, z1: hz + 0.03 });
-      solids.push({ x0: d0, x1: d1, y0: 0.1, y1: 2.08, z0: hz - 0.01, z1: hz + 0.01 });
+    const door: Door = { x: front - nx * 0.02, z: hinge === 'near' ? z0 + 0.09 : z1 - 0.09, width: w, out: nx, along: hinge === 'near' ? 1 : -1, mid, z0, z1, open: open ? 1 : 0, goal: open ? 1 : 0 };
+    doors.push(door);
+    if (free) {
+      door.turn = () => {}; // la porte elle-même est dessinée plus bas, une fois la lumière connue
       // la cuvette suspendue, la plaque, l'étagère
       const wx = back + nx * 0.02;
       panel('brick', wx, mid, nx, 0, z1 - z0, 0, LOW);
@@ -129,6 +133,7 @@ export function buildRoom(image: HTMLImageElement) {
       box('plain', ...wall(back + nx * 0.2, back + nx * 0.25), 0.3, 0.46, mid - 0.16, mid + 0.16, { tint: WHITE, shade: false });
       panel('plain', back + nx * 0.205, mid, nx, 0, 0.24, 0.82, 0.98, '#c9cec8');
       walls.push({ ...(([x0, x1]) => ({ x0, x1 }))(wall(back, back + nx * 0.66)), z0: mid - 0.2, z1: mid + 0.2 });
+      if (flush) bowl = { x: at, z: mid, z0, z1, out: nx, front, swirl: () => {} };
       // sur l'étagère : la poubelle, la brosse, le papier ; au mur, le distributeur
       box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
       shape('plain', new CylinderGeometry(0.045, 0.045, 0.12, 8, 1), move(back + nx * 0.1, 1.11, z0 + 0.2), WHITE); pipe([back + nx * 0.1, 1.15, z0 + 0.2], [back + nx * 0.1, 1.42, z0 + 0.2], 0.01, WHITE);
@@ -140,13 +145,13 @@ export function buildRoom(image: HTMLImageElement) {
       walls.push({ x0: i0, x1: i1, z0, z1 });
     }
   };
-  const cabins = (front: number, back: number, from: number, to: number, count: number, open: number[], hinge: 'near' | 'far') => {
+  const cabins = (front: number, back: number, from: number, to: number, count: number, { free, open, flush }: { free: number[]; open: number[]; flush: number }, hinge: 'near' | 'far') => {
     const step = (to - from) / count, [x0, x1] = [Math.min(front, back), Math.max(front, back)];
     for (let i = 0; i <= count; i++) box('plain', x0, x1, i === 0 || i === count ? 0 : 0.1, LOW, from + i * step - 0.025, from + i * step + 0.025, { tint: GREEN, solid: true });
-    for (let i = 0; i < count; i++) cabin(front, back, from + i * step, from + (i + 1) * step, open.includes(i), i === 0 ? hinge : 'far'); // sur le dessin, seule la première porte s'ouvre vers l'entrée
+    for (let i = 0; i < count; i++) cabin(front, back, from + i * step, from + (i + 1) * step, free.includes(i), open.includes(i), i === 0 ? hinge : 'far', i === flush); // sur le dessin, seule la première porte s'ouvre vers l'entrée
   };
-  cabins(BLOCK.right, BLOCK.left + 0.1, BLOCK.from + 0.05, BLOCK.to, BLOCK.cabins, BLOCK.open, 'near');
-  cabins(ROW.left, ROW.right, ROW.from, ROW.to, ROW.cabins, ROW.open, 'far');
+  cabins(BLOCK.right, BLOCK.left + 0.1, BLOCK.from + 0.05, BLOCK.to, BLOCK.cabins, BLOCK, 'near');
+  cabins(ROW.left, ROW.right, ROW.from, ROW.to, ROW.cabins, ROW, 'far');
   box('brick', BLOCK.left, BLOCK.left + 0.1, 0, LOW, BLOCK.from + 0.05, BLOCK.to, { solid: true });
   // la face vers le lavabo : le miroir est posé dessus dans room.ts
   box('plain', BLOCK.left, BLOCK.right, 0, LOW, BLOCK.from, BLOCK.from + 0.05, { tint: GREEN, solid: true });
@@ -248,13 +253,55 @@ export function buildRoom(image: HTMLImageElement) {
     Object.assign(map, { magFilter: NearestFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping, colorSpace: SRGBColorSpace });
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
-    group.add(new Mesh(g, new MeshBasicMaterial({ map, vertexColors: true, side: DoubleSide })));
+    group.add(Object.assign(new Mesh(g, new MeshBasicMaterial({ map, vertexColors: true, side: DoubleSide })), { name }));
   }
   // --- Les néons eux-mêmes ---
   for (const { at, color } of LIGHTS.slice(0, 8)) {
     const g = new CylinderGeometry(0.045, 0.045, 1.25, 6), mesh = new Mesh(g, new MeshBasicMaterial({ color: new Color(1.5 * color[0], 1.5 * color[1], 1.5 * color[2]) }));
-    mesh.rotation.x = Math.PI / 2; mesh.position.set(at[0], at[1] + 0.06, at[2]); glow.push(mesh); group.add(mesh);
+    mesh.rotation.x = Math.PI / 2; mesh.position.set(at[0], at[1] + 0.06, at[2]); group.add(mesh);
+  }
+  // --- Les portes qui s'ouvrent : leur lumière est calculée fermée et ouverte, puis mélangée en tournant ---
+  const paint = (group.children.find((m) => m.name === 'door') as Mesh).material;
+  for (const door of doors.filter((d) => d.turn)) {
+    const [w, low, high, t] = [door.width, 0.1, LOW - 0.12, 0.018], p: number[] = [], uv: number[] = [], n: V[] = [];
+    const side = (x0: number, x1: number, s0: number, s1: number, u0: number, u1: number, normal: V) => {
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+        const [k, y] = [(i + a) / 3, (j + b) / 5];
+        p.push(x0 + (x1 - x0) * k, low + (high - low) * y, s0 + (s1 - s0) * k); uv.push(u0 + (u1 - u0) * k, y); n.push(normal);
+      }
+    };
+    side(0, w, -t, -t, 0, 1, [0, 0, -1]); side(0, w, t, t, 0, 1, [0, 0, 1]); side(w, w, -t, t, 0.02, 0.06, [1, 0, 0]);
+    // direction de la porte : le long de la cloison fermée, vers le couloir ouverte
+    const angle = (open: number) => Math.atan2(-door.along * Math.cos((open * Math.PI) / 2), door.out * Math.sin((open * Math.PI) / 2));
+    const seen = [0, 1].map((open) => {
+      const [c, s] = [Math.cos(angle(open)), Math.sin(angle(open))], turn = ([x, y, z]: V): V => [x * c + z * s, y, -x * s + z * c];
+      return n.flatMap((normal, i) => { const [x, y, z] = turn([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]); return light([x + door.x, y, z + door.z], turn(normal)); });
+    });
+    const g = new BufferGeometry(), color = new BufferAttribute(new Float32Array(p.length), 3), mesh = new Mesh(g, paint);
+    g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', color);
+    mesh.position.set(door.x, 0, door.z); group.add(mesh);
+    door.turn = (open) => {
+      door.open = open; mesh.rotation.y = angle(open);
+      for (let i = 0; i < p.length; i++) color.array[i] = seen[0][i] + (seen[1][i] - seen[0][i]) * open;
+      color.needsUpdate = true;
+    };
+    door.turn(door.open);
+  }
+  // --- L'eau de la cuvette : elle tourne, descend, puis remonte ---
+  if (bowl) {
+    const b: Bowl = bowl, g = new CircleGeometry(0.125, 12).toNonIndexed(), shade = light([b.x, 0.4, b.z], [0, 1, 0]), c: number[] = [];
+    for (let i = 0; i < 36; i++) c.push(...[0.5, 0.72, 0.74].map((v, k) => v * shade[k] * (Math.floor(i / 3) % 4 === 0 && i % 3 !== 0 ? 1.7 : 1)));
+    g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
+    const still = new MeshBasicMaterial({ color: new Color(0.5 * shade[0], 0.7 * shade[1], 0.7 * shade[2]), side: DoubleSide }), wild = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
+    const water = new Mesh(g, still);
+    water.rotation.x = -Math.PI / 2; water.position.set(b.x, 0.375, b.z); group.add(water);
+    b.swirl = (progress, time) => {
+      const moving = progress > 0 && progress < 1, down = moving ? Math.min(1, progress / 0.25, (1 - progress) / 0.45) : 0;
+      water.material = moving ? wild : still;
+      water.rotation.z = moving ? time * 9 : 0;
+      water.position.y = 0.375 - down * 0.022 + (moving ? Math.sin(time * 23) * 0.004 : 0); water.scale.setScalar(1 - down * 0.25);
+    };
   }
   group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
-  return { group, walls };
+  return { group, walls, doors, bowl };
 }

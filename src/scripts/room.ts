@@ -2,14 +2,16 @@
 import { navigate } from 'astro:transitions/client';
 import { Color, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { buildRoom } from './room-build';
+import { buildRoom, type Bowl, type Door } from './room-build';
 import { BLOCK, EXITS, EYE, ROOM, SPEAKERS, START, levels } from './room-map';
 
-interface Config { tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string }
+interface Config { tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string } }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
 const BODY = 0.24; // rayon du corps
+const REACH = 1.35; // à cette distance, on peut toucher une porte
+const SWING = 0.9; // secondes pour ouvrir ou fermer
 const FADE = 10; // dernières secondes : néons et son baissent
 
 function enter(root: HTMLElement) {
@@ -17,7 +19,9 @@ function enter(root: HTMLElement) {
   const $ = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!;
   const stop = new AbortController(), { signal } = stop;
   const [canvas, gate, clock, leave, hint, pad, stick, black] = [root.querySelector('canvas')!, $('gate'), $('clock'), $('leave'), $('hint'), $('pad'), $('stick'), $('black')];
+  const act = $<HTMLButtonElement>('act');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowl: Bowl | undefined;
   let playing = false, over = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
@@ -56,9 +60,25 @@ function enter(root: HTMLElement) {
       void audio.play().catch(() => {});
     });
     void sound.resume();
+    if (config.flush) void fetch(config.flush).then((r) => r.arrayBuffer()).then((data) => sound!.decodeAudioData(data)).then((b) => { rush = b; }).catch(() => {});
+  };
+  // --- La chasse : une fois à la fois, plus faible de loin ---
+  let rush: AudioBuffer | undefined, water: { gain: GainNode; side: StereoPannerNode } | undefined;
+  const flush = { time: 0, length: 0 };
+  const pull = () => {
+    if (flush.length || !sound) return;
+    flush.time = 0; flush.length = Math.min(12, rush?.duration ?? 6);
+    if (!rush) return;
+    const source = sound.createBufferSource(), gain = sound.createGain(), side = sound.createStereoPanner();
+    source.buffer = rush; source.connect(gain).connect(side).connect(master!); source.start();
+    water = { gain, side }; hear(true);
   };
   const hear = (now = false) => {
     if (!sound) return;
+    if (water && bowl) {
+      const [dx, dz] = [bowl.x - me.x, bowl.z - me.z], far = Math.hypot(dx, dz);
+      water.gain.gain.setTargetAtTime(1 / (1 + far * far * 0.4), sound.currentTime, now ? 0.01 : 0.12); water.side.pan.setTargetAtTime(Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.75, sound.currentTime, 0.1);
+    }
     levels(me.x, me.z).forEach((level, i) => {
       const voice = voices[i];
       if (!voice) return;
@@ -98,9 +118,8 @@ function enter(root: HTMLElement) {
     eye.aspect = w / h; eye.fov = w > h ? 68 : 84; eye.updateProjectionMatrix();
   };
   addEventListener('resize', fit, { signal }); fit();
-  let walls: ReturnType<typeof buildRoom>['walls'] = [];
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); walls = room.walls; scene.add(room.group); });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowl } = room); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
   const keys = new Set<string>(), KEYS = { ahead: ['KeyW', 'ArrowUp'], behind: ['KeyS', 'ArrowDown'], west: ['KeyA'], east: ['KeyD'], turnWest: ['ArrowLeft'], turnEast: ['ArrowRight'] };
@@ -108,6 +127,7 @@ function enter(root: HTMLElement) {
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { if (playing) vanish(500); else if (!over) back(); return; }
     if (!playing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (['KeyE', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) touch(); return; }
     if (Object.values(KEYS).flat().includes(e.code)) { keys.add(e.code); e.preventDefault(); }
   }, { signal });
   addEventListener('keyup', (e) => keys.delete(e.code), { signal });
@@ -119,7 +139,7 @@ function enter(root: HTMLElement) {
   const place = () => { stick.style.transform = `translate(${Math.round((push.a * 34) / 4) * 4}px, ${Math.round((push.b * 34) / 4) * 4}px)`; };
   canvas.addEventListener('pointerdown', (e) => {
     if (!playing) return;
-    if (e.pointerType === 'mouse' && document.pointerLockElement !== canvas) lock();
+    if (e.pointerType === 'mouse') { if (document.pointerLockElement === canvas) touch(); else lock(); }
     if (e.pointerType !== 'mouse' && e.clientX < innerWidth * 0.45 && push.id < 0) {
       const r = pad.getBoundingClientRect(), [cx, cy] = [r.left + r.width / 2, r.top + r.height / 2], close = Math.hypot(e.clientX - cx, e.clientY - cy) < r.width * 0.75;
       Object.assign(push, { id: e.pointerId, x: close ? cx : e.clientX, y: close ? cy : e.clientY });
@@ -150,6 +170,52 @@ function enter(root: HTMLElement) {
       if (k === 0) me.x = w.x0 - BODY; else if (k === 1) me.x = w.x1 + BODY; else if (k === 2) me.z = w.z0 - BODY; else me.z = w.z1 + BODY;
     }
   };
+  /** Le bout de porte le plus proche du corps. */
+  const edge = (d: Door) => {
+    const a = (d.open * Math.PI) / 2, [ux, uz] = [d.out * Math.sin(a), d.along * Math.cos(a)], k = Math.max(0, Math.min(d.width, (me.x - d.x) * ux + (me.z - d.z) * uz));
+    const [x, z] = [me.x - d.x - ux * k, me.z - d.z - uz * k];
+    return { x, z, far: Math.hypot(x, z) };
+  };
+  const bump = () => { for (const d of doors) if (d.turn) { const e = edge(d); if (e.far < BODY && e.far > 1e-6) { me.x += (e.x / e.far) * (BODY - e.far); me.z += (e.z / e.far) * (BODY - e.far); } } };
+  /** Les portes tournent et poussent doucement le corps. S'il est coincé, elles attendent. */
+  const swing = (dt: number) => {
+    for (const d of doors) {
+      if (!d.turn || d.open === d.goal) continue;
+      const [was, x, z] = [d.open, me.x, me.z], step = (dt / SWING) * (0.35 + 1.3 * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, d.open))));
+      d.open = d.goal > was ? Math.min(d.goal, was + step) : Math.max(d.goal, was - step);
+      for (let i = 0; i < 4; i++) { bump(); collide(); }
+      if (edge(d).far < BODY - 0.03) { d.open = was; me.x = x; me.z = z; } else d.turn(d.open);
+    }
+  };
+
+  // --- Ce qu'on a devant soi : une porte ou la chasse ---
+  type Thing = { word: keyof Config['words']; door?: Door };
+  let facing: Thing | undefined;
+  const search = () => {
+    let best = 0.72;
+    facing = undefined;
+    const aim = (x: number, z: number, found: Thing) => {
+      const [dx, dz] = [x - me.x, z - me.z], far = Math.hypot(dx, dz), ahead = far < 0.05 ? 1 : (dx * Math.sin(me.turn) + dz * Math.cos(me.turn)) / far;
+      if (far < REACH && ahead - far * 0.06 > best) { best = ahead - far * 0.06; facing = found; }
+    };
+    for (const d of doors) {
+      if ((me.x - d.x) * d.out < 0 && (!d.turn || me.z < d.z0 || me.z > d.z1)) continue; // pas à travers les cloisons
+      const found = { word: !d.turn ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
+      aim(d.x, d.mid, found);
+      if (d.turn) aim(d.x + (d.out * Math.sin(a) * d.width) / 2, d.z + (d.along * Math.cos(a) * d.width) / 2, found);
+    }
+    if (bowl && !flush.length && (me.x - bowl.front) * bowl.out < 0 && me.z > bowl.z0 && me.z < bowl.z1) aim(bowl.x - bowl.out * 0.3, bowl.z, { word: 'flush' });
+    const now = facing as Thing | undefined, word = now ? config.words[now.word] : '';
+    act.classList.toggle('on', !!word);
+    if (word && act.textContent !== word) { act.textContent = word; act.classList.toggle('dim', now!.word === 'locked'); }
+  };
+  const touch = () => {
+    if (!playing || !facing) return;
+    if (facing.word === 'flush') pull();
+    else if (facing.door?.turn) facing.door.goal = facing.door.goal ? 0 : 1;
+    else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no'); }
+  };
+  act.addEventListener('click', () => { act.blur(); touch(); }, { signal });
   const speed = { ahead: 0, east: 0 };
   const walk = (dt: number) => {
     me.turn += (held(KEYS.turnEast) - held(KEYS.turnWest)) * 1.7 * dt;
@@ -158,7 +224,7 @@ function enter(root: HTMLElement) {
     ahead /= full; east /= full;
     speed.ahead += (ahead * PACE - speed.ahead) * ease; speed.east += (east * PACE - speed.east) * ease;
     const [s, c] = [Math.sin(me.turn), Math.cos(me.turn)], [x, z] = [me.x, me.z];
-    for (let i = 0; i < 2; i++) { me.x += ((s * speed.ahead + c * speed.east) * dt) / 2; me.z += ((c * speed.ahead - s * speed.east) * dt) / 2; collide(); }
+    for (let i = 0; i < 2; i++) { me.x += ((s * speed.ahead + c * speed.east) * dt) / 2; me.z += ((c * speed.ahead - s * speed.east) * dt) / 2; collide(); bump(); collide(); }
     const gone = Math.hypot(me.x - x, me.z - z);
     me.step += gone;
     // passer une porte vers l'extérieur, c'est partir
@@ -189,12 +255,14 @@ function enter(root: HTMLElement) {
     if (document.hidden) void sound?.suspend(); else void sound?.resume();
   }, { signal });
   const guard = setInterval(count, 500); // même si l'image est arrêtée, on sort à l'heure
-  let frame = 0, owed = 0;
+  let frame = 0;
   const draw = () => {
     frame = requestAnimationFrame(draw);
-    const dt = count() + owed;
-    owed = 0;
-    if (playing) { walk(Math.min(dt, 0.1)); hear(); }
+    const dt = count();
+    if (playing) {
+      walk(Math.min(dt, 0.1)); swing(Math.min(dt, 0.1)); hear(); search();
+      if (flush.length) { flush.time += dt; if (flush.time >= flush.length) flush.length = 0; bowl?.swirl(flush.length ? flush.time / flush.length : 1, flush.time); }
+    }
     eye.position.set(me.x, EYE + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
     eye.rotation.set(me.tilt, -me.turn, 0);
     mirror.visible = me.z < BLOCK.from;
@@ -207,7 +275,7 @@ function enter(root: HTMLElement) {
     if (playing || over) return;
     listen(); hear(true);
     gate.hidden = true;
-    for (const el of [clock, leave, hint]) el.hidden = false;
+    for (const el of [clock, leave, hint, act]) el.hidden = false;
     pad.hidden = !matchMedia('(any-pointer: coarse)').matches;
     if (matchMedia('(pointer: fine)').matches) lock();
     last = performance.now(); playing = true;
@@ -221,7 +289,7 @@ function enter(root: HTMLElement) {
     void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, flush, facing: () => facing?.word, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 

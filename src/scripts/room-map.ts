@@ -7,10 +7,11 @@ export const START = { x: 4.9, z: 0.9, turn: 0 };
 
 /** Allée des urinoirs : cinq de chaque côté, la porte au portrait au bout. */
 export const AISLE = { left: 0, right: 2, from: 3.6, to: 8.4, urinals: 5 };
-/** Bloc du milieu : cinq cabines côté couloir, la première et la troisième ouvertes, la dernière fermée, le miroir face au lavabo. */
-export const BLOCK = { left: 2, right: 3.7, from: 3.6, to: 8.4, cabins: 5, open: [0, 2] };
-/** Longue rangée de droite, trois cabines ouvertes, dont la dernière. On peut entrer dans toutes les cabines ouvertes. */
-export const ROW = { left: 6.2, right: 7.8, from: 2, to: 9.6, cabins: 8, open: [1, 4, 7] };
+/** Bloc du milieu : cinq cabines côté couloir, et le miroir face au lavabo.
+ *  `free` : les portes qu'on peut ouvrir et fermer, les autres sont verrouillées. `open` : celles déjà ouvertes en entrant. `flush` : la cabine où on peut tirer la chasse (-1 : aucune). */
+export const BLOCK = { left: 2, right: 3.7, from: 3.6, to: 8.4, cabins: 5, free: [0, 2], open: [0], flush: 0 };
+/** Longue rangée de droite, mêmes réglages. */
+export const ROW = { left: 6.2, right: 7.8, from: 2, to: 9.6, cabins: 8, free: [1, 4, 7], open: [1, 7], flush: -1 };
 export const BASIN = { x: 1.55, z: 1.75, radius: 0.62 };
 /** Les deux passages vers l'extérieur : la porte du club et le rideau violet. Les franchir ramène à la page précédente. */
 export const EXITS = [{ x: 5.1, width: 1.05, out: -1 }, { x: 4.85, width: 1.15, out: 1 }];

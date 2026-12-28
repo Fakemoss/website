@@ -67,6 +67,7 @@ La chaîne, en marbre blanc, apparaît nue, puis se couvre lentement de mousse. 
 « Enter », sous la photo de One Night Only, ouvre `/work/one-night-only/enter/` : on marche dans les toilettes à la première personne pendant cinq minutes, puis on revient à la page précédente. Franchir la porte du club ou le rideau violet, « Leave » et Échap font partir avant.
 
 - **Textes, durée et pistes :** `room` dans `site.json`. Les quatre MP3 vont dans `public/audio/`, dans l'ordre des enceintes 1 à 4. Une piste absente reste muette, une piste courte recommence.
+- **Portes et chasse :** près d'une porte, « Open », « Close » ou « Locked » apparaît (clic, touche E ou doigt). Le son de la chasse est `room.flush`. Les portes libres et la cabine à chasse se choisissent dans le plan (`free`, `open`, `flush`).
 - **Plan :** `src/scripts/room-map.ts`, en mètres : cabines ouvertes, enceintes, et la zone où chaque piste s'entend (`reach`).
 - **Dessin et lumière :** `room-build.ts`, avec les textures de `src/assets/room/room.png`. Marche, son et timer : `room.ts`. La bibliothèque `three` n'est chargée que sur cette page.
 

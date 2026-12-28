@@ -8,12 +8,13 @@ const { room } = await getSite();
 const back = '/work/one-night-only/';
 ---
 <Base title="One Night Only" noindex bare>
-  <div class="rest room" data-room={JSON.stringify({ tracks: room.tracks.map(audio), image, back, minutes: room.minutes, error: room.error })}>
+  <div class="rest room" data-room={JSON.stringify({ tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), words: room.words, error: room.error })}>
     <h1 class="sr">One Night Only</h1>
     <canvas role="img" aria-label={room.alt}></canvas>
     <p class="room-clock" data-clock role="timer" aria-live="off" hidden>{room.minutes}:00</p>
     <button class="room-leave" type="button" data-leave hidden>{room.leave}</button>
     <p class="room-hint" data-hint hidden><span class="by-mouse">{room.hint}</span><span class="by-touch">{room.hintTouch}</span></p>
+    <button class="room-act" type="button" tabindex="-1" data-act hidden></button>
     <div class="room-pad" data-pad aria-hidden="true" hidden><i data-stick></i></div>
     <section class="room-gate" data-gate role="dialog" aria-modal="true" aria-label={room.name}>
       <div class="warning room-box">
@@ -46,6 +47,13 @@ const back = '/work/one-night-only/';
   .room-leave:hover { color: #fff; opacity: 1; }
   .room-hint { left: 16px; right: 16px; bottom: calc(26px + env(safe-area-inset-bottom)); text-align: center; font-size: 24px; pointer-events: none; transition: opacity 1.2s 1.5s; }
   .room-hint.off { opacity: 0; }
+  .room-act { position: absolute; left: 50%; top: 56%; transform: translateX(-50%); min-width: 88px; min-height: 44px; padding: 0 12px; color: #eef2e6; font: inherit; font-size: 24px; text-shadow: 2px 2px 0 #0b1f15; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+  .room-act.on { opacity: 0.9; pointer-events: auto; }
+  .room-act.on.dim { opacity: 0.55; }
+  .room-act:hover { color: #fff; }
+  .room-act.no { animation: room-no 0.3s steps(1); }
+  @keyframes room-no { 0%, 50% { margin-left: -4px; } 25%, 75% { margin-left: 4px; } 100% { margin-left: 0; } }
+  @media (prefers-reduced-motion: reduce) { .room-act.no { animation: none; } }
   .by-touch { display: none; }
   .room-pad { position: absolute; left: calc(26px + env(safe-area-inset-left)); bottom: calc(34px + env(safe-area-inset-bottom)); width: 116px; height: 116px; pointer-events: none; opacity: 0.6; background: #eef2e6; clip-path: polygon(32px 0, 84px 0, 84px 4px, 100px 4px, 100px 16px, 112px 16px, 112px 32px, 116px 32px, 116px 84px, 112px 84px, 112px 100px, 100px 100px, 100px 112px, 84px 112px, 84px 116px, 32px 116px, 32px 112px, 16px 112px, 16px 100px, 4px 100px, 4px 84px, 0 84px, 0 32px, 4px 32px, 4px 16px, 16px 16px, 16px 4px, 32px 4px); }
   .room-pad::before { content: ''; position: absolute; inset: 4px; background: #14432c; clip-path: polygon(29px 0, 79px 0, 79px 4px, 95px 4px, 95px 13px, 104px 13px, 104px 29px, 108px 29px, 108px 79px, 104px 79px, 104px 95px, 95px 95px, 95px 104px, 79px 104px, 79px 108px, 29px 108px, 29px 104px, 13px 104px, 13px 95px, 4px 95px, 4px 79px, 0 79px, 0 29px, 4px 29px, 4px 13px, 13px 13px, 13px 4px, 29px 4px); }
