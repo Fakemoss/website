@@ -1,14 +1,13 @@
 :root {
-  --paper: #c6cbbc; /* la couleur moyenne du béton */
-  --wall: var(--paper) url('../assets/beton.webp') 50% 0 / 1100px;
+  --paper: #d0dbc4;
   --ink: #000;
-  --grey: #4a4a4a;
+  --grey: #505050;
   --font: 'Libre Franklin Variable', 'Helvetica Neue', Arial, sans-serif;
   color-scheme: light;
 }
 *, *::before, *::after { box-sizing: border-box; }
-html { background: var(--wall); -webkit-text-size-adjust: 100%; }
-/* Le vert qui gagne le béton (scripts/wall.ts). */
+html { background: var(--paper); -webkit-text-size-adjust: 100%; }
+/* Le mur qui remonte sous la page (scripts/wall.ts). */
 .wall { position: absolute; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; }
 .wall canvas { position: absolute; left: 0; top: 0; }
 @media print { .wall { display: none; } }
@@ -137,7 +136,7 @@ main > .works li:nth-child(3) { --turn: 5; }
 .columns { display: flex; flex-wrap: wrap-reverse; align-items: flex-end; gap: 32px 64px; margin-top: 24px; }
 .columns > * { flex: 1 1 320px; min-width: 0; }
 .columns .text { max-width: 560px; }
-.columns figure { max-width: 620px; margin: 0; }
+.columns figure { max-width: 620px; margin: 0; background: var(--paper); } /* les photos sont un peu transparentes : le mur ne passe pas au travers */
 .columns figcaption { margin-top: 8px; font-size: 14px; color: var(--grey); }
 /* Toutes les photos au même format. Voile léger : le fond de la page passe à travers. */
 .columns figure img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; object-position: var(--focus, 50% 50%); opacity: calc(1 - var(--veil, 0.25)); }
@@ -167,7 +166,7 @@ main > .works li:nth-child(3) { --turn: 5; }
 .events h3 { margin: 0 0 6px; font-size: 18px; font-weight: 700; font-style: italic; }
 .events .label { margin: 0; }
 
-.player { position: sticky; z-index: 1; bottom: 0; overflow-x: clip; border-top: 1px solid rgb(0 0 0 / 0.25); background: var(--wall); }
+.player { position: sticky; z-index: 1; bottom: 0; overflow-x: clip; border-top: 1px solid rgb(0 0 0 / 0.25); background: var(--paper); }
 .player[hidden], .player [hidden] { display: none; }
 .player .moss-line { top: -5px; bottom: auto; }
 .player .seek { top: -14px; bottom: auto; }
