@@ -3,11 +3,13 @@
 // Il reste en place quand on change de page, pour que la musique continue.
 ---
 <section class="player" id="player" aria-label="Player" hidden>
+  <span class="moss-line" aria-hidden="true" data-stone data-moss-time><i data-shape="line"></i></span>
+  <input class="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the track" data-seek />
   <div class="bar">
-    <a href="/" data-player-title></a>
-    <button class="listen" type="button" data-player-toggle></button>
-    <button class="listen" type="button" data-player-tracks aria-expanded="true">Hide tracks</button>
-    <button class="listen" type="button" data-player-close>Close</button>
+    <a href="/" data-player-title><span class="cut" data-stone data-word></span></a>
+    <button class="listen" type="button" data-player-toggle><span class="cut" data-stone><i data-shape="play"></i><span data-word>Play</span></span><span data-time></span></button>
+    <button class="listen" type="button" data-player-tracks aria-expanded="true"><span class="cut" data-stone data-word>Hide tracks</span></button>
+    <button class="listen" type="button" data-player-close><span class="cut" data-stone>Close</span></button>
   </div>
   <div class="frame" data-player-frame></div>
 </section>
@@ -18,6 +20,7 @@
   interface Widget {
     bind(event: string, fn: (e: { currentPosition: number }) => void): void;
     toggle(): void;
+    seekTo(ms: number): void;
     getDuration(fn: (ms: number) => void): void;
   }
   type Api = { Widget: ((frame: HTMLIFrameElement) => Widget) & { Events: Record<string, string> } };
@@ -27,7 +30,7 @@
   const frame = part('frame');
 
   let current = '';
-  let controls: { toggle(): void } | null = null;
+  let controls: { toggle(): void; seek(ms: number): void } | null = null;
   let state: 'loading' | 'playing' | 'paused' | 'error' = 'loading';
   let position = 0;
   let duration = 0;
@@ -48,27 +51,50 @@
     return h ? `${h}:${String(m).padStart(2, '0')}:${seconds}` : `${m}:${seconds}`;
   };
 
+  /** Change un mot en marbre ; il est retaillé par scripts/stone.ts. */
+  const write = (area: Element, text: string, shape = '') => {
+    const word = area.querySelector('[data-word]')!;
+    const icon = area.querySelector<HTMLElement>('[data-shape]');
+    if (word.textContent === text && (!icon || icon.dataset.shape === shape)) return;
+    word.textContent = text;
+    if (icon) icon.dataset.shape = shape;
+    word.closest('[data-stone]')!.dispatchEvent(new Event('stone:text'));
+  };
+
   function draw() {
     const verb = state === 'error' ? 'Unavailable' : state === 'loading' ? 'Loading' : state === 'playing' ? 'Pause' : 'Play';
-    const label = verb + (duration ? ` ${clock(position)} / ${clock(duration)}` : '');
+    const time = duration ? ` ${clock(position)} / ${clock(duration)}` : '';
     const width = `${(progress * 100).toFixed(2)}%`;
     document.querySelectorAll<HTMLElement>('[data-play]').forEach((el) => {
-      el.querySelector('[data-label]')!.textContent = el.dataset.play === current ? label : el.dataset.text!;
-      el.toggleAttribute('data-playing', el.dataset.play === current && state === 'playing');
+      const mine = el.dataset.play === current && state !== 'loading';
+      el.querySelector('[data-time]')!.textContent = mine ? time : '';
+      write(el, mine ? verb : el.dataset.text!, mine && state === 'playing' ? 'pause' : 'play');
     });
     document.querySelectorAll<HTMLElement>('[data-progress]').forEach((el) => {
-      el.style.setProperty('--p', current.startsWith(`${el.dataset.progress}:`) ? width : '0%');
+      const mine = current.startsWith(`${el.dataset.progress}:`);
+      el.style.setProperty('--p', mine ? width : '0%');
     });
     // Un MP3 se commande depuis son lien ; la barre n'apparaît que si ce lien n'est plus dans la page.
     const inline = current.endsWith(':file') && [...document.querySelectorAll<HTMLElement>('[data-play]')].some((el) => el.dataset.play === current && el.getClientRects().length);
     player.hidden = !current || !!inline;
-    player.style.setProperty('--p', width);
-    part('toggle').textContent = label;
+    write(part('toggle'), verb, state === 'playing' ? 'pause' : 'play');
+    part('toggle').querySelector('[data-time]')!.textContent = time;
+    // La mousse montre le temps, sous le titre de l'œuvre et en haut de la barre ; on peut cliquer dessus pour se déplacer.
+    const here = (slug?: string) => !slug || current.startsWith(`${slug}:`);
+    document.querySelectorAll<HTMLElement>('[data-moss-time]').forEach((el) => {
+      el.dataset.mossTime = String(here(el.dataset.progress) ? progress : 0);
+      el.dispatchEvent(new Event('stone:time'));
+    });
+    document.querySelectorAll<HTMLInputElement>('[data-seek]').forEach((el) => {
+      el.hidden = !current || !duration || !here(el.dataset.seek);
+      el.value = String(Math.round(progress * 1000));
+      el.setAttribute('aria-valuetext', `${clock(position)} of ${clock(duration)}`);
+    });
   }
 
   function showTracks(show: boolean) {
     frame.classList.toggle('closed', !show);
-    part('tracks').textContent = show ? 'Hide tracks' : 'Show tracks';
+    write(part('tracks'), show ? 'Hide tracks' : 'Show tracks');
     part('tracks').setAttribute('aria-expanded', String(show));
   }
 
@@ -85,7 +111,7 @@
   function openFile(link: HTMLAnchorElement) {
     const audio = document.createElement('audio');
     audio.src = link.href;
-    controls = { toggle: () => { if (audio.paused) void audio.play().catch(() => {}); else audio.pause(); } };
+    controls = { toggle: () => { if (audio.paused) void audio.play().catch(() => {}); else audio.pause(); }, seek: (ms) => { audio.currentTime = ms / 1000; } };
     const update = () => {
       if (!audio.isConnected) return;
       state = audio.paused ? 'paused' : 'playing';
@@ -94,7 +120,7 @@
       progress = duration ? position / duration : 0;
       draw();
     };
-    ['play', 'pause', 'timeupdate', 'loadedmetadata'].forEach((type) => audio.addEventListener(type, update));
+    ['play', 'pause', 'timeupdate', 'seeking', 'loadedmetadata'].forEach((type) => audio.addEventListener(type, update));
     audio.addEventListener('ended', () => { if (audio.isConnected) close(); });
     audio.addEventListener('error', () => { if (audio.isConnected) { state = 'error'; draw(); } });
     frame.append(audio);
@@ -106,7 +132,7 @@
     current = link.dataset.play!;
     const id = current;
     const title = part<HTMLAnchorElement>('title');
-    title.textContent = link.dataset.title!;
+    write(title, link.dataset.title!);
     title.href = link.dataset.page!;
     const isFile = link.dataset.kind === 'file';
     part('tracks').hidden = isFile;
@@ -126,7 +152,7 @@
       const E = SC.Widget.Events;
       const on = (event: string, fn: (e: { currentPosition: number }) => void) =>
         w.bind(event, (e) => { if (iframe.isConnected) { fn(e); draw(); } });
-      controls = w;
+      controls = { toggle: () => w.toggle(), seek: (ms) => w.seekTo(ms) };
       on(E.READY, () => { if (state === 'loading') state = 'paused'; });
       on(E.PLAY, () => { state = 'playing'; w.getDuration((ms) => { if (iframe.isConnected) { duration = ms; draw(); } }); });
       on(E.PAUSE, () => { state = 'paused'; });
@@ -136,6 +162,15 @@
       if (current === id && iframe.isConnected) { state = 'paused'; draw(); }
     }
   }
+
+  document.addEventListener('input', (e) => {
+    const bar = e.target as HTMLInputElement;
+    if (!bar.matches('[data-seek]') || !controls || !duration) return;
+    progress = Number(bar.value) / 1000;
+    position = progress * duration;
+    controls.seek(position);
+    draw();
+  });
 
   document.addEventListener('click', (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;

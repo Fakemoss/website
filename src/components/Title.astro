@@ -4,5 +4,9 @@ import Chain from './Chain.astro';
 interface Props { progress?: string }
 const { progress } = Astro.props;
 ---
-<h1 class="title" data-stone><span class="line" data-progress={progress}><slot /></span></h1>
+<div class="head">
+  <h1 class="title" data-stone><span class="line" data-progress={progress}><slot /></span></h1>
+  {progress && <span class="moss-line" aria-hidden="true" data-stone data-moss-time data-progress={progress}><i data-shape="line"></i></span>}
+  {progress && <input class="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the track" data-seek={progress} hidden />}
+</div>
 <Chain />

@@ -10,5 +10,5 @@ const sources = [
 ];
 ---
 {sources.map((s) => (
-  <a class="listen" href={s.href} data-play={s.id} data-kind={s.kind} data-title={work.title} data-page={`/work/${work.slug}/`} data-text={s.label}><span data-label>{s.label}</span><span class="sr">: {work.title}</span></a>
+  <a class="listen" href={s.href} data-play={s.id} data-kind={s.kind} data-title={work.title} data-page={`/work/${work.slug}/`} data-text={s.label}><span class="cut" data-stone><i data-shape="play"></i><span data-word>{s.label}</span></span><span data-time></span><span class="sr">: {work.title}</span></a>
 ))}
