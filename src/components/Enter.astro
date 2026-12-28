@@ -5,11 +5,15 @@ import '@fontsource/jersey-10/latin-400.css'; // les pixels de Mors, comme sur /
 import bare from '../assets/chains-moss/chain-2-bare.webp';
 import moss from '../assets/chains-moss/chain-2-moss.webp';
 import growth from '../assets/chains-moss/chain-2-growth.webp';
+// Le nom, taillé dans le même marbre : une image. À refaire si le nom change.
+import nameBare from '../assets/enter/name-bare.webp';
+import nameMoss from '../assets/enter/name-moss.webp';
+import nameGrowth from '../assets/enter/name-growth.webp';
 interface Props { name: string }
 const { name } = Astro.props;
 ---
 <dialog class="enter" aria-label={name}>
-  <p class="enter-name" aria-hidden="true">{name}</p>
+  <p class="enter-name" aria-hidden="true"><img data-src={nameBare.src} data-moss={nameMoss.src} data-growth={nameGrowth.src} data-duration="14000" data-ratio={nameBare.width / nameBare.height} data-fixed alt={name} /></p>
   <div class="enter-chain" aria-hidden="true"><img data-src={bare.src} data-moss={moss.src} data-growth={growth.src} data-duration="14000" data-ratio={bare.width / bare.height} alt="" /></div>
   <button type="button"><span class="enter-key">Enter</span><span class="enter-tap">Tap to enter</span></button>
 </dialog>
@@ -19,11 +23,13 @@ const { name } = Astro.props;
     // Nouvelle visite : arrivée par un lien extérieur ou par l'adresse (comme dans BrandChain.astro).
     const arrived = performance.getEntriesByType('navigation')[0]?.type === 'navigate' && !document.referrer.startsWith(`${location.origin}/`);
     if (!arrived || !screen.showModal) return screen.remove();
-    const img = screen.querySelector('img');
-    img.width = innerWidth < 600 ? 290 : 460;
-    img.height = Math.round(img.width / img.dataset.ratio);
-    img.parentElement.style.width = `${img.width}px`; // reste centrée même quand l'image décroche
-    img.src = img.dataset.src;
+    const widths = [Math.min(Math.max(innerWidth * 0.32, 234), 361), innerWidth < 600 ? 290 : 460]; // le nom, puis la chaîne
+    screen.querySelectorAll('img').forEach((img, i) => {
+      img.width = Math.round(widths[i]);
+      img.height = Math.round(img.width / img.dataset.ratio);
+      img.parentElement.style.width = `${img.width}px`; // reste centrée même quand l'image décroche
+      img.src = img.dataset.src;
+    });
     const bar = document.querySelector('meta[name="theme-color"]'); // la barre du navigateur, sur téléphone
     const paper = bar.content;
     bar.content = '#080a07';
@@ -45,8 +51,8 @@ const { name } = Astro.props;
   .enter::backdrop { background: none; }
   .enter.leave { opacity: 0; }
   .enter-name { font-size: clamp(44px, 6vw, 68px); line-height: 1; font-weight: 700; font-style: italic; letter-spacing: -0.02em; animation: enter-in 1.4s 0.3s both; }
-  .enter-chain { margin-top: 20px; animation: enter-in 1.4s 0.1s both; }
-  .enter-chain :global(:is(img, canvas)) { display: block; max-width: none; }
+  .enter-chain { margin-top: 6px; animation: enter-in 1.4s 0.1s both; }
+  .enter :global(:is(img, canvas)) { display: block; max-width: none; }
   button { margin-top: 48px; padding: 10px 16px; font: 27px/1 'Jersey 10', monospace; letter-spacing: 0.02em; animation: enter-in 0.8s 1.5s both, enter-pulse 2.2s 2.3s ease-in-out infinite alternate; }
   button::after { content: ''; position: absolute; inset: 0; } /* tout l'écran est cliquable */
   button:hover { color: inherit; }
