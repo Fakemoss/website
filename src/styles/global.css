@@ -1,13 +1,14 @@
 :root {
-  --paper: #d0dbc4;
+  --paper: #d0dbc4; /* la couleur moyenne du béton */
+  --wall: var(--paper) url('../assets/beton.webp') 50% 0 / 1100px;
   --ink: #000;
   --grey: #5c5c5c;
   --font: 'Libre Franklin Variable', 'Helvetica Neue', Arial, sans-serif;
   color-scheme: light;
 }
 *, *::before, *::after { box-sizing: border-box; }
-html { background: var(--paper); -webkit-text-size-adjust: 100%; }
-body { min-height: 100vh; min-height: 100dvh; margin: 0; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 17px/1.5 var(--font); overflow-wrap: break-word; }
+html { background: var(--wall); -webkit-text-size-adjust: 100%; }
+body { min-height: 100vh; min-height: 100dvh; margin: 0; display: flex; flex-direction: column; color: var(--ink); font: 17px/1.5 var(--font); overflow-wrap: break-word; }
 a { color: inherit; }
 a:hover, button:hover { color: var(--grey); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
@@ -162,7 +163,7 @@ main > .works li:nth-child(3) { --turn: 5; }
 .events h3 { margin: 0 0 6px; font-size: 18px; font-weight: 700; font-style: italic; }
 .events .label { margin: 0; }
 
-.player { position: sticky; z-index: 1; bottom: 0; overflow-x: clip; border-top: 1px solid rgb(0 0 0 / 0.25); background: var(--paper); }
+.player { position: sticky; z-index: 1; bottom: 0; overflow-x: clip; border-top: 1px solid rgb(0 0 0 / 0.25); background: var(--wall); }
 .player[hidden], .player [hidden] { display: none; }
 .player .moss-line { top: -5px; bottom: auto; }
 .player .seek { top: -14px; bottom: auto; }
