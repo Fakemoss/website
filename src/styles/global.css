@@ -97,7 +97,7 @@ ul + .chain, .fold + .chain, .prose + .chain { margin-block: 20px; }
 a.listen { display: inline-flex; align-items: center; text-decoration: none; }
 .works b { font-weight: 700; }
 .works br { display: none; }
-@media (max-width: 599px) { main > .works br { display: inline; } } /* accueil sur téléphone : les années sous le titre */
+@media (max-width: 599px) { main > .chain + .works br { display: inline; } } /* accueil sur téléphone : les années sous le titre */
 .nowrap { white-space: nowrap; }
 .listen, .note { font-size: 16px; color: var(--grey); }
 .listen { min-height: 44px; color: var(--grey); font-variant-numeric: tabular-nums; }
@@ -125,13 +125,14 @@ a.listen { display: inline-flex; align-items: center; text-decoration: none; }
 @media (prefers-reduced-motion: no-preference) {
   :is(.fold:not([open]) summary, main > .works a):not(:hover) .line { background-image: linear-gradient(currentColor, currentColor), linear-gradient(var(--rule), var(--rule)); animation: rule-pulse 2.2s calc(var(--turn, 0) * 0.55s) ease-in-out infinite alternate; }
 }
-.fold:nth-of-type(2) { --turn: 1; }
-.fold:nth-of-type(3) { --turn: 2; }
+.fold:nth-of-type(1) { --turn: 1; }
+.fold:nth-of-type(2) { --turn: 2; }
 main > .works li:nth-child(1) { --turn: 3; }
 main > .works li:nth-child(2) { --turn: 4; }
 main > .works li:nth-child(3) { --turn: 5; }
-.fold:nth-of-type(4) { --turn: 6; }
-.fold:nth-of-type(5) { --turn: 7; }
+main > .works:has(+ .fold) li { --turn: 0; }
+.fold:nth-of-type(3) { --turn: 6; }
+.fold:nth-of-type(4) { --turn: 7; }
 .fold .works, .fold .plain { padding-left: 24px; }
 .fold .plain { padding-block: 2px 12px; }
 .fold .plain li + li { margin-top: 6px; }
