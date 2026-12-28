@@ -280,7 +280,7 @@ const dress = async (el: HTMLElement, full: boolean, was: Was, valid: () => bool
       if (i / falling.length >= much) return;
       const k = (now / g.period + g.offset) % 1;
       const y = (PAD + box.height * (0.45 + 0.3 * g.y) + k ** 1.6 * (PAD + box.height * 0.2)) * ratio;
-      ctx.fillStyle = `rgb(150 138 112 / ${(Math.min(1, k * 5) * (1 - k)).toFixed(2)})`;
+      ctx.fillStyle = `rgb(138 136 128 / ${(Math.min(1, k * 5) * (1 - k)).toFixed(2)})`;
       ctx.fillRect(Math.round((PAD + g.x * box.width) * ratio), Math.round(y), 1.4, 1.4);
     });
   };

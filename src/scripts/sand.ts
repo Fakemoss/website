@@ -1,6 +1,7 @@
-// La pierre et sa mousse qui s'effritent en sable clair : pour les chaînes (moss.ts) et les textes en marbre (stone.ts).
+// La pierre et sa mousse qui s'effritent en sable gris clair : pour les chaînes (moss.ts) et les textes en marbre (stone.ts).
 /** loose : part des grains qui s'écartent ; far : de combien, en px ; fill : densité ; worn : usure par endroits ; under : ce qu'il reste de pierre dessous ; drop : chute de ceux qui tombent, en px. */
 export const SAND = { loose: 0.16, far: 5, fill: 0.8, worn: 0.55, under: 0.34, drop: 26 };
+const TINT = [0.985, 0.972, 0.94]; // gris clair, à peine chaud
 
 /** Bruit doux entre -1 et 1, qui varie selon la position et le temps. */
 export const drift = () => {
@@ -33,7 +34,7 @@ export const decay = (from: Uint8ClampedArray, to: Uint8ClampedArray, order: Uin
       const light = (0.3 * to[p] + 0.55 * to[p + 1] + 0.15 * to[p + 2]) * fluff;
       // Ce qui est vert, ou dépasse de la pierre, est de la mousse.
       const moss = Math.min(1, Math.max(1 - from[p + 3] / 255, (Math.max(to[p], to[p + 1]) - to[p + 2] - 14) / 30, 0));
-      [1, 0.98, 0.9].forEach((tint, c) => { pale[p + c] = to[p + c] * (1 - moss) + (92 + light * 0.85) * tint * moss; });
+      [0.99, 0.98, 0.94].forEach((tint, c) => { pale[p + c] = to[p + c] * (1 - moss) + (92 + light * 0.85) * tint * moss; });
       pale[p + 3] = to[p + 3];
     }
     // Les grains libres viennent d'un peu plus haut ou d'à côté ; les autres bougent à peine.
@@ -47,7 +48,7 @@ export const decay = (from: Uint8ClampedArray, to: Uint8ClampedArray, order: Uin
     const under = from[p + 3] / 255 * (look.under - 0.3 * Math.max(0, wide)); // ce qu'il reste de la pierre sous les grains
     const stone = solid > 0.3 ? (from[q] + from[q + 1] + from[q + 2]) / 3 : 190;
     const shade = (28 + stone * 0.9) * (0.86 + 0.28 * dice[d + 4]);
-    [1.03, 0.98, 0.87].forEach((tint, c) => { sand[p + c] = shade * tint; });
+    TINT.forEach((tint, c) => { sand[p + c] = shade * tint; });
     sand[p + 3] = 255 * Math.max(there * Math.max(0.35, solid), under);
     late[p / 4] = Math.min(1, Math.max(0, 0.3 * (q < 0 ? 1 : order[q] / 255) + 0.24 + 0.36 * wide + 0.32 * dice[d + 4]));
   }
