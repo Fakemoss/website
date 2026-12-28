@@ -1,9 +1,9 @@
 // La mousse qui gagne lentement les chaînes puis tombe en sable avec la pierre, et le courant qui les fait bouger comme sous l'eau (Chain.astro et BrandChain.astro).
 import { rot as site } from './level';
+import { decay, drift, SAND } from './sand';
 const DURATION = 120000; // temps pour que la mousse couvre la chaîne, en ms
 const ROT = { from: 90000, lasts: 120000 }; // puis elle pâlit, et la chaîne devient du sable qui garde sa forme : début et durée, en ms
 const ENTRY = { from: 4500, lasts: 11500 }; // la même chose sur l'écran d'entrée (data-duration, dans Enter.astro, règle sa mousse)
-const SAND = { loose: 0.16, drop: 26 }; // part des grains qui s'écartent, et chute de ceux qui tombent, en px
 const RUSH = { on: 6000, off: 3000 }; // sous la souris ou le doigt, du marbre propre au sable, puis le retour à l'état d'avant, en ms
 const SOFT = 0.32; // part de ce temps que met chaque brin à apparaître
 const SMALL = 0.4; // ampleur du mouvement de la petite chaîne sous « Fake Moss », 1 pour les autres
@@ -22,18 +22,6 @@ export const JOINTS: Record<string, number[]> = {
   7: [100, 185, 240, 310, 395, 425, 510, 585, 645, 732, 795, 865, 915, 950]
 };
 const EASE = 3000; // le mouvement commence en douceur
-
-/** Bruit doux entre -1 et 1, qui varie selon la position et le temps. */
-const drift = () => {
-  const seed = Math.random() * 1000;
-  const smooth = (t: number) => t * t * (3 - 2 * t);
-  const dot = (i: number, j: number) => { const s = Math.sin(i * 127.1 + j * 311.7 + seed) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; };
-  return (u: number, v: number) => {
-    const [i, j] = [Math.floor(u), Math.floor(v)];
-    const [a, b] = [smooth(u - i), smooth(v - j)];
-    return (dot(i, j) * (1 - a) + dot(i + 1, j) * a) * (1 - b) + (dot(i, j + 1) * (1 - a) + dot(i + 1, j + 1) * a) * b;
-  };
-};
 
 type Sway = (x: number, now: number) => number;
 
@@ -82,46 +70,6 @@ const load = async (src: string) => {
   const image = Object.assign(new Image(), { src });
   await image.decode();
   return image;
-};
-
-/** La mousse malade (pâle et duveteuse), puis la chaîne en sable, grain par grain, et l'ordre dans lequel elle s'effrite. */
-const decay = (from: Uint8ClampedArray, to: Uint8ClampedArray, order: Uint8ClampedArray, w: number, ratio: number): [Uint8ClampedArray, Uint8ClampedArray, Float32Array] => {
-  const [pale, sand, late] = [new Uint8ClampedArray(to.length), new Uint8ClampedArray(to.length), new Float32Array(to.length / 4)];
-  const [patch, grain] = [drift(), drift()];
-  const h = to.length / 4 / w;
-  const size = Math.max(1, Math.round(ratio * 0.6)); // un grain, en pixels de l'image
-  const cols = Math.ceil(w / size);
-  // Chaque grain : d'où il vient, s'il est là, sa teinte et son moment.
-  const dice = Float32Array.from({ length: cols * Math.ceil(h / size) * 5 }, Math.random);
-  for (let p = 0; p < to.length; p += 4) {
-    const [px, py] = [(p / 4) % w, Math.floor(p / 4 / w)];
-    const [x, y] = [px / ratio, py / ratio];
-    const d = (Math.floor(py / size) * cols + Math.floor(px / size)) * 5;
-    const wide = patch(x / 13, y / 13);
-    if (to[p + 3] || from[p + 3]) {
-      const fluff = 0.9 + 0.25 * grain(x / 2.2, y / 2.2);
-      const light = (0.3 * to[p] + 0.55 * to[p + 1] + 0.15 * to[p + 2]) * fluff;
-      // Ce qui est vert, ou dépasse de la pierre, est de la mousse.
-      const moss = Math.min(1, Math.max(1 - from[p + 3] / 255, (Math.max(to[p], to[p + 1]) - to[p + 2] - 14) / 30, 0));
-      [1, 0.98, 0.9].forEach((tint, c) => { pale[p + c] = to[p + c] * (1 - moss) + (92 + light * 0.85) * tint * moss; });
-      pale[p + 3] = to[p + 3];
-    }
-    // Les grains libres viennent d'un peu plus haut ou d'à côté ; les autres bougent à peine.
-    const far = dice[d + 2] < SAND.loose ? 5 : 1.1;
-    const sx = Math.round(px - (dice[d] - 0.5) * far * ratio);
-    const sy = Math.round(py - (dice[d + 1] * 0.8 - 0.25) * far * ratio);
-    const q = sx < 0 || sx >= w || sy < 0 || sy >= h ? -1 : (sy * w + sx) * 4;
-    const solid = q < 0 ? 0 : from[q + 3] / 255;
-    const dust = q < 0 ? 0 : (to[q + 3] / 255) * (1 - solid) * 0.45; // la mousse qui dépassait : une poussière éparse
-    const there = dice[d + 3] < Math.max(solid * (0.8 - 0.55 * Math.max(0, wide)), dust) ? 1 : 0;
-    const under = from[p + 3] / 255 * (0.34 - 0.3 * Math.max(0, wide)); // ce qu'il reste de la pierre sous les grains
-    const stone = solid > 0.3 ? (from[q] + from[q + 1] + from[q + 2]) / 3 : 190;
-    const shade = (28 + stone * 0.9) * (0.86 + 0.28 * dice[d + 4]);
-    [1.03, 0.98, 0.87].forEach((tint, c) => { sand[p + c] = shade * tint; });
-    sand[p + 3] = 255 * Math.max(there * Math.max(0.35, solid), under);
-    late[p / 4] = Math.min(1, Math.max(0, 0.3 * (q < 0 ? 1 : order[q] / 255) + 0.24 + 0.36 * wide + 0.32 * dice[d + 4]));
-  }
-  return [pale, sand, late];
 };
 
 // La chaîne (ou le nom posé dessus) sous la souris, ou sous le doigt tant qu'il appuie.
