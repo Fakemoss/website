@@ -81,9 +81,10 @@ const grow = async (img: HTMLImageElement) => {
   // La chaîne et sa mousse sont peintes à part ; le canvas visible la recopie en mouvement, avec un peu de marge en haut et en bas.
   const chain = Object.assign(document.createElement('canvas'), { width: w, height: h });
   const ctx = chain.getContext('2d')!;
-  const link = !!img.closest('.chain a, .enter');
+  const fixed = 'fixed' in img.dataset; // le nom de l'écran d'entrée : de la pierre, il ne bouge pas
+  const link = !fixed && !!img.closest('.chain a, .enter');
   const size = img.closest('.brand-chain') ? SMALL : 1;
-  const sway = link ? swim(img.width) : water(size);
+  const sway: Sway = fixed ? () => [0, 0] : link ? swim(img.width) : water(size);
   const pad = link ? LINK.height + 4 : Math.ceil(3 * size);
   const edge = link ? GLITCH.shift + 4 : 0; // de la place à droite pour ce qui dépasse
   const canvas = Object.assign(document.createElement('canvas'), { width: w + edge * ratio, height: h + 2 * pad * ratio });
@@ -172,12 +173,12 @@ const grow = async (img: HTMLImageElement) => {
       time = progress();
       paint(time);
     }
-    if (now - drawn > 30) {
+    if (fixed ? now === painted : now - drawn > 30) {
       drawn = now;
       const k = Math.min(1, (now - begin) / EASE);
       show(now, k * k * (3 - 2 * k));
     }
-    frame = requestAnimationFrame(step);
+    if (!fixed || time < 1) frame = requestAnimationFrame(step);
   };
   // Rien ne tourne quand la chaîne n'est pas à l'écran.
   const seen = new IntersectionObserver((entries) => {
