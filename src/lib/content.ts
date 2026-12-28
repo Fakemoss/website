@@ -21,6 +21,7 @@ export interface Site {
   past: Gig[];
   biography: { text: string; image?: Image };
   warning: { name: string; text: string; yes: string; no: string };
+  room: { name: string; text: string; yes: string; no: string; link: string; leave: string; hint: string; hintTouch: string; error: string; alt: string; minutes: number; tracks: string[] };
   rest: { name: string; audio: string; title: string; intro: string[]; question: string; yes: string; no: string; hint: string; accepted: string; angry: Record<string, string[]>; refused: string; end: string[]; error: string };
 }
 

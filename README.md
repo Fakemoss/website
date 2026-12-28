@@ -62,6 +62,14 @@ La chaîne à la fin de Biography mène à une page cachée, `/rest/` (la souris
 
 La chaîne, en marbre blanc, apparaît nue, puis se couvre lentement de mousse. Au bout d'une minute et demie, cette mousse pâlit et la chaîne s'effrite en sable clair, qui garde sa forme et tombe grain par grain (`ROT` dans `src/scripts/moss.ts`, `SAND` dans `src/scripts/sand.ts`). Sous la souris, ou sous un doigt qui reste appuyé, elle s'effrite en quelques secondes, puis revient à son état d'avant (`RUSH`). Seules la chaîne à la fin de Biography et la page de Mors gardent leur mousse verte : c'est un indice. Elle bouge très légèrement, maillon par maillon (`JOINTS` dans `src/scripts/moss.ts` : où ils s’articulent), comme dans un courant sous l’eau, et celles de l'écran d'entrée et de la fin de Biography tremblent comme un mirage, avec de temps en temps une image qui décroche (sauf si le visiteur a demandé moins d'animations). La durée de la mousse, l'ampleur et la vitesse du mouvement se règlent en haut de `src/scripts/moss.ts`. Chaque chaîne a donc trois images de même taille, exactement superposées : `-bare` (nue), `-moss` (couverte) et `-growth` (ordre de pousse, du noir au blanc). Pour retirer une chaîne, supprimer ses trois fichiers. Les images d'origine sont gardées dans `src/assets/chains` et `src/assets/chains-home` ; le site ne les utilise plus.
 
+## La pièce de One Night Only
+
+« Enter », sous la photo de One Night Only, ouvre `/work/one-night-only/enter/` : on marche dans les toilettes à la première personne pendant cinq minutes, puis on revient à la page précédente. Franchir la porte du club ou le rideau violet, « Leave » et Échap font partir avant.
+
+- **Textes, durée et pistes :** `room` dans `site.json`. Les quatre MP3 vont dans `public/audio/`, dans l'ordre des enceintes 1 à 4. Une piste absente reste muette, une piste courte recommence.
+- **Plan :** `src/scripts/room-map.ts`, en mètres : cabines ouvertes, enceintes, et la zone où chaque piste s'entend (`reach`).
+- **Dessin et lumière :** `room-build.ts`, avec les textures de `src/assets/room/room.png`. Marche, son et timer : `room.ts`. La bibliothèque `three` n'est chargée que sur cette page.
+
 ### Ajouter un morceau
 
 - MP3 : le déposer de la même façon dans `public/audio` (25 Mo au maximum), puis ajouter à l'œuvre `"audio": "nom.mp3"`. Le lien « Listen » apparaît sur la page de l’œuvre dès que le fichier est là.

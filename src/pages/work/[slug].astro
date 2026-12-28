@@ -50,7 +50,7 @@ const og = work.image && new URL(`/og/${work.slug}.jpg`, Astro.site).href;
         )}
         {work.link?.url && <p class="out"><a href={work.link.url}>{work.link.label}</a></p>}
       </div>
-      {work.image && <Picture image={work.image} label={work.title} />}
+      {work.image && <Picture image={work.image} label={work.title}>{work.slug === 'one-night-only' && <a class="door" href={`/work/${work.slug}/enter/`}><span data-stone>{site.room.link}</span></a>}</Picture>}
     </div>
     {!!work.events?.length && (
       <section>

@@ -27,6 +27,7 @@ const props = (one: Image) => ({
     )
     : <Img {...props(image)} loading="eager" fetchpriority="high" />}
   {image.credit && <figcaption>{image.credit}</figcaption>}
+  <slot />
 </figure>
 <script>
   import '../scripts/flip';
