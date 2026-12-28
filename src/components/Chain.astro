@@ -3,12 +3,12 @@
 // Elle apparaît nue, puis sa mousse la gagne très lentement. Trois images superposées par chaîne :
 // -bare (nue), -moss (couverte de mousse) et -growth (l'ordre de pousse : le noir en premier, le blanc en dernier).
 import type { ImageMetadata } from 'astro';
-import gate from '../assets/rest/gate.png';
-import gate2x from '../assets/rest/gate@2x.png';
-// `href` : la chaîne devient un lien discret (page cachée /rest/), et la souris un portail en pixels.
+import temple from '../assets/rest/temple.png';
+import temple2x from '../assets/rest/temple@2x.png';
+// `href` : la chaîne devient un lien discret (page cachée /rest/), et la souris un temple en ruine, en pixels.
 interface Props { home?: boolean; href?: string; label?: string }
 const { home, href, label } = Astro.props;
-const cursor = `cursor: url(${gate.src}) 12 13, pointer; cursor: image-set(url(${gate.src}) 1x, url(${gate2x.src}) 2x) 12 13, pointer`;
+const cursor = `cursor: url(${temple.src}) 12 12, pointer; cursor: image-set(url(${temple.src}) 1x, url(${temple2x.src}) 2x) 12 12, pointer`;
 const files = home
   ? import.meta.glob<{ default: ImageMetadata }>('../assets/chains-moss/**/*.webp', { eager: true })
   : import.meta.glob<{ default: ImageMetadata }>('../assets/chains-moss/*.webp', { eager: true });
