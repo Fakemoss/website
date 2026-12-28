@@ -5,6 +5,7 @@
 <section class="player" id="player" aria-label="Player" hidden>
   <span class="moss-line" aria-hidden="true" data-stone data-moss-time><i data-shape="line"></i></span>
   <input class="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the track" data-seek />
+  <span class="seek-at" aria-hidden="true" hidden></span>
   <div class="bar">
     <a href="/" data-player-title><span class="cut" data-stone data-word></span></a>
     <button class="listen" type="button" data-player-toggle><span class="cut" data-stone><i data-shape="play"></i><span data-word>Play</span></span><span data-time></span></button>
@@ -171,6 +172,21 @@
     controls.seek(position);
     draw();
   });
+
+  // À la souris, un petit temps suit le curseur pour choisir le moment avant de cliquer.
+  const showAt = (e: PointerEvent) => {
+    const bar = e.target instanceof Element && e.pointerType !== 'touch' ? e.target.closest<HTMLElement>('[data-seek]') : null;
+    document.querySelectorAll<HTMLElement>('.seek-at').forEach((el) => {
+      el.hidden = !duration || el.previousElementSibling !== bar;
+      if (el.hidden || !bar) return;
+      const { left, width } = bar.getBoundingClientRect();
+      const x = Math.min(Math.max(e.clientX - left, 0), width);
+      el.textContent = clock((x / width) * duration);
+      el.style.left = `${Math.min(Math.max(x, 24), width - 24)}px`;
+    });
+  };
+  document.addEventListener('pointermove', showAt);
+  document.documentElement.addEventListener('pointerleave', () => document.querySelectorAll<HTMLElement>('.seek-at').forEach((el) => { el.hidden = true; }));
 
   document.addEventListener('click', (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
