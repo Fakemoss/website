@@ -7,6 +7,7 @@ import shadeUrl from '../assets/mould/shade.webp?url';
 import heightUrl from '../assets/mould/height.webp?url';
 import orderUrl from '../assets/mould/order.webp?url';
 
+export const urls = [shadeUrl, heightUrl, orderUrl];
 const TILE = 700; // largeur du motif, en pixels de page
 const MOST = 84; // colonies et taches à la fois
 const LIFE = 78; // secondes, de la spore à la tache définitive
@@ -20,10 +21,10 @@ const FINEST = 7e6; // pixels de toile au plus, pour les très grands écrans
 const VEIL = { stone: 0.5, black: 0.68, grey: 1 }; // part de la pourriture qui s'efface (avant le fondu) derrière un nom en marbre, un texte noir, un petit texte gris
 const CELL = 16; // finesse de la carte des textes, en pixels de page
 
-const vertex = `#version 300 es
+export const vertex = `#version 300 es
 in vec2 p; out vec2 at; uniform vec2 size;
 void main() { at = vec2(p.x, 1. - p.y) * size; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
-const fragment = `#version 300 es
+export const fragment = `#version 300 es
 precision highp float;
 in vec2 at; out vec4 color;
 uniform sampler2D shade, height, order, texts;
@@ -116,7 +117,7 @@ const holder = document.querySelector<HTMLElement>('.mould');
 const canvas = holder?.querySelector('canvas');
 const gl = canvas?.getContext('webgl2', { alpha: true, antialias: false, preserveDrawingBuffer: true, powerPreference: 'low-power' });
 
-const load = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => {
+export const load = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => {
   const image = new Image();
   image.onload = () => resolve(image);
   image.onerror = reject;

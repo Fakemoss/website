@@ -3,6 +3,7 @@ import { rot as site } from './level';
 const DURATION = 120000; // temps pour que la mousse couvre la chaîne, en ms
 const ROT = { from: 90000, lasts: 120000 }; // puis elle pâlit, et la chaîne devient du sable qui garde sa forme : début et durée, en ms
 const SAND = { loose: 0.16, drop: 26 }; // part des grains qui s'écartent, et chute de ceux qui tombent, en px
+const RUSH = { on: 6000, off: 3000 }; // sous la souris ou le doigt, du marbre propre au sable, puis le retour à l'état d'avant, en ms
 const SOFT = 0.32; // part de ce temps que met chaque brin à apparaître
 const SMALL = 0.4; // ampleur du mouvement de la petite chaîne sous « Fake Moss », 1 pour les autres
 // La chaîne qui mène à la page cachée et celle de l'écran d'entrée sont des mirages : hauteur en px, ondulations d'un bout à l'autre, temps d'une ondulation en ms…
@@ -122,6 +123,22 @@ const decay = (from: Uint8ClampedArray, to: Uint8ClampedArray, order: Uint8Clamp
   return [pale, sand, late];
 };
 
+// La chaîne (ou le nom posé dessus) sous la souris, ou sous le doigt tant qu'il appuie.
+let hand: { host: Element; x: number } | null = null;
+const reach = (e: PointerEvent) => {
+  const host = (e.target as Element).closest?.('.chain, .brand');
+  hand = host ? { host, x: e.clientX } : null;
+};
+for (const type of ['pointermove', 'pointerover'] as const) document.addEventListener(type, (e) => { if (e.pointerType !== 'touch') reach(e); }, { passive: true });
+document.addEventListener('pointerdown', reach, { passive: true });
+for (const type of ['pointerup', 'pointercancel'] as const) document.addEventListener(type, (e) => { if (e.pointerType === 'touch') hand = null; });
+document.documentElement.addEventListener('pointerleave', () => { hand = null; });
+
+// ESSAI, à enlever : ?enter=a ou ?enter=c
+const TRIAL = new URLSearchParams(location.search).get('enter');
+/** La pierre nue de l'écran d'entrée, pour retrouver les lettres même en sable (fall.ts). */
+export const shapes = new WeakMap<HTMLCanvasElement, { from: Uint8ClampedArray; pad: number; w: number; h: number; ratio: number; sandy: () => number }>();
+
 const grow = async (img: HTMLImageElement) => {
   const [bare, moss, growth] = await Promise.all([img.src, img.dataset.moss!, img.dataset.growth!].map(load));
   if (!img.isConnected) return;
@@ -138,7 +155,8 @@ const grow = async (img: HTMLImageElement) => {
   const pad = link ? LINK.height + 4 : Math.ceil(3 * size);
   const edge = link ? GLITCH.shift + 4 : 0; // de la place à droite pour ce qui dépasse
   // La chaîne vers Mors, et tout chez Mors, gardent leur vraie mousse. L'écran d'entrée ne dure pas assez longtemps.
-  const rots = brand || (!fixed && !link && !img.dataset.duration && !document.querySelector('.rest'));
+  const entry = TRIAL === 'a' && !!img.closest('.enter');
+  const rots = brand || entry || (!fixed && !link && !img.dataset.duration && !document.querySelector('.rest'));
   const drop = rots ? Math.round(SAND.drop * size) : 0; // et en bas pour le sable qui tombe
   const canvas = Object.assign(document.createElement('canvas'), { width: w + edge * ratio, height: h + (2 * pad + drop) * ratio });
   Object.assign(canvas.style, { width: `${Number(img.getAttribute('width')) + edge}px`, position: 'relative', top: `${-pad}px`, marginBottom: `${-2 * pad - drop}px` });
@@ -249,17 +267,32 @@ const grow = async (img: HTMLImageElement) => {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const start = Date.now(); // les chaînes partent de zéro à chaque page
   const duration = Number(img.dataset.duration) || DURATION; // plus court sur l'écran d'entrée
-  const progress = () => Math.min(1, Math.max(0, (Date.now() - start) / duration));
-  const rotting = () => rots && !still ? Math.min(1, Math.max(0, (Date.now() - start - ROT.from) / ROT.lasts)) : 0;
+  const ends = entry ? { from: 9000, lasts: 14000 } : ROT;
+  const part = (x: number) => Math.min(1, Math.max(0, x));
+  let rush = 0; // de l'état normal (0) au sable (1), sous la souris : l'horloge, elle, ne change pas
   // La petite chaîne sous « Fake Moss » n'a pas d'heure : elle montre l'état du site, d'abord la mousse, puis la pourriture (jamais chez Mors).
   const follows = brand && site.alive && !still;
   let level = site.level;
-  const state = (): [number, number] => follows
-    ? [Math.min(1, level / 0.5), document.querySelector('.rest') ? 0 : Math.max(0, (level - 0.4) / 0.6)]
-    : [still ? 1 : progress(), brand && document.querySelector('.rest') ? 0 : rotting()];
+  /** L'âge de la chaîne, de 0 à 1 (tout en sable), sans la souris. */
+  const life = () => follows ? level : part((Date.now() - start) / (ends.from + ends.lasts));
+  const state = (): [number, number] => {
+    if (still) return [1, 0];
+    const safe = !rots || (brand && !!document.querySelector('.rest'));
+    if (!rots) return [part((Date.now() - start) / duration), 0];
+    const age = life() + rush * (1 - life());
+    if (follows) return [part(age / 0.5), safe ? 0 : part((age - 0.4) / 0.6)];
+    const spent = age * (ends.from + ends.lasts);
+    return [part(spent / duration), safe ? 0 : part((spent - ends.from) / ends.lasts)];
+  };
+  const touched = () => {
+    if (!rots || entry || !hand || hand.host !== canvas.closest('.chain, .brand') || document.querySelector('.rest')) return false;
+    const { left } = canvas.getBoundingClientRect();
+    return hand.x > left && hand.x < left + img.width;
+  };
   let [time, rot] = state();
   paint(time, rot);
   show(0, 0);
+  if (entry) shapes.set(canvas, { from, pad, w, h, ratio, sandy: () => rot });
   img.replaceWith(canvas);
   if (still) return;
 
@@ -268,20 +301,24 @@ const grow = async (img: HTMLImageElement) => {
   const step = (now: number) => {
     frame = 0;
     if (!canvas.isConnected) return seen.disconnect();
-    if ((follows || time < 1 || (rots && rot < 1)) && now - painted > (duration < DURATION ? 150 : 300)) {
+    const over = touched();
+    const hurry = over ? rush < 1 : rush > 0;
+    if ((follows || hurry || time < 1 || (rots && rot < 1)) && now - painted > (hurry ? 60 : duration < DURATION ? 150 : 300)) {
+      // Plus la chaîne est déjà avancée, moins il reste à parcourir.
+      if (hurry) rush = part(rush + Math.min(120, now - painted) / Math.max(0.15, 1 - life()) * (over ? 1 / RUSH.on : -1 / RUSH.off));
       painted = now;
       const was = [time, rot];
       if (follows) level += Math.abs(site.level - level) < 0.004 ? 0 : Math.max(-0.035, Math.min(0.035, (site.level - level) * 0.2));
       [time, rot] = state();
       if (!follows || time !== was[0] || rot !== was[1]) paint(time, rot);
     }
-    if (fixed ? now === painted : now - drawn > 30) {
+    if (fixed && !entry ? now === painted : now - drawn > 30) {
       drawn = now;
       const k = Math.min(1, (now - begin) / EASE);
       show(now, k * k * (3 - 2 * k));
       if (rot > 0.35) trickle(now, (rot - 0.35) / 0.65);
     }
-    if (!fixed || time < 1) frame = requestAnimationFrame(step);
+    if (!fixed || time < 1 || entry) frame = requestAnimationFrame(step);
   };
   // Rien ne tourne quand la chaîne n'est pas à l'écran.
   const seen = new IntersectionObserver((entries) => {

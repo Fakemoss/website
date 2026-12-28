@@ -49,6 +49,7 @@ const { name } = Astro.props;
 </script>
 <script>
   import { collapse } from '../scripts/fall';
+  import '../scripts/enter-mould'; // ESSAI C
   const screen = document.querySelector<HTMLDialogElement & { collapse?: () => boolean }>('.enter');
   if (screen) screen.collapse = () => collapse(screen, () => screen.close());
 </script>
@@ -59,6 +60,8 @@ const { name } = Astro.props;
   .enter.leave { opacity: 0; }
   .enter.fall { background: transparent; transition: background-color 1.15s 0.8s ease; }
   .enter.fall button { opacity: 0; animation: none; transition: opacity 0.3s; }
+  .enter :global(.enter-rot) { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+  .enter.fall :global(.enter-rot) { opacity: 0; transition: opacity 1.15s 0.8s ease; }
   .enter-name { font-size: clamp(44px, 6vw, 68px); line-height: 1; font-weight: 700; font-style: italic; letter-spacing: -0.02em; animation: enter-in 1.4s 0.3s both; }
   .enter-chain { margin-top: 6px; animation: enter-in 1.4s 0.1s both; }
   .enter :global(:is(img, canvas)) { display: block; max-width: none; }
