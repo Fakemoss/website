@@ -1,5 +1,5 @@
 // En quittant l'écran d'entrée (Enter.astro), le marbre s'effondre : le nom se fissure et tombe en morceaux, heurte la chaîne, qui cède à son tour.
-import { JOINTS } from './moss';
+import { JOINTS, shapes } from './moss';
 
 const GRAVITY = 1500; // px/s²
 const FADE = 2; // le noir a fini de s’effacer (Enter.astro), en s
@@ -24,10 +24,15 @@ const shatter = (source: HTMLCanvasElement, box: DOMRect) => {
   const ratio = w / box.width;
   const data = source.getContext('2d')!.getImageData(0, 0, w, h).data;
   const label = new Int16Array(w * h);
+  // En sable, les lettres se reconnaissent à la pierre d'avant, un peu élargie pour les grains.
+  const shape = shapes.get(source);
+  const full = shape ? new Uint8Array(w * h) : null;
+  if (shape && full) for (let y = 0; y < shape.h; y++) for (let x = 0; x < shape.w; x++) if (shape.from[(y * shape.w + x) * 4 + 3] >= 40) full[(y + Math.round(shape.pad * shape.ratio)) * w + x] = 1;
+  const there = (p: number) => full ? full[p] === 1 : data[p * 4 + 3] >= 40;
   const zones: { left: number; right: number; top: number; bottom: number; size: number }[] = [];
   const stack: number[] = [];
   for (let start = 0; start < w * h; start++) {
-    if (label[start] || data[start * 4 + 3] < 40) continue;
+    if (label[start] || !there(start)) continue;
     const zone = { left: w, right: 0, top: h, bottom: 0, size: 0 };
     zones.push(zone);
     label[start] = zones.length;
@@ -36,7 +41,7 @@ const shatter = (source: HTMLCanvasElement, box: DOMRect) => {
       const p = stack.pop()!;
       const [x, y] = [p % w, Math.floor(p / w)];
       zone.left = Math.min(zone.left, x); zone.right = Math.max(zone.right, x); zone.top = Math.min(zone.top, y); zone.bottom = Math.max(zone.bottom, y); zone.size++;
-      for (const q of [x && p - 1, x < w - 1 && p + 1, y && p - w, y < h - 1 && p + w]) if (q && !label[q] && data[q * 4 + 3] >= 40) { label[q] = zones.length; stack.push(q); }
+      for (const q of [x && p - 1, x < w - 1 && p + 1, y && p - w, y < h - 1 && p + w]) if (q && !label[q] && there(q)) { label[q] = zones.length; stack.push(q); }
     }
   }
   const pieces: Piece[] = [];
@@ -138,7 +143,7 @@ const strips = (image: HTMLCanvasElement, width: number, height: number) => {
 };
 
 export const collapse = (screen: HTMLElement, done: () => void) => {
-  const [name, chain] = screen.querySelectorAll('canvas');
+  const [name, chain] = screen.querySelectorAll<HTMLCanvasElement>('.enter-name canvas, .enter-chain canvas');
   if (!name || !chain) return false;
   const [nameBox, chainBox] = [name, chain].map((c) => c.getBoundingClientRect());
   const { pieces, ratio } = shatter(name, nameBox);
@@ -165,6 +170,9 @@ export const collapse = (screen: HTMLElement, done: () => void) => {
     return { x: from.x + between(-14, 14), y: from.y + between(-16, 16), vx: between(-60, 60), vy: between(-70, 20), size, shape: Array.from({ length: 6 }, () => between(0.45, 1.05)), turn: between(0, 6), spin: between(-7, 7), wait: from.wait - between(0, 0.16), tone: Math.round(between(150, 232)) };
   });
 
+  // Le sable qui coule des morceaux pendant qu'ils tombent.
+  const sandy = shapes.get(name)?.sandy() ?? 0;
+  const sand = Array.from({ length: Math.round(900 * sandy) }, () => ({ from: pieces[Math.floor(Math.random() * pieces.length)], links: Math.random() < 0.35, x: 0, y: 0, vx: 0, vy: 0, wait: between(0.05, 1.25), size: between(0.6, 1.3), tone: between(0.72, 1), out: false }));
   let hurt = Infinity; // quand la chaîne est touchée
   let [clock, owed, last, left] = [0, 0, 0, 0];
   const step = (t: number, dt: number) => {
@@ -180,6 +188,16 @@ export const collapse = (screen: HTMLElement, done: () => void) => {
       }
     }
     for (const c of crumbs) if (t >= c.wait) { c.vy += GRAVITY * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.turn += c.spin * dt; }
+    for (const s of sand) {
+      if (t < s.wait) continue;
+      if (!s.out) {
+        s.out = true;
+        const { nodes } = parts[Math.floor(Math.random() * parts.length)];
+        const n = nodes[Math.floor(Math.random() * nodes.length)];
+        Object.assign(s, s.links ? { x: n.x + between(-14, 14), y: n.y + between(-6, 8), vx: between(-9, 9), vy: 0 } : { x: s.from.x + between(-13, 13), y: s.from.y + between(-15, 15), vx: s.from.vx * 0.4 + between(-14, 14), vy: s.from.vy * 0.35 });
+      }
+      s.vy += (420 - s.vy * 1.1) * dt; s.x += s.vx * dt; s.y += s.vy * dt; // léger, l'air le retient
+    }
     if (t < hurt) return;
     parts.forEach(({ nodes }, k) => {
       // Les deux bouts lâchent l'un après l'autre.
@@ -208,6 +226,11 @@ export const collapse = (screen: HTMLElement, done: () => void) => {
   const draw = (t: number) => {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const s of sand) if (s.out && s.y < innerHeight) {
+      ctx.fillStyle = `rgba(${Math.round(236 * s.tone)}, ${Math.round(226 * s.tone)}, ${Math.round(200 * s.tone)}, ${Math.max(0, 1 - Math.max(0, t - s.wait - 0.7) / 1.3)})`;
+      ctx.fillRect(s.x, s.y, s.size, s.size);
+    }
     left = 0;
     ribbon.clear();
     parts.forEach(({ nodes, xs }, k) => {

@@ -14,8 +14,8 @@ const ALONE = 5 * 60; // secondes d'abandon avant qu'une tache reparte et s'éte
 const FULL = 130; // total des colonies mûres (une très pourrie compte pour quatre) où la petite chaîne sous « Fake Moss » est au pire
 const WORST = 3; // degrés de pourriture
 
-const PIECE = 256; // la toile est peinte par carrés, et seuls ceux où quelque chose vit sont repeints
-const ROOM = 34; // place autour d'une colonie pour sa lueur, en pixels
+export const PIECE = 256; // la toile est peinte par carrés, et seuls ceux où quelque chose vit sont repeints
+export const ROOM = 34; // place autour d'une colonie pour sa lueur, en pixels
 const FINEST = 7e6; // pixels de toile au plus, pour les très grands écrans
 const VEIL = { stone: 0.5, black: 0.68, grey: 1 }; // part de la pourriture qui s'efface (avant le fondu) derrière un nom en marbre, un texte noir, un petit texte gris
 const CELL = 16; // finesse de la carte des textes, en pixels de page
@@ -23,7 +23,8 @@ const CELL = 16; // finesse de la carte des textes, en pixels de page
 const vertex = `#version 300 es
 in vec2 p; out vec2 at; uniform vec2 size;
 void main() { at = vec2(p.x, 1. - p.y) * size; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
-const fragment = `#version 300 es
+/** dark : la version pâle, pour le noir de l'écran d'entrée (enter-mould.ts). */
+const fragment = (dark: boolean) => `#version 300 es
 precision highp float;
 in vec2 at; out vec4 color;
 uniform sampler2D shade, height, order, texts;
@@ -31,8 +32,11 @@ uniform vec2 from, sheet;
 uniform int count;
 uniform vec4 spots[${MOST}]; // x, y, rayon final, âge en secondes
 uniform vec3 kinds[${MOST}]; // hasard, pourriture, présence
+${dark ? `
+const vec3 DARK = vec3(.13, .14, .115), OLIVE = vec3(.36, .39, .30), AMBER = vec3(.62, .58, .45);
+const vec3 DUST = vec3(.56, .59, .50), STAIN = vec3(.2, .21, .17), GLOW = vec3(.03, .035, .03);` : `
 const vec3 DARK = vec3(.085, .088, .072), OLIVE = vec3(.25, .265, .165), AMBER = vec3(.60, .44, .20);
-const vec3 DUST = vec3(.15, .165, .155), STAIN = vec3(.33, .34, .26), GLOW = vec3(.95, .96, .92);
+const vec3 DUST = vec3(.15, .165, .155), STAIN = vec3(.33, .34, .26), GLOW = vec3(.95, .96, .92);`}
 void main() {
   vec2 page = at + from; // depuis le haut et le milieu de la page
   vec2 tile = page / ${TILE}.;
@@ -79,7 +83,7 @@ void main() {
     // La poussière est serrée au bord et au début, puis partout quand il meurt.
     much = max(much, inside * smoothstep(-30., 16., over + rough * 34.) * (.05 + .30 * (1. - smoothstep(.2, .8, ripe)) + .40 * smoothstep(-10., 12., edge) * smoothstep(46., 14., edge) + .42 * gone) * (1. - smoothstep(.45, 1., dying)));
     // Une ombre douce, et juste autour une lueur, comme sur un photogramme.
-    shadow = max(shadow, inside * smoothstep(-8., 58., over + rough * 30.) * (.12 + .26 * ripe) * fade);
+    shadow = max(shadow, inside * smoothstep(-8., 58., over + rough * 30.) * ${dark ? '(.03 + .10 * ripe)' : '(.12 + .26 * ripe)'} * fade);
     glow = max(glow, inside * exp(-pow((over + rough * 26. + 5.) / 13., 2.)) * .42 * fade * smoothstep(0., .4, ripe + .1));
     float w = dense * dense;
     weight += w;
@@ -126,21 +130,21 @@ const load = (src: string) => new Promise<HTMLImageElement>((resolve, reject) =>
 /** born : en secondes depuis 1970 ; rot : degré de pourriture ; done : ne repartira plus ; gone : s'efface pour laisser la place. */
 interface Colony { x: number; y: number; size: number; born: number; luck: number; rot: number; done?: boolean; gone?: number }
 
-async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+/** Prépare le dessin et ses trois images. La carte des textes (R8, unité 3) reste à remplir. Renvoie les réglages, ou null si l'appareil ne sait pas faire. */
+export const prepare = async (gl: WebGL2RenderingContext, dark = false) => {
   const images = await Promise.all([shadeUrl, heightUrl, orderUrl].map(load));
   const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment(dark)]] as const) {
     const shader = gl.createShader(type)!;
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
     gl.attachShader(program, shader);
   }
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return; // la page reste unie
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null; // la page reste unie
   gl.useProgram(program);
   gl.enable(gl.SCISSOR_TEST);
   const uniform = (name: string) => gl.getUniformLocation(program, name);
-  const [size, from, sheet, count, spots, kinds] = ['size', 'from', 'sheet', 'count', 'spots', 'kinds'].map(uniform);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 2, 0, 0, 2]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(gl.getAttribLocation(program, 'p'));
@@ -157,6 +161,13 @@ async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2R
   });
   texture(3, 'texts', gl.CLAMP_TO_EDGE);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  return ['size', 'from', 'sheet', 'count', 'spots', 'kinds'].map(uniform);
+};
+
+async function start(holder: HTMLElement, canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+  const uniforms = await prepare(gl);
+  if (!uniforms) return;
+  const [size, from, sheet, count, spots, kinds] = uniforms;
 
   // Les colonies restent en place quand on change de page, et d'une visite à l'autre.
   const seconds = () => Date.now() / 1000;
