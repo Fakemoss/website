@@ -4,7 +4,8 @@
 // -bare (nue), -moss (couverte de mousse) et -growth (l'ordre de pousse : le noir en premier, le blanc en dernier).
 import type { ImageMetadata } from 'astro';
 import temple from '../assets/rest/temple.png';
-import temple2x from '../assets/rest/temple@2x.png';
+// Pas de « @ » dans le nom : en ligne, l'adresse tournerait en boucle et l'image ne s'afficherait pas.
+import temple2x from '../assets/rest/temple-2x.png';
 // `href` : la chaîne devient un lien discret (page cachée /rest/), et la souris un temple en ruine, en pixels.
 interface Props { home?: boolean; href?: string; label?: string }
 const { home, href, label } = Astro.props;
