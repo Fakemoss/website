@@ -21,7 +21,7 @@ function enter(root: HTMLElement) {
   const [canvas, gate, clock, leave, hint, pad, stick, black] = [root.querySelector('canvas')!, $('gate'), $('clock'), $('leave'), $('hint'), $('pad'), $('stick'), $('black')];
   const act = $<HTMLButtonElement>('act');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowl: Bowl | undefined;
+  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowl: Bowl | undefined, breathe: ((time: number, calm: boolean) => void) | undefined;
   let playing = false, over = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
@@ -124,7 +124,7 @@ function enter(root: HTMLElement) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowl } = room); scene.add(room.group); });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowl, breathe } = room); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
   const keys = new Set<string>(), KEYS = { ahead: ['KeyW', 'ArrowUp'], behind: ['KeyS', 'ArrowDown'], west: ['KeyA'], east: ['KeyD'], turnWest: ['ArrowLeft'], turnEast: ['ArrowRight'] };
@@ -270,6 +270,7 @@ function enter(root: HTMLElement) {
     }
     eye.position.set(me.x, EYE + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
     eye.rotation.set(me.tilt, -me.turn, 0);
+    breathe?.(performance.now() / 1000, calm);
     mirror.visible = me.z < BLOCK.from;
     renderer.setRenderTarget(small); renderer.render(scene, eye);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
