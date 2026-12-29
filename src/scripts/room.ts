@@ -145,6 +145,7 @@ function enter(root: HTMLElement) {
       const u = t - 0.95, force = u < 0 || u > 5.4 ? 0 : u < 3.9 ? Math.min(1, u / 0.35) * (1 - 0.3 * Math.min(1, Math.max(0, (u - 2.6) / 1.3))) : 0.55 * Math.max(0, Math.sin((u - 3.9) * 4.19)) * (1 - (u - 3.9) / 1.9);
       return force * ((hiss - low) * 0.3 * (0.7 + 0.3 * Math.sin(u * 47 + Math.sin(u * 13) * 3)) + low * 1.5 + 0.16 * Math.sin(2 * Math.PI * (520 + 170 * Math.sin(u * 23) + 110 * Math.sin(u * 61)) * u * 0.02 + Math.sin(u * 310) * 5));
     }],
+    flick: [0.42, 0.055, (t, hiss, low) => { const rasp = t < 0.075 ? hiss * (0.55 + 0.45 * Math.sin(t * 2600)) * Math.min(1, t * 200) : 0, u = t - 0.07; return rasp + (u > 0 ? (hiss - low) * 0.2 * Math.min(1, u * 40) * Math.max(0, 1 - u / 0.35) + low * 0.9 * Math.exp(-u * 22) : 0); }], // la molette du briquet, puis le gaz
     draw: [1.35, 0.05, (t, hiss, low) => { const u = t / 1.35, crack = Math.sin(t * 7919 + Math.sin(t * 431) * 40); return (hiss - low) * 0.42 * Math.sin(Math.PI * Math.min(1, u * 1.1)) ** 1.5 * (0.5 + 0.5 * u) + (Math.abs(hiss) > 0.86 && crack > 0.55 ? hiss * 0.8 : 0) * Math.sin(Math.PI * u); }], // on tire : le souffle, et le tabac qui crépite
     blow: [0.95, 0.06, (t, hiss, low) => Math.min(1, t * 9) * Math.max(0, 1 - t / 0.95) ** 1.4 * (low * 2.2 + (hiss - low) * 0.16)],
     sip: [1.15, 0.055, (t, hiss, low) => { const u = t - 0.72; return (hiss - low) * 0.5 * Math.min(1, t * 8) * Math.max(0, 1 - t / 0.6) * (0.55 + 0.45 * Math.sin(t * 95 + Math.sin(t * 31) * 3)) + (u < 0 ? 0 : (Math.sin(2 * Math.PI * (150 * u + 330 * u * u)) * 0.9 + low * 0.8) * Math.min(1, u * 90) * Math.exp(-u * 15)); }],
@@ -410,7 +411,7 @@ function enter(root: HTMLElement) {
     if (!away && tasks) for (const spot of [...tasks.spots(me), ...(altar?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15); // une tâche passe devant la porte où elle se trouve
     if (!away) for (const spot of [...(drink?.spots(me) ?? []), ...(visit?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
     if (tasks?.still || altar?.busy) facing = (facing as Thing | undefined)?.spot ? facing : undefined;
-    if (drink?.busy || finale?.busy || visit?.still) facing = undefined;
+    if (drink?.busy || finale?.busy || visit?.still || visit?.busy) facing = undefined;
     const now = facing as Thing | undefined, word = now ? config.words[now.word] : '';
     act.classList.toggle('on', !!word);
     if (word && act.textContent !== word) { act.textContent = word; act.classList.toggle('dim', now!.word === 'locked'); }
@@ -542,7 +543,7 @@ function enter(root: HTMLElement) {
   }, { signal });
   const guard = setInterval(count, 500); // même si l'image est arrêtée, on sort à l'heure
   let frame = 0;
-  const smoke = buildSmoke(); smoke.noise = (what, loud) => noise(what, loud); void ready.then(() => { if (visit) { visit.smoke = smoke.begin; smoke.fallen = visit.fallen; visit.clear = (x, z) => { // ni dans un mur, ni de l'autre côté d'une cloison ou d'une porte fermée
+  const smoke = buildSmoke(); smoke.noise = (what, loud) => noise(what, loud); void ready.then(() => { if (visit) { visit.smoke = smoke.begin; visit.lit = () => smoke.on; smoke.fallen = visit.fallen; visit.clear = (x, z) => { // ni dans un mur, ni de l'autre côté d'une cloison ou d'une porte fermée
     for (let k = 1; k <= 8; k++) { const [a, b] = [me.x + ((x - me.x) * k) / 8, me.z + ((z - me.z) * k) / 8]; if (walls.some((w) => a > w.x0 - 0.05 && a < w.x1 + 0.05 && b > w.z0 - 0.05 && b < w.z1 + 0.05) || doors.some((d) => d.open < 0.6 && b > d.z0 && b < d.z1 && Math.abs(a - d.x) < 0.06)) return false; }
     return true;
   }; } });
@@ -561,7 +562,7 @@ function enter(root: HTMLElement) {
       const step = Math.min(dt, 0.1), moving = Math.hypot(push.a, push.b) > 0.35 || Object.values(KEYS).slice(0, 4).some(held) || held(['ArrowUp', 'ArrowDown']) > 0;
       if (!away) tasks?.live(step, me, moving, !reading && !passing, calm);
       if (asking) me.z += (BODY + 0.4 - me.z) * (1 - Math.exp(-step * 4));
-      else if (!passing && !tasks?.still && !altar?.still && !drink?.busy && !finale?.busy && !visit?.still) walk(step);
+      else if (!passing && !tasks?.still && !altar?.still && !drink?.busy && !finale?.busy && !visit?.still && !visit?.busy) walk(step);
       if (visit && !away && !passing) { if (visit.still) speed.ahead = speed.east = 0; visit.live(performance.now() / 1000, step, me, !reading, calm); }
       yieldTo(Math.min(dt, 0.1));
       swing(Math.min(dt, 0.1));

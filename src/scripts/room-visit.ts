@@ -6,6 +6,7 @@ import letter from '../assets/room/letter.png?url';
 import type { Door } from './room-build';
 import type { Body, Noise, Place, Spot } from './room-tasks';
 import { EYE } from './room-map';
+import { THICK, buildPack } from './room-pack';
 import { type Ring, grit, rod } from './room-smoke';
 
 type V = [number, number, number];
@@ -45,20 +46,21 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
 
   // --- Les deux papiers à lettres, pliés en deux, le bas du dessin dessus : l'un glisse par terre, l'autre attend sur l'étagère ---
   const print = new TextureLoader().load(letter); print.colorSpace = SRGBColorSpace;
-  const slip = (x: number, y: number, z: number, turn: number, way: number) => { // `way` : vers où regarde celui qui lit
+  const slip = (x: number, y: number, z: number, turn: number, way: number, size = 1, over = 0) => { // `over` : l'épaisseur de ce qu'il cache // `way` : vers où regarde celui qui lit
     const p: number[] = [], uv: number[] = [], c: number[] = [], index: number[] = [], N = 8, l = light([x, y + 0.02, z], [0, 1, 0]);
     for (const top of [0, 1]) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const u = i / N, v = j / N, from = 1 - v, rise = top * (0.002 + 0.011 * from ** 2.2 + 0.004 * from * Math.sin(u * 5 + 0.6)); // la feuille du dessus bâille
-      p.push(way * (v - 0.5) * 0.128, 0.002 + rise, -way * ((u - 0.5) * 0.17 + (1 - top) * 0.004)); uv.push(u, v / 2);
+      const drop = over * (1 - soft((Math.max(Math.abs(v - 0.5) * 0.128 * size - 0.062, Math.abs(u - 0.5) * 0.17 * size - 0.039) / 0.02) * (top ? 0.75 : 1)));
+      p.push(way * (v - 0.5) * 0.128 * size, 0.002 + rise + drop, -way * ((u - 0.5) * 0.17 + (1 - top) * 0.004) * size); uv.push(u, v / 2);
       const shade = (top ? 0.92 + 0.1 * from : 0.7) * (v > 0.97 ? 0.8 : 1); c.push(...l.map((k) => Math.min(1.04, 0.5 + k * 0.6) * shade));
     }
     for (const top of [0, 1]) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = (top * (N + 1) + j) * (N + 1) + i, b = a + N + 1; index.push(a, a + 1, b, b, a + 1, b + 1); }
     const g = new BufferGeometry(); g.setIndex(index); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
-    const mesh = new Mesh(g, new MeshBasicMaterial({ map: print, vertexColors: true, side: DoubleSide, alphaTest: 0.5 })), under = new Mesh(new PlaneGeometry(0.2, 0.24).rotateX(-Math.PI / 2), shadow); under.position.y = 0.001; mesh.add(under);
+    const mesh = new Mesh(g, new MeshBasicMaterial({ map: print, vertexColors: true, side: DoubleSide, alphaTest: 0.5 })), under = new Mesh(new PlaneGeometry(0.2 * size, 0.24 * size).rotateX(-Math.PI / 2), shadow); under.position.y = 0.001; mesh.add(under);
     mesh.position.set(x, y, z); mesh.rotation.y = turn; group.add(mesh); return mesh;
   };
   const lying = feet.x + feet.out * 0.4, first = slip(lying, 0.008, feet.z + 0.03, 0.5, -feet.out); first.visible = false;
-  const shelf = back + out * 0.12, second = slip(shelf, 1.052, mid - 0.09, 0.22, -out); second.visible = false;
+  const shelf = back + out * 0.12, second = slip(shelf, 1.052, mid - 0.09, 0.1, -out, 1.28, THICK + 0.002); second.visible = false;
 
   // --- La lampe au mur ; sa lumière sur les murs est calculée avec celle de la salle (`own`, dans room-build.ts) ---
   {
@@ -69,7 +71,8 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
   }
 
   // --- La cigarette, oubliée sur l'étagère : le filtre, le papier, le bord roussi, la braise, et une longue cendre qui n'est pas encore tombée ---
-  const cigarette = new Group(); cigarette.position.set(back + out * 0.15, 1.0605, mid + 0.1); cigarette.rotation.y = out * 0.3; cigarette.visible = false; group.add(cigarette);
+  const cigarette = new Group(); cigarette.position.set(back + out * 0.15, 1.0605, mid + 0.1); cigarette.rotation.y = out * 0.3; cigarette.visible = false; cigarette.scale.setScalar(0.88); group.add(cigarette);
+  const pack = buildPack(group, light, shadow, [shelf, 1.0535 + THICK / 2, mid - 0.09], -out, EYE);
   const R = 0.0085, FILTER: Ring[] = [[-0.074, R * 0.86, '#cbb694'], [-0.0735, R, '#c98a4a'], [-0.067, R, '#bd7a3b'], [-0.061, R, '#cd8f4f'], [-0.054, R, '#bd7a3b'], [-0.0482, R, '#c98a4a'], [-0.048, R * 1.02, '#d9b45a'], [-0.0445, R * 1.02, '#d9b45a'], [-0.0443, R, '#f1efe6']].map(([at, r, tint]) => ({ at, r, tint }) as Ring);
   {
     const stick = rod([...FILTER, { at: -0.012, r: R, tint: '#ebe9df' }, { at: 0.006, r: R, tint: '#f3f1e8' }, { at: 0.022, r: R, tint: '#e9e4d6' }, { at: 0.026, r: R * 0.98, tint: '#8d6a48' }, { at: 0.0285, r: R * 0.95, tint: '#2b1d18' }, { at: 0.0305, r: R * 0.93, tint: '#ff7a2e', hot: true }, { at: 0.034, r: R * 0.9, tint: '#e2461a', hot: true }, { at: 0.0365, r: R * 0.92, tint: '#6d625c', rough: true },
@@ -97,10 +100,13 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
   });
 
   // --- Le mégot : il tombe là où l'on est, rebondit, s'éteint, et reste par terre ---
+  const drop = () => {
   const stub = new Group(), dying = new Sprite(ember.material.clone()), dim = new Mesh(new PlaneGeometry(0.17, 0.09).rotateX(-Math.PI / 2), shadow); stub.visible = false; stub.scale.setScalar(1.7); group.add(stub);
   const butt = rod([...FILTER, { at: -0.034, r: R, tint: '#e6e1d3' }, { at: -0.028, r: R * 1.02, tint: '#8d6a48', rough: true }, { at: -0.024, r: R * 0.95, tint: '#2b1d18', rough: true }, { at: -0.021, r: R * 0.6, tint: '#6d625c', rough: true }, { at: -0.02, r: 0, tint: '#3a322e' }], [0.75, 0.8, 0.72]);
   butt.position.x = 0.05; dying.position.set(0.027, 0.002, 0); dying.scale.setScalar(0.05); stub.add(butt, dying); dim.visible = false; group.add(dim);
-  let landing = -1; const goes = { x: 0, z: 0, fromX: 0, fromZ: 0, turn: 0 };
+  return { stub, dying, dim, butt, landing: 0, x: 0, z: 0, fromX: 0, fromZ: 0, turn: 0 };
+  };
+  const butts: ReturnType<typeof drop>[] = [];
 
   // --- Où l'on en est ---
   let taps = 0, t = -1, v = -1, near = false, away = false, walk = 9, picked = false, told = false, over = false, dip = 0, lit = 1, lips = -1, ashore = 0, gone = -1;
@@ -122,13 +128,17 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
     /** La cigarette, finie, tombe des lèvres. */
     fallen: (me: Body) => {
       const far = [0.6, 0.42, 0.25, 0].find((d) => self.clear(me.x + Math.sin(me.turn) * d, me.z + Math.cos(me.turn) * d)) ?? 0;
-      Object.assign(goes, { fromX: me.x + Math.sin(me.turn) * Math.min(0.12, far), fromZ: me.z + Math.cos(me.turn) * Math.min(0.12, far), x: me.x + Math.sin(me.turn) * far, z: me.z + Math.cos(me.turn) * far, turn: me.turn + 0.9 });
-      const l = light([goes.x, 0.05, goes.z], [0, 1, 0]); butt.material.color.setRGB(...(l.map((k) => Math.min(1.1, 0.35 + k * 0.8)) as V)); landing = 0; stub.visible = true; dim.position.set(goes.x, 0.003, goes.z); dim.rotation.y = goes.turn;
+      const one = drop(); butts.push(one); Object.assign(one, { fromX: me.x + Math.sin(me.turn) * Math.min(0.12, far), fromZ: me.z + Math.cos(me.turn) * Math.min(0.12, far), x: me.x + Math.sin(me.turn) * far, z: me.z + Math.cos(me.turn) * far, turn: me.turn + 0.9 + butts.length * 1.3 });
+      const l = light([one.x, 0.05, one.z], [0, 1, 0]); one.butt.material.color.setRGB(...(l.map((k) => Math.min(1.1, 0.35 + k * 0.8)) as V)); one.stub.visible = true; one.dim.position.set(one.x, 0.003, one.z); one.dim.rotation.y = one.turn;
     },
-    /** Où est le mégot, une fois par terre. */
-    get butt() { return landing > 1.4 ? { x: stub.position.x, y: stub.position.y, z: stub.position.z } : undefined; },
+    /** Où sont les mégots, une fois par terre. */
+    get butts() { return butts.filter((b) => b.landing > 1.4).map(({ stub: { position: p } }) => ({ x: p.x, y: p.y, z: p.z })); },
+    /** On prend une cigarette dans le paquet. */
+    get busy() { return pack.busy; },
+    /** Est-ce qu'on en a déjà une aux lèvres ? */
+    lit: (() => false) as () => boolean,
     /** La cigarette est aux lèvres : la suite est dans room-smoke.ts. */
-    smoke: (() => {}) as (me: Body) => void,
+    smoke: (() => {}) as (me: Body, unlit?: boolean) => void,
     /** On ne marche plus, le regard est guidé. */
     get still() { return !!view || (t >= 0 && t < TAKE) || (v >= 0 && v < FREE); },
     /** De combien on se penche. */
@@ -155,8 +165,9 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
       if (t >= TAKE && !picked) return Math.hypot(me.x - lying, me.z - feet.z) < 1.3 ? [{ word: 'pick', x: lying, z: feet.z, act: () => { picked = true; first.visible = false; from.taken = false; from.mute = true; near = false; walk = 0; self.noise('paper'); self.read('slip'); } }] : [];
       if (!inside(me) || (v >= 0 && !over)) return [];
       const found: Spot[] = [];
-      if (second.visible && !told) found.push({ word: 'read', x: shelf, z: mid - 0.05, act: () => { self.noise('paper'); self.read('second'); } });
+      if (second.visible && !told) found.push({ word: 'read', x: shelf, z: mid - 0.05, act: () => { self.noise('paper'); second.visible = false; pack.show(); self.read('second'); } });
       if (cigarette.visible && lips < 0) found.push({ word: 'smoke', x: shelf, z: mid + 0.12, act: () => { lips = 0; } });
+      if (pack.shown && !cigarette.visible && !pack.busy && !self.lit()) found.push({ word: 'smoke', x: shelf, z: mid - 0.05, act: () => { pack.noise = self.noise; pack.lips = (me) => self.smoke(me, true); pack.take(me); } });
       return found;
     },
     /** `free` : on ne lit rien. */
@@ -200,9 +211,11 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
 drift(calm ? 2 : time, burn);
       }
       // --- Le mégot tombe ---
-      if (landing >= 0 && landing < 20) {
-        const before = landing; landing += dt; const hit = 0.5, u = landing / hit, hop = u < 1 ? 1.4 * (1 - u * u) : u < 1.5 ? 0.075 * Math.sin((u - 1) * 2 * Math.PI) : u < 1.8 ? 0.02 * Math.sin(((u - 1.5) / 0.3) * Math.PI) : 0, k = calm ? 1 : 1 - (1 - Math.min(1, landing / 1.3)) ** 2;
-        stub.position.set(goes.fromX + (goes.x - goes.fromX) * k, 0.016 + (calm ? 0 : hop), goes.fromZ + (goes.z - goes.fromZ) * k); stub.rotation.set(0, goes.turn - (1 - k) * 2.5, calm || u >= 1.8 ? 0 : hop * 7); dim.visible = calm || u >= 1;
+      pack.live(dt, me, calm);
+      for (const one of butts) if (one.landing < 20) {
+        const { stub, dying, dim } = one;
+        const before = one.landing, landing = one.landing += dt, hit = 0.5, u = landing / hit, hop = u < 1 ? 1.4 * (1 - u * u) : u < 1.5 ? 0.075 * Math.sin((u - 1) * 2 * Math.PI) : u < 1.8 ? 0.02 * Math.sin(((u - 1.5) / 0.3) * Math.PI) : 0, k = calm ? 1 : 1 - (1 - Math.min(1, landing / 1.3)) ** 2;
+        stub.position.set(one.fromX + (one.x - one.fromX) * k, 0.016 + (calm ? 0 : hop), one.fromZ + (one.z - one.fromZ) * k); stub.rotation.set(0, one.turn - (1 - k) * 2.5, calm || u >= 1.8 ? 0 : hop * 7); dim.visible = calm || u >= 1;
         if (before < hit && landing >= hit) self.noise('tap', 0.12);
         dying.material.opacity = Math.max(0, 1 - landing / 14) * 0.8;
       }

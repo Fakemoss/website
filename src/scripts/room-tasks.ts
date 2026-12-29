@@ -8,7 +8,7 @@ import { BASIN, TAPS } from './room-map';
 type V = [number, number, number];
 /** Une cabine : sa façade, son fond, vers où elle s'ouvre, son milieu et ses cloisons. */
 export interface Place { front: number; back: number; out: number; mid: number; z0: number; z1: number }
-export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz' | 'bark' | 'rip' | 'gallop' | 'step' | 'draw';
+export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz' | 'bark' | 'rip' | 'gallop' | 'step' | 'draw' | 'flick';
 export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'lock' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink' | 'smoke';
 export interface Spot { word: TaskWord | 'read'; x: number; z: number; act: () => void }
 export interface Body { x: number; z: number; turn: number; tilt: number }

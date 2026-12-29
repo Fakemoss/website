@@ -1,13 +1,15 @@
 // La cigarette aux lèvres (« Smoke », room-visit.ts) : on n'en voit que le bout, en bas de l'écran. Elle ne fume pas sans arrêt :
 // de temps en temps on tire (la braise rougit, elle raccourcit), puis on souffle. Consumée, elle tombe d'elle-même ; le mégot reste par terre (room-visit.ts).
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, type OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, Sprite, SpriteMaterial, type WebGLRenderer } from 'three';
+import { AdditiveBlending, BufferAttribute, BoxGeometry, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, type OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, Sprite, SpriteMaterial, type WebGLRenderer } from 'three';
 import type { Body, Noise } from './room-tasks';
 
+const LIGHT = [1.25, 2.1]; // le briquet prend, la cigarette aussi
 /** Le nombre de bouffées. Puis, en secondes : le temps d'inspirer avant de souffler, celui que le nuage se défasse, et l'attente avant la suivante. */
 const PUFFS = 7, DRAW = 1.5, CLOUD = 5, REST = 4;
 /** Ce qui dépasse des lèvres, neuve et consumée, en mètres. */
 const FRESH = 0.078, SPENT = 0.03, R = 0.0042;
 
+const ease = (u: number) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
 export const grit = (n: number) => { const v = Math.sin(n * 91.7) * 4375.5; return v - Math.floor(v); };
 /** Un anneau : où, quel rayon, quelle couleur ; `hot` : il brille seul ; `rough` : irrégulier, comme la cendre ; `fall` : il pend. */
 export interface Ring { at: number; r: number; tint: string; hot?: boolean; rough?: boolean; fall?: number }
@@ -67,14 +69,26 @@ export const buildSmoke = () => {
   const halo = new Sprite(new SpriteMaterial({ map: new CanvasTexture(board), color: '#ff5a1c', transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false })); halo.position.z = -0.004; end.add(halo);
   const flake = new Mesh(new PlaneGeometry(0.0022, 0.0016), new MeshBasicMaterial({ color: '#a0a09a', side: DoubleSide })); near.add(flake); flake.visible = false;
 
+  // --- Une neuve : le tabac au bout, un briquet qui monte, la flamme ---
+  const leaf = rod([{ at: 0, r: R * 0.97, tint: '#8a6434', rough: true }, { at: 0.0003, r: 0, tint: '#a57c44' }], lit, 14); leaf.rotation.y = Math.PI / 2; end.add(leaf);
+  const sheetlet = Object.assign(document.createElement('canvas'), { width: 24, height: 48 }), ink = sheetlet.getContext('2d')!; for (let y = 0; y < 48; y++) for (let x = 0; x < 24; x++) { const v = 1 - y / 48, wide = v < 0.3 ? Math.sqrt(1 - ((0.3 - v) / 0.3) ** 2) : (1 - (v - 0.3) / 0.7) ** 0.8, d = Math.abs(x - 11.5) / (11 * wide + 0.01); ink.fillStyle = `rgba(255,255,255,${Math.max(0, 1 - d ** 2.4)})`; ink.fillRect(x, y, 1, 1); }
+  const drip = new CanvasTexture(sheetlet), lighter = new Group(), flame = new Group(), part = (w: number, h: number, d: number, y: number, color: string) => { const m = new Mesh(new BoxGeometry(w, h, d), [0.7, 0.55, 1.15, 0.5, 1, 0.6].map((k) => { const c = new MeshBasicMaterial({ color }); c.color.multiplyScalar(k); return c; })); m.position.y = y; lighter.add(m); return m; };
+  part(0.0125, 0.045, 0.007, -0.0285, '#e8478f'); part(0.0118, 0.0052, 0.0066, -0.0034, '#b9bdc0'); part(0.0052, 0.0034, 0.0044, 0.0006, '#3c3f42').position.x = 0.0034; near.add(lighter, flame);
+  const tongues = ([['#ff7a1e', 0.0125, 0.03, 0.55], ['#ffd873', 0.0075, 0.02, 0.9], ['#4c7dff', 0.007, 0.007, 0.5]] as const).map(([color, w, h, a]) => { const s = new Sprite(new SpriteMaterial({ map: drip, color, transparent: true, opacity: a, blending: AdditiveBlending, depthWrite: false, depthTest: false })); s.center.set(0.5, 0.12); s.scale.set(w, h, 1); flame.add(s); return { s, w, h, a }; });
+  lighter.visible = flame.visible = false;
+
   const u = veil.uniforms, was = { x: 0, z: 0, turn: 0 };
-  let t = -1, up = 0, time = 0, puffs = 0, drawn = false, blown = false, burnt = 0, glow = 0.4, grown = 0.7, away = 0, drop = -1, flying = -1;
+  let t = -1, up = 0, time = 0, puffs = 0, drawn = false, blown = false, burnt = 0, glow = 0.4, grown = 0.7, away = 0, drop = -1, flying = -1, raw = false, lighting = false;
   const self = {
     noise: (() => {}) as (what: Noise, loud?: number) => void,
     /** Elle vient de quitter les lèvres : le mégot tombe devant. */
     fallen: (() => {}) as (me: Body) => void,
     /** La cigarette arrive aux lèvres. */
-    begin: (me: Body) => { t = time = 0; Object.assign(was, { x: me.x, z: me.z, turn: me.turn }); },
+    begin: (me: Body, unlit = false) => {
+      t = time = up = puffs = burnt = 0; drawn = blown = false; grown = unlit ? 0.1 : 0.7; drop = flying = -1; glow = unlit ? 0 : 0.4; whole.visible = true; raw = lighting = unlit; Object.assign(was, { x: me.x, z: me.z, turn: me.turn });
+    },
+    /** Une cigarette aux lèvres. */
+    get on() { return t >= 0; },
     get state() { return { t, puffs, burnt, puff: u.puff.value as number, glow, drop }; },
     /** Pour les essais : aller droit à la bouffée n. */
     skip: (n: number) => { puffs = n; burnt = (n / PUFFS) * 0.96; },
@@ -88,12 +102,17 @@ export const buildSmoke = () => {
       to(u.lean, push, 6); to(u.late, push * 1.5, 2); to(u.pace, calm ? 0 : Math.min(1, walk / 1.5), 2.2);
       away += ((aside ? 1 : 0) - away) * (1 - Math.exp(-dt * 6));
       // --- Une bouffée peu après l'avoir prise, puis de temps en temps ---
-      if (drop < 0 && (!(quiet || aside) || drawn)) time += dt;
+      if (raw) { // on l'allume
+        const was = t - dt, passed = (s: number) => was < s && t >= s;
+        if (passed(LIGHT[0]) || passed(LIGHT[0] - 0.42)) self.noise('flick', passed(LIGHT[0]) ? 1 : 0.7); // la première étincelle ne prend pas
+        if (t > LIGHT[1] - 0.25) { raw = false; time = 0.71; } // on tire dessus pour qu'elle prenne
+      }
+      if (drop < 0 && !raw && (!(quiet || aside) || drawn)) time += dt;
       if (!drawn && puffs < PUFFS && time > 0.7) { drawn = true; time = 0; puffs++; self.noise('draw', puffs < 2 ? 1 : 0.6); }
       if (drawn && !blown && time > DRAW) { blown = true; self.noise('blow', puffs < 2 ? 0.9 : 0.55); if (grown > 0.6) { grown = 0.15; flying = 0; } }
       const pull = drawn && !blown ? Math.sin(Math.PI * Math.min(1, time / DRAW)) : 0;
-      glow += (0.32 + 1.1 * pull - glow) * (1 - Math.exp(-dt * 7)); grown = Math.min(1.25, grown + dt * (0.03 + 0.3 * pull));
-      burnt = Math.min(1, burnt + (dt * (pull > 0 ? 1 : 0.3)) / (PUFFS * (DRAW + 0.3 * (CLOUD + REST))));
+      const fire = raw ? 0 : 1; glow += (fire * (0.32 + 1.1 * pull) - glow) * (1 - Math.exp(-dt * 7)); grown = Math.min(1.25, grown + fire * dt * (0.03 + 0.3 * pull));
+      burnt = Math.min(1, burnt + (fire * dt * (pull > 0 ? 1 : 0.3)) / (PUFFS * (DRAW + 0.3 * (CLOUD + REST))));
       if (drawn && pull) burnt = Math.max(burnt, ((puffs - 1 + time / DRAW) / PUFFS) * 0.96);
       u.puff.value = blown && time < DRAW + CLOUD ? (time - DRAW) / CLOUD : -1;
       u.strand.value = drawn ? Math.min(1, time / 0.9) * Math.max(0, 1 - Math.max(0, time - DRAW) / (CLOUD * 0.8)) : 0;
@@ -108,6 +127,13 @@ export const buildSmoke = () => {
       whole.position.set(lips[0], lips[1], lips[2]); whole.rotation.set(Math.atan2(tip[1] - lips[1], long) - k * 0.5, -Math.atan2(tip[0] - lips[0], long), 0, 'YXZ');
       paper.scale.x = long; end.position.z = -long; ash.scale.x = grown;
       for (const m of [paper, rim, ash]) m.material.color.setScalar(0.12 + 0.88 * power);
+      const caught = !raw; coal.visible = ash.visible = rim.visible = halo.visible = caught; leaf.visible = !caught;
+      { // le briquet, sous le bout
+        const rise = calm ? (t > 0.5 && t < LIGHT[1] + 0.5 ? 1 : 0) : ease((t - 0.25) / 0.5) * (1 - ease((t - LIGHT[1] - 0.25) / 0.45)), on = lighting && t < LIGHT[1] + 1; lighter.visible = on && rise > 0; flame.visible = on && t > LIGHT[0] && t < LIGHT[1] + 0.3;
+        if (t > LIGHT[1] + 1) lighting = false;
+        lighter.position.set(tip[0] + 0.0035, tip[1] - 0.0125 - (1 - rise) * 0.05, tip[2] - 0.0045); flame.position.set(lighter.position.x - 0.0025, lighter.position.y + 0.0016, lighter.position.z);
+        const live = calm ? 1 : 0.86 + 0.09 * Math.sin(t * 31) + 0.07 * Math.sin(t * 47 + 1), born = ease((t - LIGHT[0]) / 0.12); for (const { s, w, h } of tongues) { s.scale.set(w * (1.06 - live * 0.1), h * live * born * (1 - 0.25 * pull), 1); s.material.rotation = calm ? 0 : 0.07 * Math.sin(t * 9) + u.lean.value * 0.4 - 0.2 * pull; }
+      }
       coal.material.color.setScalar(0.45 + glow * 0.75); halo.material.opacity = Math.min(1, glow * 0.7); halo.scale.setScalar(0.016 + 0.014 * glow);
       if (flying >= 0) { flying += dt; flake.visible = flying < 0.7 && !calm; flake.position.set(tip[0] + 0.002 * Math.sin(flying * 9), tip[1] - 0.09 * flying ** 2, tip[2]); flake.rotation.set(flying * 5, flying * 7, 0); if (flying > 0.7) flying = -1; } else flake.visible = false;
       u.tip.value = [x * 0.5, (y - k) * 0.5 + 0.5]; u.time.value = calm ? 4 : t; u.wide.value = wide; u.on.value = up * power * (1 - away);
