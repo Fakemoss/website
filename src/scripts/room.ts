@@ -2,10 +2,10 @@
 import { navigate } from 'astro:transitions/client';
 import { Color, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { buildRoom, type Bowl, type Door } from './room-build';
+import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import { BLOCK, EXITS, EYE, NOTE, NOTICE, ROOM, SPEAKERS, START, levels } from './room-map';
 
-interface Config { tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string; read: string; note: string } }
+interface Config { tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string; read: string; note: string; take: string } }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
@@ -21,7 +21,7 @@ function enter(root: HTMLElement) {
   const [canvas, gate, clock, leave, hint, pad, stick, black] = [root.querySelector('canvas')!, $('gate'), $('clock'), $('leave'), $('hint'), $('pad'), $('stick'), $('black')];
   const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowl: Bowl | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined;
+  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined;
   let playing = false, over = false, reading = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
@@ -67,15 +67,16 @@ function enter(root: HTMLElement) {
   };
   // --- La chasse, plus faible de loin. L'eau tourne quelques secondes ; le réservoir se remplit jusqu'à la fin du son ---
   let rush: AudioBuffer | undefined, water: { gain: GainNode; side: StereoPannerNode } | undefined;
-  const flush = { time: 0, length: 0 };
-  const pull = () => {
+  const flush = { time: 0, length: 0 }, BRIEF = 4.5;
+  let at: Bowl | undefined; // la cuvette, ou l'urinoir, dont on vient de tirer la chasse
+  const pull = (which: Bowl) => {
     if (flush.length || !sound) return;
-    flush.time = 0; flush.length = Math.min(7, rush?.duration ?? 7);
+    at = which; flush.time = 0; flush.length = at.brief ? BRIEF : Math.min(7, rush?.duration ?? 7);
     if (!rush) return;
     const source = sound.createBufferSource(), gain = sound.createGain(), side = sound.createStereoPanner();
     water?.gain.gain.cancelScheduledValues(0); water?.gain.gain.setTargetAtTime(0, sound.currentTime, 0.15); // la précédente s'efface
     gain.gain.value = 0;
-    source.buffer = rush; source.connect(gain).connect(side).connect(master!); source.start();
+    source.buffer = rush; source.playbackRate.value = at.brief ? 1.22 : 1; // moins d'eau, plus aigu source.connect(gain).connect(side).connect(master!); source.start();
     water = { gain, side }; hear(true);
   };
   /** Trois petits coups, de l'autre côté d'une porte verrouillée. Le son est fabriqué ici : un bois creux, frappé du doigt. */
@@ -93,9 +94,9 @@ function enter(root: HTMLElement) {
   const tries = new Map<Door, number>();
   const hear = (now = false) => {
     if (!sound) return;
-    if (water && bowl) {
-      const [dx, dz] = [bowl.x - me.x, bowl.z - me.z], far = Math.hypot(dx, dz);
-      water.gain.gain.setTargetAtTime(1 / (1 + far * far * 0.4), sound.currentTime, now ? 0.01 : 0.12); water.side.pan.setTargetAtTime(Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.75, sound.currentTime, 0.1);
+    if (water && at) {
+      const [dx, dz] = [at.x - me.x, at.z - me.z], far = Math.hypot(dx, dz), force = at.brief ? 0.7 * Math.min(1, Math.max(0, (BRIEF - flush.time) / 1.3)) : 1;
+      water.gain.gain.setTargetAtTime(force / (1 + far * far * 0.4), sound.currentTime, now ? 0.01 : 0.12); water.side.pan.setTargetAtTime(Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.75, sound.currentTime, 0.1);
     }
     levels(me.x, me.z).forEach((level, i) => {
       const voice = voices[i];
@@ -137,7 +138,7 @@ function enter(root: HTMLElement) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowl, live } = room); scene.add(room.group); });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, live } = room); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
   const keys = new Set<string>(), KEYS = { ahead: ['KeyW', 'ArrowUp'], behind: ['KeyS', 'ArrowDown'], west: ['KeyA'], east: ['KeyD'], turnWest: ['ArrowLeft'], turnEast: ['ArrowRight'] };
@@ -225,7 +226,9 @@ function enter(root: HTMLElement) {
     shut();
     if (matchMedia('(pointer: fine)').matches) lock();
   }, { signal });
-  type Thing = { word: keyof Config['words']; door?: Door };
+  /** On est dans la même cabine (ou devant le même urinoir), et pas derrière le mur du fond. */
+  const within = (t: Bowl | Phone) => (me.x - t.front) * t.out < 0 && (me.x - t.x) * t.out > 0 && me.z > t.z0 && me.z < t.z1;
+  type Thing = { word: keyof Config['words']; door?: Door; bowl?: Bowl };
   let facing: Thing | undefined;
   const search = () => {
     let best = 0.72;
@@ -240,7 +243,8 @@ function enter(root: HTMLElement) {
       aim(d.x, d.mid, found);
       if (d.turn) aim(d.x + (d.out * Math.sin(a) * d.width) / 2, d.z + (d.along * Math.cos(a) * d.width) / 2, found);
     }
-    if (bowl && !flush.length && (me.x - bowl.front) * bowl.out < 0 && me.z > bowl.z0 && me.z < bowl.z1) aim(bowl.x - bowl.out * 0.3, bowl.z, { word: 'flush' });
+    if (!flush.length) for (const bowl of bowls) if (within(bowl)) aim(bowl.x - bowl.out * 0.3, bowl.z, { word: 'flush', bowl });
+    if (phone && !phone.gone && within(phone)) aim(phone.x, phone.z, { word: 'take' });
     if (me.z < NOTICE.z) aim(NOTICE.x, NOTICE.z, { word: 'read' });
     if (me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' });
     const now = facing as Thing | undefined, word = now ? config.words[now.word] : '';
@@ -249,7 +253,8 @@ function enter(root: HTMLElement) {
   };
   const touch = () => {
     if (!playing || reading || !facing) return;
-    if (facing.word === 'flush') pull();
+    if (facing.word === 'flush') pull(facing.bowl!);
+    else if (facing.word === 'take') phone!.gone = true;
     else if (facing.word === 'read' || facing.word === 'note') read(facing.word);
     else if (facing.door?.turn) facing.door.goal = facing.door.goal ? 0 : 1;
     else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
@@ -304,7 +309,7 @@ function enter(root: HTMLElement) {
     const dt = count();
     if (playing) {
       walk(Math.min(dt, 0.1)); swing(Math.min(dt, 0.1)); hear(); search();
-      if (flush.length) { flush.time += dt; if (flush.time >= flush.length) flush.length = 0; bowl?.swirl(flush.length ? flush.time / flush.length : 1, flush.time); }
+      if (flush.length) { flush.time += dt; if (flush.time >= flush.length) flush.length = 0; at?.swirl(flush.length ? flush.time / flush.length : 1, flush.time); }
     }
     eye.position.set(me.x, EYE + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
     eye.rotation.set(me.tilt, -me.turn, 0);
