@@ -17,8 +17,10 @@ export const BLOCK = { left: 2, right: 3.7, from: 3.6, to: 8.4, cabins: 5, free:
 /** Longue rangée de droite, mêmes réglages. */
 export const ROW = { left: 6.2, right: 7.8, from: 2, to: 9.6, cabins: 8, free: [1, 4, 7], open: [1, 7], flush: -1, guest: -1, feet: 3, acab: 4 };
 export const BASIN = { x: 1.55, z: 1.75, radius: 0.62 };
-/** Les deux passages vers l'extérieur : la porte du club et le rideau violet. Les franchir ramène à la page précédente. */
-export const EXITS = [{ x: 5.1, width: 1.05, out: -1 }, { x: 4.85, width: 1.15, out: 1 }];
+/** La porte du club : la franchir ramène à la page précédente. */
+export const CLUB = { x: 5.1, width: 1.05 };
+/** Le rideau violet, au fond : on ne le traverse pas. */
+export const CURTAIN = { x: 4.85, width: 1.15 };
 /** L'affiche à lire, face à l'entrée, au bout de la rangée de droite : milieu, largeur, bas et haut. */
 export const NOTICE = { x: 6.66, z: ROW.from - 0.04, width: 0.66, low: 1.12, high: 1.96 };
 /** Le papier plié qui pend au bout de la chaîne, à droite de la porte au portrait : milieu, bas, haut. */
@@ -26,12 +28,12 @@ export const NOTE = { x: 1.78, z: AISLE.to - 0.075, width: 0.19, low: 1.13, high
 /** Muret et pilier entre le lavabo et les urinoirs. */
 export const STUB = { left: 0, right: 0.55, z: 3.45, thick: 0.18 };
 
-/** Les quatre enceintes, numérotées comme sur le dessin ; `y` est leur hauteur. */
+/** Les quatre enceintes, numérotées comme sur le dessin ; `y` est leur hauteur, `loud` le volume de leur piste. */
 export const SPEAKERS = [
-  { x: 0.45, y: 2.5, z: 3.45 },
-  { x: 2.4, y: 2.5, z: 4.4 },
-  { x: 2.3, y: 2.5, z: 8.2 },
-  { x: 7.4, y: 2.5, z: 9.2 }
+  { x: 0.45, y: 2.5, z: 3.45, loud: 1 },
+  { x: 2.4, y: 2.5, z: 4.4, loud: 1 },
+  { x: 2.3, y: 2.5, z: 8.2, loud: 0.95 },
+  { x: 7.4, y: 2.5, z: 9.2, loud: 1 }
 ];
 /** Zone de la piste 1 sur le dessin, une ovale : centre, demi-largeur, demi-longueur. */
 const ZONE = { x: 0, z: 4.3, w: 3.75, l: 3.6 };

@@ -1,7 +1,7 @@
 // Construit les toilettes à partir du plan (room-map.ts) : murs, cabines, urinoirs, tuyaux, et leur lumière calculée une fois.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector2, Vector3, BoxGeometry } from 'three';
 import { GUEST } from './room-guest';
-import { AISLE, BASIN, BLOCK, EXITS, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB } from './room-map';
+import { AISLE, BASIN, BLOCK, CLUB, CURTAIN, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
@@ -22,7 +22,7 @@ const TEXTURES = {
 type Texture = keyof typeof TEXTURES;
 
 const GREEN = '#2f8458', DARK = '#1d5b3b', WHITE = '#e9ece4', BLACK = '#1c1d1f', BLUE = '#27598f', CREAM = '#cfd0be';
-/** Lumières : position, couleur, force. Vert-jaune côté urinoirs, plus froid dans le couloir, rouge venant du club. */
+/** Lumières : position, couleur, force. Vert-jaune côté urinoirs, plus froid dans le couloir, rouge venant du CLUB. */
 const LIGHTS: { at: V; color: V; power: number }[] = [
   ...[1.7, 4.8, 7.8].map((z) => ({ at: [4.9, 3.6, z] as V, color: [0.84, 1.06, 1.05] as V, power: 3.4 })),
   ...[5, 7.3].map((z) => ({ at: [1, 3.6, z] as V, color: [1.06, 1.06, 0.78] as V, power: 2.8 })),
@@ -98,8 +98,7 @@ export function buildRoom(image: HTMLImageElement) {
     for (const s of [-1, 1]) box('plain', x + s * (w / 2 + 0.04) - 0.05, x + s * (w / 2 + 0.04) + 0.05, 0, h + 0.09, Math.min(z, z + nz * 0.07), Math.max(z, z + nz * 0.07), { tint: DARK, shade: false });
     box('plain', x - w / 2, x + w / 2, h, h + 0.09, Math.min(z, z + nz * 0.07), Math.max(z, z + nz * 0.07), { tint: DARK, shade: false });
   };
-  const [club, curtain] = EXITS;
-  panel('club', club.x, 0.02, 0, 1, club.width, 0, 2.15); frame(club.x, 0, 1, club.width, 2.15);
+  panel('club', CLUB.x, 0.02, 0, 1, CLUB.width, 0, 2.15); frame(CLUB.x, 0, 1, CLUB.width, 2.15);
   panel('glass', 1.5, 0.02, 0, 1, 1.3, 1.05, 2.05);
   for (const [x0, x1, y0, y1] of [[0.8, 0.85, 1, 2.1], [2.15, 2.2, 1, 2.1], [0.8, 2.2, 1, 1.05], [0.8, 2.2, 2.05, 2.1]]) box('plain', x0, x1, y0, y1, 0, 0.05, { tint: DARK, shade: false });
   box('steel', 3.1, 3.4, 1.15, 1.5, 0, 0.17, { shade: false });
@@ -234,7 +233,7 @@ export function buildRoom(image: HTMLImageElement) {
   for (let i = 0; i < 26; i++) shape('plain', new TorusGeometry(0.02, 0.007, 4, 6), move(1.78, 2.2 - i * 0.034, AISLE.to - 0.06, i % 2 ? Math.PI / 2 : 0), '#9aa19b');
 
   // --- Fond du couloir : le rideau violet ---
-  panel('curtain', curtain.x, D - 0.03, 0, -1, curtain.width, 0, 2.2); frame(curtain.x, D, -1, curtain.width, 2.2);
+  panel('curtain', CURTAIN.x, D - 0.03, 0, -1, CURTAIN.width, 0, 2.2); frame(CURTAIN.x, D, -1, CURTAIN.width, 2.2);
   box('plain', 4.7, 5, 3.05, 3.2, D - 0.08, D, { tint: WHITE, shade: false }); // lampe de secours
 
   // --- Tuyaux et goulottes ---
@@ -462,9 +461,9 @@ export function buildRoom(image: HTMLImageElement) {
   }
   // Une fois par visite, quand on regarde le rideau depuis le couloir, une ombre à cornes passe derrière.
   {
-    const map = texture('horned'), shade = new Mesh(new PlaneGeometry(curtain.width, 2.2), new MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+    const map = texture('horned'), shade = new Mesh(new PlaneGeometry(CURTAIN.width, 2.2), new MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
     Object.assign(map, { wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping });
-    shade.position.set(curtain.x, 1.1, D - 0.045); shade.rotation.y = Math.PI; shade.visible = false; group.add(shade);
+    shade.position.set(CURTAIN.x, 1.1, D - 0.045); shade.rotation.y = Math.PI; shade.visible = false; group.add(shade);
     let [since, stare, pass, done] = [0, 0, 0, false];
     moves.push((_, dt, me, calm) => {
       if (done) return;
@@ -477,7 +476,7 @@ export function buildRoom(image: HTMLImageElement) {
         return;
       }
       if (since || me.z > START.z + 0.5) since += dt;
-      const [dx, dz] = [curtain.x - me.x, D - me.z], off = Math.atan2(dx, dz) - me.turn;
+      const [dx, dz] = [CURTAIN.x - me.x, D - me.z], off = Math.atan2(dx, dz) - me.turn;
       const looking = dz > 1.8 && dz < 7.2 && me.x > BLOCK.right && me.x < ROW.left && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.35;
       stare = looking ? stare + dt : 0;
       if (since > 15 && stare > 0.6) shade.visible = true;
