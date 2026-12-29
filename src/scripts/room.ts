@@ -5,9 +5,8 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import type { Altar } from './room-altar';
-import { type Finale, SHAPE, SPOT } from './room-finale';
+import { type Finale, SPOT } from './room-finale';
 import { type Dog, buildDog } from './room-dog';
-import { type Hands, buildHands } from './room-hands';
 import type { Drink } from './room-traces';
 import { type HeldPhone, type PhoneWords, buildPhone } from './room-phone';
 import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
@@ -30,7 +29,7 @@ function enter(root: HTMLElement) {
   const [canvas, gate, clock, leave, hint, pad, stick, black] = [root.querySelector('canvas')!, $('gate'), $('clock'), $('leave'), $('hint'), $('pad'), $('stick'), $('black')];
   const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, hands: Hands | undefined, dog: Dog | undefined;
+  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, dog: Dog | undefined;
   let playing = false, over = false, reading = false, asking = false, away = false, passing = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
@@ -155,16 +154,11 @@ function enter(root: HTMLElement) {
     rattle: [0.5, 0.16, (t, hiss) => [0, 0.09, 0.2, 0.29].reduce((sum, at, i) => { const u = t - at; return u < 0 ? sum : sum + (Math.sin(2 * Math.PI * (i % 2 ? 820 : 640) * u) * 0.35 + Math.sin(2 * Math.PI * 170 * u) * 0.5 + hiss * 0.3) * Math.exp(-u * 60); }, 0)], // la poignée, verrouillée
     boom: [2.2, 0.3, (t, hiss, low) => Math.min(1, t * 300) * (Math.sin(2 * Math.PI * (38 * t + 3.4 * (1 - Math.exp(-t * 16)))) * Math.exp(-t * 2.4) + 0.4 * Math.sin(2 * Math.PI * 131 * t) * Math.exp(-t * 9) + low * 1.5 * Math.exp(-t * 5) + hiss * 0.25 * Math.exp(-t * 45))], // un coup sourd, dans tout le bâtiment
     buzz: [0.62, 0.09, (t, hiss) => Math.min(1, t * 400) * Math.min(1, (0.62 - t) * 12) * (0.5 * Math.sign(Math.sin(2 * Math.PI * 100 * t)) * (0.6 + 0.4 * Math.sin(t * 61)) + 0.3 * Math.sin(2 * Math.PI * 1210 * t) * Math.exp(-t * 7) + hiss * 0.18 + hiss * Math.exp(-t * 60))], // un néon qui s'allume
-    crawl: [0.95, 0.2, (t, hiss, low) => { // des ongles et des paumes mouillées, partout
-      let s = 0; for (let i = 0; i < 17; i++) { const u = t - (i * 0.047 + 0.021 * Math.sin(i * 5.3)); if (u > 0 && u < 0.09) s += (Math.sin(2 * Math.PI * (420 + (i % 5) * 190) * u) * 0.35 + (hiss - low) * 0.4 + low * 0.9) * Math.exp(-u * 70); }
-      return s + (hiss - low) * 0.12 * Math.abs(Math.sin(t * 31 + Math.sin(t * 13) * 2)) * Math.min(1, (0.95 - t) * 8);
-    }],
     rip: [0.9, 0.3, (t, hiss, low) => Math.sin(2 * Math.PI * (44 * t + 4 * (1 - Math.exp(-t * 20)))) * Math.exp(-t * 7) + low * 2 * Math.exp(-t * 9) + (hiss - low) * (0.3 + 0.3 * Math.sin(t * 260 + 30 * t * t)) * Math.min(1, t * 200) * Math.exp(-t * 6)], // le tissu qui se déchire
     gallop: [1.1, 0.3, (t, hiss, low) => { // les pattes et les griffes sur le carrelage, de plus en plus près
       let s = 0; for (let i = 0; i < 12; i++) { const u = t - 0.2 - Math.floor(i / 4) * 0.27 - (i % 4) * 0.055; if (u > 0 && u < 0.09) s += (Math.sin(2 * Math.PI * (88 + (i % 2) * 24) * u) * 0.8 + low * 1.4 + (hiss - low) * 0.35 * (u < 0.012 ? 1 : 0.2)) * Math.exp(-u * 42); }
       return s * (0.3 + 0.7 * t);
     }],
-    grab: [1.3, 0.2, (t, hiss, low) => Math.min(1, t * 200) * ([211, 224, 317, 338, 449].reduce((sum, f, i) => sum + Math.sin(2 * Math.PI * (f * t + 7 * t * t * (i % 2 ? 1 : -1))), 0) * 0.1 * (t < 0.9 ? 1 : Math.exp(-(t - 0.9) * 14)) + low * 1.4 * Math.exp(-t * 3) + (hiss - low) * 0.1 * Math.exp(-t * 2)) + Math.sin(2 * Math.PI * 38 * t) * Math.exp(-t * 3)],
     clink: [0.35, 0.035, (t) => (Math.sin(2 * Math.PI * 2350 * t) + 0.5 * Math.sin(2 * Math.PI * 3870 * t)) * Math.exp(-t * 26)],
     wash: [5.6, 0.12, (t, hiss, low) => { const u = t - 0.95; return u < 0 || u > 4.4 ? 0 : Math.min(1, u * 6) * Math.min(1, (4.4 - u) * 5) * ((hiss - low) * 0.42 + low * (1.3 + 0.7 * Math.sin(u * 19 + Math.sin(u * 7) * 2))); }],
     push: [0.5, 0.135, (t, _, low) => low * 2.2 * Math.sin(Math.PI * Math.min(1, t / 0.5)) + 0.25 * Math.sin(2 * Math.PI * 74 * t) * Math.exp(-t * 14)]
@@ -242,7 +236,7 @@ function enter(root: HTMLElement) {
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
   const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale } = room); if (finale) Object.assign(finale, { noise, flush: everywhere });
-    void Promise.all([buildHands(doors, SPOT.z), buildDog(SPOT.close, 4.95, SHAPE)]).then(async ([h, d]) => { await Promise.all([renderer.compileAsync(h.night, eye), renderer.compileAsync(d.night, eye)]); hands = h; dog = d; finale!.ready = true; }).catch(() => {}); // sans elles, la fin saute ce passage
+    void buildDog(SPOT.close, 4.95).then(async (d) => { await renderer.compileAsync(d.night, eye); dog = d; finale!.ready = true; }).catch(() => {}); // sans lui, la fin saute ce passage
     if (tasks) Object.assign(tasks.hooks, { noise, flush: everywhere, dizzy: () => daze > 1, candles: () => altar?.lit === 0, phone: () => !!hand?.open }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; if (phone) phone.landed = () => noise('tap'); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
@@ -566,7 +560,7 @@ function enter(root: HTMLElement) {
     if (!away && finale?.dark) { // le noir de la fin : la salle s'éteint
       night.material.opacity = finale.dark * 0.99;
       renderer.autoClear = false; renderer.render(shade, flat);
-      if (hands && (finale.lit || finale.run >= 0)) { hands.live(eye, finale.seen, finale.held, finale.lit, calm); if (finale.seen >= 0) renderer.render(hands.night, eye); if (dog && finale.run >= 0) { dog.live(finale.run, finale.lit); renderer.render(dog.night, eye); } }
+      if (dog && finale.run >= 0) { dog.live(finale.run, finale.lit); renderer.render(dog.night, eye); }
       renderer.autoClear = true;
     }
     hand?.live(Math.min(dt, 0.1), phone!.grip >= 1); hand?.render(renderer, small.width, small.height);

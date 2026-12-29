@@ -1,12 +1,11 @@
-// Le dobermann de la fin (room-finale.ts), derrière le rideau violet qui se déchire. En pleine lumière (`full`), en ombre (`shadow`) ou les yeux seuls (`none`).
+// Le dobermann de la fin (room-finale.ts), derrière le rideau violet qui se déchire : deux yeux, puis la lumière meurt et il fonce sur le visiteur. On n'en devine que le contour, les yeux et les dents.
 // `dog.bin` (compressé), sculpté par tools/dog/exporter.py : la peau, son squelette, vingt-quatre images de galop, puis le saut gueule ouverte et gueule fermée.
 import { AdditiveBlending, Bone, BufferAttribute, BufferGeometry, CanvasTexture, Color, DetachedBindMode, DoubleSide, Group, HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshPhongMaterial, PlaneGeometry, PointLight, Scene, Skeleton, SkinnedMesh, Vector3 } from 'three';
 import data from '../assets/room/dog.bin?url';
 import { CURTAIN, EYE, ROOM } from './room-map';
 
-export type Body = 'full' | 'shadow' | 'none';
 /** Depuis la déchirure, en secondes : les yeux s'ouvrent, la lumière meurt, il part, il est sur nous. */
-export const WHEN: Record<Body, { open: number; out: number; go: number; run: number }> = { full: { open: 0, out: 1.17, go: 0, run: 1.05 }, shadow: { open: 0.5, out: 0.95, go: 1.25, run: 2.15 }, none: { open: 0.5, out: 0.95, go: 1.25, run: 2 } };
+export const OPEN = 0.5, OUT = 0.95, GO = 1.25, RUN = 2.15;
 /** Un pas de galop ; le saut commence à cette part de la course ; sa taille. */
 const STRIDE = 0.36, JUMP = 0.68, SIZE = 1.12, TALL = 2.2, HALF = CURTAIN.width / 2, D = ROOM.depth;
 const ease = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
@@ -34,9 +33,9 @@ const load = async () => {
   return { mesh, pose, pupil };
 };
 
-export const buildDog = async (ahead: number, x: number, body: Body) => {
-  const { open, out, go, run: RUN } = WHEN[body], skin = body === 'none' ? undefined : await load();
-  const night = new Scene(), room = new Group(); room.scale.z = -1; night.add(room); if (skin) room.add(skin.mesh);
+export const buildDog = async (ahead: number, x: number) => {
+  const { mesh, pose, pupil } = await load();
+  const night = new Scene(), room = new Group(); room.scale.z = -1; night.add(room); room.add(mesh);
   const lamp = new PointLight('#f2fff6', 0, 0, 1), back = new PointLight('#a9ffd6', 0, 0, 1), low = new HemisphereLight('#a8d8c6', '#1a2a22', 0); room.add(lamp, back); night.add(low);
   // --- Le rideau : le noir derrière, et ses deux moitiés déchirées qui battent ---
   const hole = new Mesh(new PlaneGeometry(CURTAIN.width, TALL), new MeshBasicMaterial({ color: '#000000', side: DoubleSide })); hole.position.set(CURTAIN.x, TALL / 2, D - 0.045); room.add(hole);
@@ -49,7 +48,7 @@ export const buildDog = async (ahead: number, x: number, body: Body) => {
   // --- Les yeux dans le noir : la lumière renvoyée par le fond de l'œil, une amande claire et un halo ---
   const page = document.createElement('canvas'), ink = page.getContext('2d')!; page.width = page.height = 64;
   const halo = ink.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [at, a] of [[0, 1], [0.2, 0.95], [0.3, 0.3], [0.6, 0.07], [1, 0]]) halo.addColorStop(at, `rgba(255,255,255,${a})`); ink.fillStyle = halo; ink.fillRect(0, 0, 64, 64);
-  const bright = new Color('#e6ffc4'), glow = new MeshBasicMaterial({ map: new CanvasTexture(page), transparent: true, depthTest: false, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
+  const glow = new MeshBasicMaterial({ map: new CanvasTexture(page), color: new Color('#e6ffc4').multiplyScalar(0.6), transparent: true, depthTest: false, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
   const eyes = [-1, 1].map((s) => { const m = new Mesh(new PlaneGeometry(1, 1), glow); m.renderOrder = 2; m.visible = false; room.add(m); return { s, m }; }), spot = new Vector3();
 
   return {
@@ -58,22 +57,16 @@ export const buildDog = async (ahead: number, x: number, body: Body) => {
     live: (run: number, lit: number) => {
       const pull = Math.min(1, run / 0.13), wave = Math.exp(-run * 1.6); for (const { s, hinge } of flaps) hinge.rotation.y = -s * (0.95 * (1 - (1 - pull) ** 2) - 0.2 * (1 - wave) + 0.28 * wave * Math.sin(run * 17 + s));
       cloth.color.setScalar(lit * 2.6);
-      const t = run - go, u = Math.max(0, Math.min(1, t / (RUN - go))), dark = body !== 'full', gone = run >= RUN + 0.14 || (dark && run >= RUN);
-      if (skin) {
-        const { mesh, pose } = skin, up = ease((u - JUMP) / (0.93 - JUMP)), burst = dark ? 0 : Math.max(0, 1 - run / 0.26), lunge = ease((run - RUN + 0.1) / 0.22), z = D + 0.35 + (ahead + 1.26 - D - 0.35) * u - 0.24 * lunge;
-        mesh.visible = !gone && t >= 0; pose(t / STRIDE + 0.12, Math.max(ease(burst * 1.4), up), 0.4 * ease((run - RUN - 0.06) / 0.08));
-        mesh.position.set(CURTAIN.x + (x - CURTAIN.x) * u + 0.07 * Math.sin(t * 7) * (1 - u), 0.5 * burst * (2 - burst) + (EYE - 0.93) * up + 0.03 * lunge, z); mesh.rotation.set(0, Math.PI / 2 + 0.07 * Math.sin(t * 9) * (1 - up), 0.16 * burst + 0.04 * up); mesh.updateMatrixWorld();
-        lamp.position.set(x + 0.75, 2.1, z - 1.5); back.position.set(x - 1.1, 1.7, z + 0.7); low.intensity = 3.4 * lit;
-        lamp.intensity = dark ? 0.35 + 1.5 * up : (34 - 14 * up) * lit; back.intensity = dark ? 5 : 26 * lit; if (dark) back.position.set(x - 0.5, 2.3, z + 1.1);
-      }
-      const far = Math.max(0, D - 0.1 + (ahead + 0.5 - D + 0.1) * (0.55 * u + 0.45 * u * u) - ahead), up = ease((u - 0.6) / 0.4), gait = (t / 0.3) * Math.PI * 2;
-      const lids = dark && !gone ? ease((run - open) / 0.09) * (run > out + 0.08 && run < out + 0.17 ? 0.08 : 1) : 0; // ils clignent une fois, dans le noir
-      glow.color.copy(bright).multiplyScalar(skin ? 0.6 : 0.55 + 0.45 * u);
+      const t = run - GO, u = Math.max(0, Math.min(1, t / (RUN - GO))), up = ease((u - JUMP) / (0.93 - JUMP)), lunge = ease((run - RUN + 0.1) / 0.22), z = D + 0.35 + (ahead + 1.26 - D - 0.35) * u - 0.24 * lunge;
+      mesh.visible = t >= 0; pose(Math.max(0, t) / STRIDE + 0.12, up, 0.4 * ease((run - RUN - 0.06) / 0.08)); // la gueule claque à la toute fin
+      mesh.position.set(CURTAIN.x + (x - CURTAIN.x) * u + 0.07 * Math.sin(t * 7) * (1 - u), (EYE - 0.93) * up + 0.03 * lunge, z); mesh.rotation.set(0, Math.PI / 2 + 0.07 * Math.sin(t * 9) * (1 - up), 0.04 * up); mesh.updateMatrixWorld();
+      lamp.position.set(x + 0.75, 2.1, z - 1.5); lamp.intensity = 0.35 + 1.5 * up + 3.2 * lunge; back.position.set(x - 0.5, 2.3, z + 1.1); back.intensity = 5 + 3 * lunge; low.intensity = 3.4 * lit;
+      glow.opacity = 1 - ease((u - 0.86) / 0.1); // de tout près, le museau les cache
+      const lids = ease((run - OPEN) / 0.09) * (run > OUT + 0.08 && run < OUT + 0.17 ? 0.08 : 1); // ils clignent une fois, dans le noir
       eyes.forEach(({ s, m }, i) => { // jamais plus petits qu'un point sur l'écran
-        m.visible = lids > 0; let away = far;
-        if (skin && t >= 0) { skin.pupil(i, spot); away = spot.z - ahead; m.position.copy(spot); m.position.x += Math.sign(spot.x - skin.mesh.position.x) * Math.max(0, away * 0.012 - 0.038); }
-        else m.position.set(CURTAIN.x + (x - CURTAIN.x) * u + s * Math.max(0.048, far * 0.014), 0.78 + 0.07 * Math.sin(gait) * Math.min(1, u * 8) * (1 - up) + (EYE - 0.76) * up, D - 0.1 + far + ahead - D + 0.1);
-        const size = Math.max(skin ? 0.034 : 0.05, away * 0.034); m.rotation.z = s * 0.35; m.scale.set(size, size * (0.72 - 0.2 * up) * lids, 1);
+        m.visible = lids > 0; if (t >= 0) pupil(i, spot); else spot.set(CURTAIN.x + s * 0.04, 0.88, D - 0.1);
+        const away = spot.z - ahead, size = Math.max(0.034, away * 0.034); m.position.copy(spot); m.position.x += Math.sign(spot.x - (t >= 0 ? mesh.position.x : CURTAIN.x)) * Math.max(0, away * 0.012 - 0.038);
+        m.rotation.z = s * 0.35; m.scale.set(size, size * (0.72 - 0.2 * up) * lids, 1);
       });
     }
   };
