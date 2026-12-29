@@ -8,7 +8,7 @@ import { BASIN, TAPS } from './room-map';
 type V = [number, number, number];
 /** Une cabine : sa façade, son fond, vers où elle s'ouvre, son milieu et ses cloisons. */
 export interface Place { front: number; back: number; out: number; mid: number; z0: number; z1: number }
-export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder';
+export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz' | 'bark' | 'rip' | 'gallop';
 export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'lock' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink';
 export interface Spot { word: TaskWord; x: number; z: number; act: () => void }
 export interface Body { x: number; z: number; turn: number; tilt: number }
@@ -83,7 +83,7 @@ const makeTag = (text: string, seed: number, shade: V) => {
 
 export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Kit) => {
   /** Assigné par room.ts : les bruits, la chasse, et si la vue est trouble. */
-  const hooks = { noise: (_: Noise): (() => void) => () => {}, flush: (_: number) => {}, dizzy: () => false };
+  const hooks = { noise: (_: Noise): (() => void) => () => {}, flush: (_: number) => {}, dizzy: () => false, candles: () => false, phone: () => false };
   const inside = (p: Place, me: Body) => (me.x - p.front) * p.out < 0 && me.z > p.z0 && me.z < p.z1;
 
   // --- 1. La cabine taguée, en désordre à l'arrivée. On range le sol, on tague la cloison ou on la frotte ; une fois propre, on peut tout resalir ---
@@ -212,31 +212,17 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
     drops.forEach((drop, i) => { const u = (time * 2.6 + i * 0.37) % 1, way = i * 2.4 + Math.floor(time * 2.6 + i * 0.37), far = 0.03 + u * 0.075; drop.visible = run > 0.5 && !calm; drop.position.set(Math.sin(way) * far, 0.01 + Math.sin(Math.PI * u) * (0.03 + (i % 3) * 0.014), Math.cos(way) * far); });
   };
 
-  // --- La fin, une seule fois : lumière qui vacille, chasses, portes qui s'entrouvrent ---
-  const ajar = doors.filter((d) => d.ajar && !d.taken);
-  let [ready, final] = [0, -1];
-  const finale = (dt: number, me: Body, free: boolean, calm: boolean) => {
-    if (final < 0) {
-      if (!cared || !relieved) return;
-      ready = free && !doors.some((d) => inside({ front: d.x, back: 0, out: d.out, mid: d.mid, z0: d.z0, z1: d.z1 }, me) && Math.abs(me.x - d.x) < 1.6) ? ready + dt : 0; // sorti de la cabine, pour voir les portes
-      if (ready < 1.6) return;
-      final = 0; hooks.flush(0);
-    }
-    if (final > 9) return;
-    final += dt;
-    ajar.forEach((d, i) => { const t = final - 0.7 - i * 0.22, k = soft(t / (calm ? 1.6 : 0.8)) * (1 - soft((t - 4.2) / 0.7)); if (d.open !== k * 0.42) d.ajar!(k * 0.42); });
-    const shake = calm ? 0.35 * Math.sin(Math.PI * Math.min(1, final / 6)) : final < 6.2 ? 0.42 * Math.max(0, Math.sin(final * 7.4) * Math.sin(final * 2.9 + 1)) : 0; // moins de trois éclats par seconde
-    self.dim = 1 - shake;
-  };
+  // --- Les trois choses à faire : s'enfermer et tirer la chasse, déverrouiller le téléphone, dans l'ordre qu'on veut ; puis souffler les bougies, qui lancent la fin (room-finale.ts). `met` : on a déjà vu la personne de dos. ---
+  const quest = { seat: false, candles: false, phone: false, met: false };
 
   const self = {
-    hooks, dim: 1, sit, door,
+    hooks, sit, door, quest,
     get still() { return sit.on || peek > 0 || !!glide || !!pee.at || wash.t >= 0; },
     get pig() { return pig.since; },
     get rinsing() { return wash.t; },
     get gulping() { return wash.drink && wash.t > 0.9; },
     get pouring() { return pee.at ? pee.t : -1; },
-    get state() { return { level, dirty, letters, cared, relieved, final, locked: !!door.bolt }; },
+    get state() { return { level, dirty, letters, cared, relieved, locked: !!door.bolt }; },
     /** Enfermé : la porte ne propose « Open » qu'une fois la chasse tirée. */
     shut: (d: Door, me: Body) => d === door && inside(seat, me) && !door.goal && (!relieved || door.open > 0),
     /** Ce qu'on peut faire d'ici. */
@@ -317,7 +303,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
       }
       pig.live(dt, me, calm);
       if (pig.since > 1.5 && !met) { met = true; hooks.noise('grunt'); } // il ne grogne qu'une fois, en sortant
-      finale(dt, me, free, calm);
+      quest.seat = relieved; quest.candles ||= hooks.candles(); quest.phone ||= hooks.phone();
     }
   };
   return self;

@@ -9,6 +9,12 @@ const { room } = await getSite();
 // La vidéo du téléphone est facultative : sans elle, on ne peut pas le ramasser.
 const [clip] = Object.values(import.meta.glob<string>('../../../assets/room/phone.mp4', { eager: true, query: '?url', import: 'default' }));
 const back = '/work/one-night-only/';
+// Les trois objets du compteur, un caractère par pixel : la cuvette, la bougie, le téléphone.
+const items = [
+  ['.####......', '.#..#......', '.#..#......', '.#..#......', '.#..#......', '.##########', '..#.......#', '..#.......#', '...#.....#.', '....#...#..', '....#..#...', '...######..'],
+  ['...#...', '..##...', '..###..', '..###..', '...#...', '.......', '.#####.', '.#...#.', '.#...#.', '.#...#.', '.#...#.', '#######'],
+  ['.######.', '#......#', '#......#', '#......#', '#......#', '#......#', '#......#', '#......#', '#......#', '#..##..#', '#......#', '.######.']
+];
 ---
 <Base title="One Night Only" noindex bare>
   <div class="rest room" data-room={JSON.stringify({ tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, words: room.words, phone: clip && { video: clip, words: room.phone }, error: room.error })}>
@@ -32,6 +38,10 @@ const back = '/work/one-night-only/';
       <button class="room-shut" type="button" data-shut>{room.words.close}</button>
     </section>
     <p class="room-clock" data-clock role="timer" aria-live="off" hidden>{room.minutes}:00</p>
+    <div class="room-items" data-items hidden>
+      {items.map((rows) => <svg viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={rows[0].length * 2} height={rows.length * 2} shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d={rows.flatMap((row, y) => [...row.matchAll(/#+/g)].map((m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`)).join('')} /></svg>)}
+      <span role="status"></span>
+    </div>
     <button class="room-leave" type="button" data-leave hidden>{room.leave}</button>
     <p class="room-hint" data-hint hidden><span class="by-mouse">{room.hint}</span><span class="by-touch">{room.hintTouch}</span></p>
     <button class="room-act" type="button" tabindex="-1" data-act hidden></button>
@@ -72,11 +82,22 @@ const back = '/work/one-night-only/';
   .room canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; }
   .room-clock, .room-hint, .room-leave { position: absolute; margin: 0; color: #eef2e6; text-shadow: 2px 2px 0 #0b1f15; }
   .room-clock { left: 0; right: 0; top: calc(14px + env(safe-area-inset-top)); text-align: center; font-size: 30px; pointer-events: none; opacity: 0.85; }
+  .room-items { position: absolute; left: 0; right: 0; top: calc(56px + env(safe-area-inset-top)); display: flex; justify-content: center; align-items: flex-end; gap: 14px; color: #eef2e6; pointer-events: none; opacity: 0; transition: opacity 1.4s; }
+  .room-items.on { opacity: 0.85; }
+  .room-items svg { opacity: 0.22; filter: drop-shadow(2px 2px 0 #0b1f15); transition: opacity 0.9s; }
+  .room-items svg.on { opacity: 1; animation: room-item 1.6s 0.5s backwards; }
+  .room-items svg.half { opacity: 0.5; }
+  .room-items svg.call { animation: room-call 2.4s ease-in-out infinite; }
+  @keyframes room-call { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+  .room.show :is(.room-clock, .room-items, .room-pad) { opacity: 0; transition: opacity 0.5s; }
+  .room-items span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @keyframes room-item { 0%, 45% { opacity: 0.22; } 22%, 70%, 100% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .room-items svg:is(.on, .call) { animation: none; } .room-items svg.call { opacity: 0.7; } }
   .room-leave { right: calc(16px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); min-height: 44px; padding: 0 8px; font: inherit; font-size: 24px; opacity: 0.85; }
   .room-leave:hover { color: #fff; opacity: 1; }
   .room-hint { left: 16px; right: 16px; bottom: calc(26px + env(safe-area-inset-bottom)); text-align: center; font-size: 24px; pointer-events: none; transition: opacity 1.2s 1.5s; }
   .room-hint.off { opacity: 0; }
-  .room-act { position: absolute; left: 50%; top: 56%; transform: translateX(-50%); min-width: 88px; min-height: 44px; padding: 0 12px; color: #eef2e6; font: inherit; font-size: 24px; text-shadow: 2px 2px 0 #0b1f15; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+  .room-act { position: absolute; left: 50%; top: 56%; transform: translateX(-50%); min-width: 88px; min-height: 44px; padding: 0 12px; color: #eef2e6; font: inherit; font-size: 24px; text-shadow: 2px 2px 0 #0b1f15; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
   .room-act.on { opacity: 0.9; pointer-events: auto; }
   .room-act.on.dim { opacity: 0.55; }
   .room-act:hover { color: #fff; }
