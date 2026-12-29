@@ -1,5 +1,6 @@
 // Construit les toilettes à partir du plan (room-map.ts) : murs, cabines, urinoirs, tuyaux, et leur lumière calculée une fois.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector2, Vector3, BoxGeometry } from 'three';
+import { type Altar, buildAltar } from './room-altar';
 import { GUEST } from './room-guest';
 import { type Place, buildTasks } from './room-tasks';
 import { AISLE, BASIN, BLOCK, CLUB, CURTAIN, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
@@ -443,6 +444,7 @@ export function buildRoom(image: HTMLImageElement) {
     moves.push((time, _, __, calm) => { if (!calm) { hang.rotation.y = Math.sin(time * 0.8) * 0.16 + Math.sin(time * 0.37) * 0.1; hang.rotation.z = Math.sin(time * 1.1) * 0.025; } });
   }
   // La personne de dos : elle respire et change à peine d'appui. On ne la croise qu'une fois : la porte refermée, elle est partie.
+  let altar: Altar | undefined;
   if (guest) {
     const { x, z, out, wall } = guest, map = texture('guest'), whole = new Group(), top = new Group();
     for (const [part, lift, into] of [[GUEST.body, 0, whole], [GUEST.head, GUEST.neck, top]] as const) {
@@ -462,12 +464,14 @@ export function buildRoom(image: HTMLImageElement) {
     holder.matrixAutoUpdate = false; holder.matrix.copy(basis); holder.add(whole); group.add(holder);
     const door = doors.find((d) => z > d.z0 && z < d.z1 && d.out === out)!;
     let [met, gone] = [false, false];
+    // À sa place, plus tard : le cercle, les bougies et son t-shirt (room-altar.ts).
+    const ritual = altar = buildAltar({ group, light, photo: map.image as HTMLCanvasElement, door, back: x - out * 0.76, out, mid: (door.z0 + door.z1) / 2, z0: door.z0, z1: door.z1 });
     holder.visible = false; // on ne la découvre qu'en ouvrant la porte
-    moves.push((time, _, me, calm) => {
-      if (gone) return;
+    moves.push((time, dt, me, calm) => {
+      if (gone) return ritual.live(time, dt, calm);
       const inside = (me.x - door.x) * out < 0 && me.z > door.z0 && me.z < door.z1;
       met ||= door.open > 0.6;
-      if (met && !door.open && !inside) { gone = true; holder.visible = false; walls.splice(walls.indexOf(wall), 1); return; }
+      if (met && !door.open && !inside) { gone = true; holder.visible = false; ritual.show(); walls.splice(walls.indexOf(wall), 1); return; }
       holder.visible = door.open > 0 || inside;
       if (calm) return;
       whole.rotation.z = Math.sin(time * 0.7) * 0.007; whole.scale.y = 1 + Math.sin(time * 1.5) * 0.0025; top.rotation.x = Math.sin(time * 0.43) * 0.035; top.rotation.z = Math.sin(time * 0.31 + 1) * 0.02;
@@ -572,5 +576,5 @@ export function buildRoom(image: HTMLImageElement) {
   }
   const tasks = mess && seat ? buildTasks({ group, light, mess, seat, bowl: basins.find((b) => b.z === seat!.mid)!, stalls, doors }) : undefined;
   group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
-  return { group, walls, doors, bowls: [...basins, ...stalls], tasks, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  return { group, walls, doors, bowls: [...basins, ...stalls], tasks, altar, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }
