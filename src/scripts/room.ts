@@ -146,6 +146,7 @@ function enter(root: HTMLElement) {
       return (0.5 * Math.sin(2 * Math.PI * f) + 0.28 * saw + 0.22 * Math.sin(2 * Math.PI * 4.1 * f) + low * 1.1 + (hiss - low) * 0.09) * snort * Math.min(1, u * 28) * Math.min(1, (long - u) * 9);
     }],
     tap: [0.25, 0.1, (t, hiss) => Math.sin(2 * Math.PI * (190 * t + 0.4 * (1 - Math.exp(-t * 90)))) * Math.exp(-t * 34) + hiss * 0.3 * Math.exp(-t * 170)],
+    thunder: [4.2, 0.1, (t, _, low) => low * 2.4 * Math.min(1, t * 5) * (0.55 + 0.45 * Math.sin(t * 9 + Math.sin(t * 4) * 2)) * Math.exp(-t * 0.95) * Math.min(1, (4.2 - t) * 2)], // au loin, derrière le rideau
     clink: [0.35, 0.035, (t) => (Math.sin(2 * Math.PI * 2350 * t) + 0.5 * Math.sin(2 * Math.PI * 3870 * t)) * Math.exp(-t * 26)],
     wash: [5.6, 0.12, (t, hiss, low) => { const u = t - 0.95; return u < 0 || u > 4.4 ? 0 : Math.min(1, u * 6) * Math.min(1, (4.4 - u) * 5) * ((hiss - low) * 0.42 + low * (1.3 + 0.7 * Math.sin(u * 19 + Math.sin(u * 7) * 2))); }],
     push: [0.5, 0.135, (t, _, low) => low * 2.2 * Math.sin(Math.PI * Math.min(1, t / 0.5)) + 0.25 * Math.sin(2 * Math.PI * 74 * t) * Math.exp(-t * 14)]
