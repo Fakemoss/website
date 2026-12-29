@@ -1,5 +1,5 @@
 // Construit les toilettes à partir du plan (room-map.ts) : murs, cabines, urinoirs, tuyaux, et leur lumière calculée une fois.
-import { BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, Vector2, Vector3, BoxGeometry } from 'three';
 import { GUEST } from './room-guest';
 import { AISLE, BASIN, BLOCK, EXITS, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SPEAKERS, START, STUB } from './room-map';
 
@@ -8,13 +8,16 @@ type V = [number, number, number];
 /** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée. */
 export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void }
 /** La cuvette où on peut tirer la chasse. */
-export interface Bowl { x: number; z: number; z0: number; z1: number; out: number; front: number; swirl: (progress: number, time: number) => void }
+/** Le téléphone posé près du papier : `gone` passe à vrai quand on a pris la ligne. */
+export interface Phone { x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean }
+/** Une cuvette ou un urinoir dont la chasse marche. `brief` : elle ne coule que quelques secondes. */
+export interface Bowl { brief?: boolean; x: number; z: number; z0: number; z1: number; out: number; front: number; swirl: (progress: number, time: number) => void }
 interface Solid extends Wall { y0: number; y1: number }
 
 /** Morceaux de l'image des textures : x, y, largeur, hauteur, puis taille en mètres quand le motif se répète. */
 const TEXTURES = {
   brick: [0, 0, 128, 128, 1.7], door: [128, 0, 64, 128], portrait: [192, 0, 64, 128], curtain: [256, 0, 64, 128], club: [320, 0, 64, 128], care: [384, 0, 64, 96], poster: [448, 0, 64, 86],
-  ceiling: [0, 128, 128, 128, 2.4], duct: [128, 128, 64, 32, 0.6], mesh: [192, 128, 32, 32, 0.12], steel: [224, 128, 32, 32, 0.8], plain: [256, 128, 32, 32, 1], glass: [288, 128, 32, 32], plan: [320, 128, 32, 32], drain: [352, 128, 32, 32], floor: [0, 256, 256, 256, 4.6], guest: [256, 224, 104, 268], tag: [0, 512, 300, 172], horned: [360, 160, 112, 214], acab: [304, 520, 200, 120], notice: [0, 688, 132, 168], note: [140, 688, 76, 98]
+  ceiling: [0, 128, 128, 128, 2.4], duct: [128, 128, 64, 32, 0.6], mesh: [192, 128, 32, 32, 0.12], steel: [224, 128, 32, 32, 0.8], plain: [256, 128, 32, 32, 1], glass: [288, 128, 32, 32], plan: [320, 128, 32, 32], drain: [352, 128, 32, 32], floor: [0, 256, 256, 256, 4.6], guest: [256, 224, 104, 268], tag: [0, 512, 300, 172], horned: [360, 160, 112, 214], acab: [304, 520, 200, 120], notice: [0, 688, 132, 168], note: [140, 688, 76, 98], phone: [224, 688, 128, 64], line: [224, 760, 112, 28], beer: [360, 688, 128, 96]
 } as const;
 type Texture = keyof typeof TEXTURES;
 
@@ -31,7 +34,7 @@ const LIGHTS: { at: V; color: V; power: number }[] = [
 
 export function buildRoom(image: HTMLImageElement) {
   const solids: Solid[] = [], walls: Wall[] = [], doors: Door[] = [];
-  let bowl: Bowl | undefined, guest: { x: number; z: number; out: number; wall: Wall } | undefined, feet: { x: number; z: number; out: number } | undefined;
+  let phone: Phone | undefined, stall: Bowl | undefined, bowl: Bowl | undefined, guest: { x: number; z: number; out: number; wall: Wall } | undefined, feet: { x: number; z: number; out: number } | undefined;
   const parts = new Map<Texture, { p: number[]; n: number[]; uv: number[]; c: number[] }>();
   const part = (t: Texture) => parts.get(t) ?? parts.set(t, { p: [], n: [], uv: [], c: [] }).get(t)!;
   const rgb = (hex: string) => { const c = new Color(hex); return [c.r, c.g, c.b]; };
@@ -105,6 +108,8 @@ export function buildRoom(image: HTMLImageElement) {
   box('plain', 0.12, 0.5, 0.42, 0.47, 0.5, 2.7, { tint: '#3a4038', solid: true }); // le banc
   for (const z of [0.6, 1.55, 2.55]) box('plain', 0.18, 0.44, 0, 0.42, z, z + 0.06, { tint: '#2b302a', shade: false });
 
+  /** Les verres de bière oubliés : où ils sont posés, et vers où regarde l'étiquette. */
+  const glasses: { at: V; to: [number, number] }[] = [{ at: [3.24, 1.5, 0.09], to: [0.15, 1] }, { at: [0.33, 0.47, 1.05], to: [1, 0.35] }];
   // --- Lavabo rond en inox et ses savons ---
   const { x: bx, z: bz, radius: R } = BASIN;
   shape('steel', lathe([[0.3, 0], [0.16, 0.12], [0.13, 0.55], [0.3, 0.72], [R, 0.84], [R, 0.93], [R - 0.05, 0.93], [R - 0.12, 0.82], [0.12, 0.76], [0.1, 1.02], [0.17, 1.06], [0.17, 1.12], [0, 1.13]], 16), move(bx, 0, bz), '#ffffff');
@@ -117,6 +122,7 @@ export function buildRoom(image: HTMLImageElement) {
   box('brick', STUB.left, STUB.right, 0, LOW, STUB.z - STUB.thick / 2, STUB.z + STUB.thick / 2, { solid: true });
 
   // --- Une cabine : façade vers (nx), porte, cuvette au fond ---
+  let visited = 0; // les cabines où l'on entre, dans l'ordre : le papier n'est jamais posé au même endroit
   const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean, taken: boolean, stood: boolean, sprayed: boolean) => {
     const nx = Math.sign(front - back), mid = (z0 + z1) / 2, w = z1 - z0 - 0.18, wall = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const;
     const [f0, f1] = wall(front, front - nx * 0.06), [i0, i1] = wall(front, back);
@@ -136,19 +142,42 @@ export function buildRoom(image: HTMLImageElement) {
       box('plain', ...wall(from, from + nx * 0.05), 0.3, 0.46, mid - 0.16, mid + 0.16, { tint: WHITE, shade: false });
       panel('plain', from + nx * 0.005, mid, nx, 0, 0.24, taken ? 1.02 : 0.82, taken ? 1.18 : 0.98, '#c9cec8');
       walls.push({ ...(([x0, x1]) => ({ x0, x1 }))(wall(back, from + nx * 0.46)), z0: mid - 0.2, z1: mid + 0.2 });
+      // la brosse, par terre à côté de la cuvette
+      const bx = from + nx * 0.13, bz = z0 + 0.16;
+      if (!sprayed) { shape('plain', new CylinderGeometry(0.055, 0.048, 0.15, 9, 1), move(bx, 0.075, bz), WHITE); pipe([bx, 0.14, bz], [bx, 0.43, bz], 0.011, WHITE); }
+      /** Un rouleau de papier, debout ou couché ; `y` est ce sur quoi il est posé. */
+      const roll = (x: number, y: number, z: number, lying = 0) => shape('plain', new CylinderGeometry(0.055, 0.055, 0.1, 10, 1), lying ? new Matrix4().makeTranslation(x, y + 0.055, z).multiply(new Matrix4().makeRotationY(lying)).multiply(new Matrix4().makeRotationX(Math.PI / 2)) : move(x, y + 0.05, z), '#f2f1ea');
       if (taken) {
         const x = back + nx * 0.76, wall = { x0: x - 0.17, x1: x + 0.17, z0: mid - 0.27, z1: mid + 0.25 };
         guest = { x, z: mid - 0.02, out: nx, wall }; walls.push(wall);
         // le couvercle relevé et le rouleau posé par terre
         shape('plain', new CylinderGeometry(0.19, 0.19, 0.02, 12, 1), new Matrix4().makeTranslation(back + nx * 0.06, 0.68, mid).multiply(new Matrix4().makeRotationZ(Math.PI / 2 - nx * 0.12)).multiply(new Matrix4().makeScale(1.25, 1, 1)), WHITE);
-        shape('plain', new CylinderGeometry(0.05, 0.05, 0.11, 9, 1), move(back + nx * 0.75, 0.056, z1 - 0.13), '#f2f1ea');
+        roll(back + nx * 0.75, 0, z1 - 0.13);
         return;
       }
       if (flush) bowl = { x: at, z: mid, z0, z1, out: nx, front, swirl: () => {} };
-      // sur l'étagère : la poubelle, la brosse, le papier ; au mur, le distributeur
+      // sur l'étagère : la poubelle ; au mur, le distributeur
       box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
-      shape('plain', new CylinderGeometry(0.045, 0.045, 0.12, 8, 1), move(back + nx * 0.1, 1.11, z0 + 0.2), WHITE); pipe([back + nx * 0.1, 1.15, z0 + 0.2], [back + nx * 0.1, 1.42, z0 + 0.2], 0.01, WHITE);
-      shape('plain', new CylinderGeometry(0.055, 0.055, 0.1, 9, 1), move(back + nx * 0.1, 1.1, mid), '#f2f1ea');
+      if (sprayed) {
+        // la cabine taguée est en désordre : brosse et pot renversés, papier déroulé, boules de papier
+        const on = (out: number, side: number, y: number): V => [back + nx * out, y, mid + side];
+        const lay = ([x, y, z]: V, turn: number) => new Matrix4().makeTranslation(x, y, z).multiply(new Matrix4().makeRotationY(turn)).multiply(new Matrix4().makeRotationX(Math.PI / 2));
+        pipe(on(0.98, -0.3, 0.02), on(0.84, 0.06, 0.03), 0.012, WHITE); pipe(on(0.84, 0.06, 0.034), on(0.8, 0.16, 0.034), 0.034, '#d9dcd2');
+        const pot = new CylinderGeometry(0.055, 0.048, 0.15, 9, 1); shape('plain', pot, lay(on(0.5, -0.31, 0.056), 0.7), WHITE);
+        roll(...([back + nx * 0.62, 0, mid + 0.32] as const), nx * 0.25);
+        const strip: [number, number][] = [[0.64, 0.32], [0.86, 0.29], [1.02, 0.2], [1.24, 0.17], [1.36, 0.06]];
+        for (let i = 1; i < strip.length; i++) {
+          const [[a, b], [c, d]] = [strip[i - 1], strip[i]], long = Math.hypot(c - a, d - b);
+          shape('plain', new PlaneGeometry(long + 0.03, 0.095).rotateX(-Math.PI / 2), move(back + (nx * (a + c)) / 2, 0.012 + i * 0.002, mid + (b + d) / 2, -Math.atan2(d - b, nx * (c - a))), i % 2 ? '#f2f1ea' : '#e2e2d8');
+        }
+        for (const [out, side, r] of [[0.74, -0.2, 0.034], [1.12, -0.22, 0.04], [0.45, 0.3, 0.032], [1.2, 0.33, 0.03], [1.42, -0.12, 0.036]]) shape('plain', new SphereGeometry(r, 5, 4), new Matrix4().makeTranslation(...on(out, side, r * 0.8)).multiply(new Matrix4().makeRotationY(out * 9)).multiply(new Matrix4().makeScale(1.15, 0.8, 0.95)), '#e9e8df');
+      }
+      const shelf = back + nx * 0.1, turn = visited++ % 5;
+      if (turn === 0) roll(back + nx * 0.5, 0, z1 - 0.15, 0.5); // tombé par terre
+      else if (turn === 1) { roll(shelf, 1.05, z0 + 0.17); phone = { x: back + nx * 0.115, z: mid - 0.015, z0, z1, out: nx, front, gone: false }; }
+      else if (turn === 2) { roll(shelf, 1.05, mid - 0.06); roll(shelf, 1.15, mid - 0.055); glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25] }); } // deux, empilés
+      else if (turn === 3) roll(shelf, 1.05, mid + 0.03, 1.2); // couché
+      else roll(back + nx * 0.36, 0, z1 - 0.14); // debout, par terre
       shape('plain', new CylinderGeometry(0.12, 0.12, 0.1, 12, 1), new Matrix4().makeTranslation(back + nx * 0.62, 0.95, z0 + 0.08).multiply(new Matrix4().makeRotationX(Math.PI / 2)), '#cfd6d2');
     } else {
       if (stood) feet = { x: front - nx * 0.13, z: mid, out: nx };
@@ -193,7 +222,7 @@ export function buildRoom(image: HTMLImageElement) {
     walls.push({ x0: nx > 0 ? x : x - 0.3, x1: nx > 0 ? x + 0.3 : x, z0: z - 0.18, z1: z + 0.18 });
   };
   const gap = 0.82;
-  for (let i = 0; i < AISLE.urinals; i++) { const z = AISLE.from + 0.55 + i * gap; urinal(AISLE.left, z, 1); urinal(AISLE.right, z, -1); }
+  for (let i = 0; i < AISLE.urinals; i++) { const z = AISLE.from + 0.55 + i * gap; urinal(AISLE.left, z, 1); urinal(AISLE.right, z, -1); if (i === AISLE.flush) stall = { brief: true, x: AISLE.left + 0.25, z, z0: z - gap / 2, z1: z + gap / 2, out: 1, front: AISLE.left + 1.3, swirl: () => {} }; }
   for (const x of [AISLE.left + 0.05, AISLE.right - 0.05]) { pipe([x, 1.48, AISLE.from + 0.2], [x, 1.48, AISLE.to - 0.3], 0.022, '#3f9a69'); pipe([x, 0.36, AISLE.from + 0.2], [x, 0.36, AISLE.to - 0.3], 0.04, '#24302a'); }
   panel('poster', 0.02, AISLE.from + 0.55 + 2.5 * gap, 1, 0, 0.42, 1.6, 2.16);
   // la chaîne, à droite de la porte
@@ -271,7 +300,7 @@ export function buildRoom(image: HTMLImageElement) {
     const map = texture(name);
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
-    group.add(Object.assign(new Mesh(g, new MeshBasicMaterial({ map, vertexColors: true, side: DoubleSide, color: name === 'notice' ? new Color(1.35, 1.62, 1.55) : 0xffffff, transparent: ['tag', 'acab', 'notice'].includes(name) })), { name }));
+    group.add(Object.assign(new Mesh(g, new MeshBasicMaterial({ map, vertexColors: true, side: DoubleSide, color: name === 'notice' ? new Color(1.35, 1.62, 1.55) : 0xffffff, transparent: ['tag', 'acab', 'notice', 'phone', 'line'].includes(name) })), { name }));
   }
   // --- Les néons eux-mêmes ---
   for (const { at, color } of LIGHTS.slice(0, 8)) {
@@ -307,6 +336,32 @@ export function buildRoom(image: HTMLImageElement) {
   }
   // --- Ceux qu'on croise. `live` est appelé à chaque image avec la place du visiteur ---
   const moves: ((time: number, dt: number, me: { x: number; z: number; turn: number }, calm: boolean) => void)[] = [];
+  // Les verres, à moitié pleins : la bière et l'étiquette sont dans l'image, le haut du verre est transparent.
+  for (const { at, to } of glasses) {
+    const tall = 0.18, side = new CylinderGeometry(0.042, 0.033, tall, 10, 1, true).translate(0, tall / 2, 0), uv = side.attributes.uv, whole = new Group();
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); // le plan est en miroir, l'étiquette non
+    const [r, g, b] = light([at[0], at[1] + 0.1, at[2]], [to[0], 0, to[1]]), shade = new Color(Math.min(1, 0.3 + r * 0.7), Math.min(1, 0.3 + g * 0.6), Math.min(1, 0.3 + b * 0.6));
+    const foam = new Mesh(new CircleGeometry(0.0365, 10).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: new Color('#f3ecc9').multiply(shade), side: DoubleSide }));
+    foam.position.y = tall * 0.49;
+    whole.add(foam, new Mesh(side, new MeshBasicMaterial({ map: texture('beer'), color: shade, transparent: true, side: DoubleSide, alphaTest: 0.03 })));
+    whole.position.set(...at); whole.rotation.y = Math.atan2(-to[0], -to[1]); group.add(whole);
+  }
+  // Le téléphone, le ticket roulé et la ligne. Prise, elle disparaît d'un bout à l'autre.
+  if (phone) {
+    const p: Phone = phone, whole = new Group(), long = 0.27, y = 1.05, tint = new Color(0.86, 0.96, 0.88);
+    const flat = (name: 'phone' | 'line', w: number, h: number, up: number, from = 0) => { const m = new Mesh(new PlaneGeometry(w, h).translate(from, 0, 0).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: texture(name), color: tint, transparent: true, alphaTest: 0.25 })); m.position.y = up; whole.add(m); return m; };
+    const solid = (g: BufferGeometry, color: string, k: number) => { const m = new Mesh(g, new MeshBasicMaterial({ color: new Color(color).multiplyScalar(k) })); whole.add(m); return m; };
+    solid(new BoxGeometry(long * 0.93, 0.014, 0.125), '#1b8fa6', 0.55).position.y = 0.007;
+    flat('phone', long, 0.135, 0.0145);
+    const line = flat('line', 0.17, 0.042, 0.0155, 0.085);
+    line.position.x = -0.1; line.position.z = 0.012; line.rotation.y = 0.2;
+    // le ticket roulé, en travers d'un coin : dessus clair, dessous dans l'ombre
+    const ticket = new Group();
+    for (const [up, k] of [[0.0125, 0.62], [0.0165, 0.95]] as const) { const m = solid(new CylinderGeometry(0.0105, 0.0105, 0.125, 8, 1).rotateZ(Math.PI / 2), '#e9e6da', k); m.position.y = up; ticket.add(m); }
+    ticket.position.set(0.082, 0.012, -0.045); ticket.rotation.y = -0.3; whole.add(ticket);
+    whole.position.set(p.x, y, p.z); whole.rotation.y = (p.out * Math.PI) / 2 + 0.16; group.add(whole);
+    moves.push((_, dt, __, calm) => { if (!p.gone || !line.visible) return; line.scale.x = calm ? 0 : Math.max(0, line.scale.x - dt / 1.1); line.visible = line.scale.x > 0.02; });
+  }
   // Le papier au bout de la chaîne : il tourne à peine, comme dans un courant d'air.
   {
     const tall = NOTE.high - NOTE.low, map = texture('note'), hang = new Group();
@@ -415,6 +470,27 @@ export function buildRoom(image: HTMLImageElement) {
       water.position.y = 0.375 - down * 0.022 + (moving ? Math.sin(time * 23) * 0.004 : 0); water.scale.setScalar(1 - down * 0.25);
     };
   }
+  // La chasse de l'urinoir : l'eau descend en filets le long du fond, puis s'arrête par le haut.
+  if (stall) {
+    const u: Bowl = stall, tall = 0.3, [cols, rows] = [19, 6], shade = light([0.1, 0.8, u.z], [1, 0, 0]);
+    const g = new PlaneGeometry(0.29, tall, cols, rows).translate(0, -tall / 2, 0).rotateY(Math.PI / 2).toNonIndexed(), color = new BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3);
+    g.setAttribute('color', color);
+    const film = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, transparent: true, opacity: 0.85 })), pool = new Mesh(new CircleGeometry(0.115, 12).rotateX(-Math.PI / 2).scale(1.45, 1, 1), new MeshBasicMaterial({ color: new Color(0.5 * shade[0], 0.7 * shade[1], 0.7 * shade[2]) }));
+    const top = 0.95;
+    film.position.set(0.08, top, u.z); film.visible = false; pool.position.set(0.075, 0.79, u.z); group.add(film, pool);
+    u.swirl = (progress, time) => {
+      film.visible = progress < 1; pool.position.y = 0.79;
+      if (!film.visible) return;
+      const [fall, end] = [Math.min(1, time / 0.35), Math.max(0, (progress - 0.88) / 0.12)];
+      film.scale.y = Math.max(0.01, fall - end); film.position.y = top - end * tall;
+      pool.position.y += 0.035 * Math.min(1, progress / 0.2, (1 - progress) / 0.3) + Math.sin(time * 21) * 0.004;
+      for (let f = 0; f < cols * rows; f++) {
+        const [col, row] = [f % cols, Math.floor(f / cols)], thread = Math.sin(col * 2.7 + Math.sin(time * 3 + col) * 0.5), run = Math.sin(row * 0.8 - time * (13 + (col * 7) % 5) + col * 2.4), k = 1.12 + thread * 0.26 + Math.max(0, run) * 0.22;
+        for (let v = 0; v < 6; v++) color.setXYZ(f * 6 + v, 0.55 * k * shade[0], 0.78 * k * shade[1], 0.8 * k * shade[2]);
+      }
+      color.needsUpdate = true;
+    };
+  }
   group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
-  return { group, walls, doors, bowl, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  return { group, walls, doors, bowls: [bowl, stall].filter((b) => !!b), phone, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }
