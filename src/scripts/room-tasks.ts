@@ -254,7 +254,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
       else if (pee.at && moving) done();
       pour(dt, me, calm);
       sit.tense *= Math.exp(-dt * 4);
-      if (sit.plop >= 0) { sit.plop += dt; if (sit.plop > 0.9) { sit.plop = -1; sit.rest = 0.7; hooks.noise('plop'); } }
+      if (sit.plop >= 0) { sit.plop += dt; if (sit.plop > 0.9) { sit.plop = -1; sit.rest = 0.7; hooks.noise('plop'); bowl.stain!(1); } }
       finale(dt, me, free, calm);
     }
   };
