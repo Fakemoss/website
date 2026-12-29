@@ -7,7 +7,7 @@ type V = [number, number, number];
 /** Une cabine : sa façade, son fond, vers où elle s'ouvre, son milieu et ses cloisons. */
 export interface Place { front: number; back: number; out: number; mid: number; z0: number; z1: number }
 export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub';
-export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'lock' | 'unlock' | 'sit' | 'push' | 'wipe' | 'pee';
+export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'lock' | 'sit' | 'push' | 'wipe' | 'pee';
 export interface Spot { word: TaskWord; x: number; z: number; act: () => void }
 interface Body { x: number; z: number; turn: number; tilt: number }
 interface Kit { group: Group; light: (at: V, normal: V) => V; mess: Place; seat: Place; bowl: Bowl; stalls: Bowl[]; doors: Door[] }
@@ -203,6 +203,8 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
     get still() { return sit.on || !!glide || !!pee.at; },
     get pouring() { return pee.at ? pee.t : -1; },
     get state() { return { level, dirty, letters, cared, relieved, final, locked: !!door.bolt }; },
+    /** Enfermé : la porte ne propose « Open » qu'une fois la chasse tirée. */
+    shut: (d: Door, me: Body) => d === door && inside(seat, me) && !door.goal && (!relieved || door.open > 0),
     /** Ce qu'on peut faire d'ici. */
     spots: (me: Body): Spot[] => {
       if (glide || pee.at) return [];
@@ -213,7 +215,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
         else if (!extra.busy) found.push({ word: letters === 4 ? 'scrub' : 'spray', x: back + out * 0.82, z: mess.z1, act: mark });
       }
       if (inside(seat, me)) {
-        if (!door.open && !door.goal) found.push({ word: door.bolt ? 'unlock' : 'lock', x: door.x, z: door.mid, act: () => { hooks.noise('lock'); if (door.bolt) { door.bolt = false; door.goal = 1; } else door.bolt = true; } });
+        if (!door.open && !door.goal && !door.bolt && !relieved) found.push({ word: 'lock', x: door.x, z: door.mid, act: () => { hooks.noise('lock'); door.bolt = true; } });
         if (door.bolt && !sit.wiped) found.push({ word: 'sit', x: seat.back + seat.out * 0.3, z: seat.mid, act: () => { sit.on = true; go(me, { ...chair, turn: (seat.out * Math.PI) / 2, tilt: -0.06 }, 0.58); } });
       }
       for (const u of stalls) if (u.out > 0 && u.shy && (me.x - u.front) * u.out < 0 && (me.x - u.x) * u.out > 0 && me.z > u.z0 && me.z < u.z1) found.push({ word: 'pee', x: u.x - u.out * 0.1, z: u.z, act: () => {
@@ -223,7 +225,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
       return found;
     },
     /** La chasse tirée après s'être essuyé termine la deuxième tâche. */
-    flushed: (which: Bowl) => { if (which === bowl && sit.wiped) relieved = true; },
+    flushed: (which: Bowl) => { if (which === bowl && sit.wiped) { relieved = true; door.bolt = false; } },
     /** `moving` : on essaie de marcher. `free` : on est dans la pièce, sans rien lire. */
     live: (dt: number, me: Body, moving: boolean, free: boolean, calm: boolean) => {
       hold -= dt; sit.rest -= dt;
