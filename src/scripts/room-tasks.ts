@@ -152,7 +152,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
   bowl.shy = true;
   const pig = buildPig({ group, light, back: seat.back, out: seat.out, mid: seat.mid, x: bowl.x });
   /** La chasse partie, le cochon attend que l'eau soit claire. Une fois là, la cuvette est prise. */
-  let [rising, hum, met, peek] = [-1, 0, 0, 0];
+  let [rising, met, peek] = [-1, false, 0];
   const chair = { x: seat.back + seat.out * 0.5, z: seat.mid }, foot = { x: seat.back + seat.out * 0.96, z: seat.mid };
   const sit = { on: false, low: 0, pushes: 0, wiped: false, plop: -1, tense: 0, rest: 0 };
   let glide: { from: Body; to: Body; t: number; low: [number, number]; quick?: number; then?: () => void } | undefined, relieved = false;
@@ -316,10 +316,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
         }
       }
       pig.live(dt, me, calm);
-      if (pig.since > 1.5) { // il grogne en sortant, puis tout bas quand on revient le voir
-        const close = Math.hypot(me.x - bowl.x, me.z - bowl.z) < 1.6; hum -= dt;
-        if (!met) { met = 1; hum = 9; hooks.noise('grunt'); } else if (close && hum < 0) { hum = 11; hooks.noise('grunt'); }
-      }
+      if (pig.since > 1.5 && !met) { met = true; hooks.noise('grunt'); } // il ne grogne qu'une fois, en sortant
       finale(dt, me, free, calm);
     }
   };
