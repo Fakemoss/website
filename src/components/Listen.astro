@@ -5,7 +5,7 @@ interface Props { work: Work }
 const { work } = Astro.props;
 const file = work.audio && audio(work.audio);
 const sources = [
-  ...(file ? [{ id: `${work.slug}:file`, kind: 'file', href: file, label: 'Trailer' }] : []),
+  ...(file ? [{ id: `${work.slug}:file`, kind: 'file', href: file, label: 'Audio trailer' }] : []),
   ...(work.playlist ? [{ id: `${work.slug}:playlist`, kind: 'playlist', href: work.playlist, label: 'Listen on SoundCloud' }] : [])
 ];
 ---
