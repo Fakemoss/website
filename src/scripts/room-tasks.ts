@@ -2,12 +2,13 @@
 // Quand tout est fait, toutes les chasses partent et les portes verrouillées s'entrouvrent (`finale`).
 import { BufferAttribute, type BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, Quaternion, RingGeometry, SRGBColorSpace, SphereGeometry, SplineCurve, Vector2, Vector3 } from 'three';
 import type { Bowl, Door } from './room-build';
+import { buildPig } from './room-pig';
 import { BASIN, TAPS } from './room-map';
 
 type V = [number, number, number];
 /** Une cabine : sa façade, son fond, vers où elle s'ouvre, son milieu et ses cloisons. */
 export interface Place { front: number; back: number; out: number; mid: number; z0: number; z1: number }
-export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam';
+export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt';
 export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'lock' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink';
 export interface Spot { word: TaskWord; x: number; z: number; act: () => void }
 export interface Body { x: number; z: number; turn: number; tilt: number }
@@ -149,6 +150,9 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
   // --- 2. La cabine où l'on s'assoit : il faut d'abord s'y enfermer ---
   const door = doors.find((d) => d.mid === seat.mid && d.out === seat.out)!;
   bowl.shy = true;
+  const pig = buildPig({ group, light, back: seat.back, out: seat.out, mid: seat.mid, x: bowl.x });
+  /** La chasse partie, le cochon attend que l'eau soit claire. Une fois là, la cuvette est prise. */
+  let [rising, hum, met, peek] = [-1, 0, 0, 0];
   const chair = { x: seat.back + seat.out * 0.5, z: seat.mid }, foot = { x: seat.back + seat.out * 0.96, z: seat.mid };
   const sit = { on: false, low: 0, pushes: 0, wiped: false, plop: -1, tense: 0, rest: 0 };
   let glide: { from: Body; to: Body; t: number; low: [number, number]; quick?: number; then?: () => void } | undefined, relieved = false;
@@ -227,7 +231,8 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
 
   const self = {
     hooks, dim: 1, sit, door,
-    get still() { return sit.on || !!glide || !!pee.at || wash.t >= 0; },
+    get still() { return sit.on || peek > 0 || !!glide || !!pee.at || wash.t >= 0; },
+    get pig() { return pig.since; },
     get rinsing() { return wash.t; },
     get gulping() { return wash.drink && wash.t > 0.9; },
     get pouring() { return pee.at ? pee.t : -1; },
@@ -236,7 +241,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
     shut: (d: Door, me: Body) => d === door && inside(seat, me) && !door.goal && (!relieved || door.open > 0),
     /** Ce qu'on peut faire d'ici. */
     spots: (me: Body): Spot[] => {
-      if (glide || pee.at || wash.t >= 0) return [];
+      if (glide || pee.at || peek > 0 || wash.t >= 0) return [];
       if (sit.on) { const here = { x: me.x, z: me.z }; return sit.plop >= 0 || sit.rest > 0 ? [] : sit.pushes < 3 ? [{ word: 'push', ...here, act: () => { sit.pushes++; sit.tense = 1; sit.rest = 0.55; hooks.noise('push'); if (sit.pushes === 3) sit.plop = 0; } }] : [{ word: 'wipe', ...here, act: () => { sit.wiped = true; bowl.shy = false; hooks.noise('paper'); rise(me, (-seat.out * Math.PI) / 2, -0.45); } }]; }
       const found: Spot[] = [];
       if (inside(mess, me)) {
@@ -265,7 +270,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
       return found;
     },
     /** La chasse tirée après s'être essuyé termine la deuxième tâche. */
-    flushed: (which: Bowl) => { if (which === bowl && sit.wiped) { relieved = true; door.bolt = false; } },
+    flushed: (which: Bowl) => { if (which === bowl && sit.wiped && !relieved) { relieved = true; door.bolt = false; bowl.shy = bowl.taken = true; rising = 0; } },
     /** `moving` : on essaie de marcher. `free` : on est dans la pièce, sans rien lire. */
     live: (dt: number, me: Body, moving: boolean, free: boolean, calm: boolean) => {
       hold -= dt; sit.rest -= dt;
@@ -294,11 +299,27 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
         if (glide.t >= 1) { const { then } = glide; glide = undefined; then?.(); }
       } else if (sit.on && moving) rise(me, me.turn);
       else if (pee.at && moving) done();
+      else if (peek > 0) { peek = moving || Math.sin(me.turn) * -seat.out < 0.8 ? 0 : peek - dt; if (peek <= 0) go(me, { ...foot, turn: me.turn, tilt: Math.max(-0.5, me.tilt) }, 0); }
       else if (moving) dry(me);
       rinse(dt, me, calm);
       pour(dt, me, calm);
       sit.tense *= Math.exp(-dt * 4);
       if (sit.plop >= 0) { sit.plop += dt; if (sit.plop > 0.9) { sit.plop = -1; sit.rest = 0.7; hooks.noise('plop'); bowl.stain!(1); } }
+      if (rising >= 0 && pig.since < 0) {
+        rising += dt;
+        if (rising > 5.2) {
+          pig.come(); hooks.noise('plop');
+          if (free && !moving && !glide && inside(seat, me)) { // le bruit fait se pencher ; bouger redresse
+            const [x, z] = [bowl.x + seat.out * 0.66, seat.mid];
+            peek = 4.5; go(me, { x, z, turn: (-seat.out * Math.PI) / 2, tilt: -0.5 }, 0.6);
+          }
+        }
+      }
+      pig.live(dt, me, calm);
+      if (pig.since > 1.5) { // il grogne en sortant, puis tout bas quand on revient le voir
+        const close = Math.hypot(me.x - bowl.x, me.z - bowl.z) < 1.6; hum -= dt;
+        if (!met) { met = 1; hum = 9; hooks.noise('grunt'); } else if (close && hum < 0) { hum = 11; hooks.noise('grunt'); }
+      }
       finale(dt, me, free, calm);
     }
   };
