@@ -15,7 +15,7 @@ export const buildPhone = ({ words, video: src, keys: board, calm, sound, out }:
   const face = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ transparent: true, depthTest: false })), veil = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false }));
   veil.renderOrder = 0; face.renderOrder = 1; scene.add(veil, face);
   let [W, H, bw, bh] = [0, 0, 0, 0], state: State = 'lock', held = false, rise = 0, typed = '', shake = 0, open = false, stale = true, clock = '';
-  let film: HTMLVideoElement | undefined;
+  let film: HTMLVideoElement | undefined, coming: Promise<void> | undefined, local = '', gone = false;
 
   /** L'intérieur de l'écran, dans le téléphone. */
   const pane = (): Rect => wide() ? [9, 4, bw - 18, bh - 8] : [4, 9, bw - 8, bh - 18];
@@ -65,14 +65,21 @@ export const buildPhone = ({ words, video: src, keys: board, calm, sound, out }:
   };
 
   // --- La vidéo : son étroit et lointain, comme d'un petit haut-parleur ---
+  // Prise en entier puis lue depuis la mémoire : l'hébergeur ne sert pas les vidéos par morceaux, et Safari l'exige.
+  const fetchFilm = () => (coming ??= fetch(src).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); const blob = await r.blob(); if (gone) return; local = URL.createObjectURL(blob); film!.src = local; }).catch(() => { coming = undefined; }));
   const load = () => {
+    void fetchFilm();
     if (film) return;
-    film = Object.assign(document.createElement('video'), { src, playsInline: true, preload: 'auto' });
+    film = Object.assign(document.createElement('video'), { playsInline: true, preload: 'auto' });
     film.addEventListener('ended', () => { if (state === 'play') go('end'); }); film.addEventListener('error', () => { if (state === 'play') go('end'); }); film.addEventListener('loadedmetadata', () => { if (held) refresh(); });
     const ctx = sound(), to = out();
     if (ctx && to) ctx.createMediaElementSource(film).connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 420 })).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 4200 })).connect(new GainNode(ctx, { gain: 0.5 })).connect(to);
   };
-  const play = () => { load(); film!.currentTime = 0; go('play'); film!.play().catch(() => { if (state === 'play') go('ready'); }); };
+  const play = () => {
+    load(); go('play');
+    const start = () => { if (!held || state !== 'play') return; if (!local) { go('ready'); return; } film!.currentTime = 0; film!.play().catch(() => { if (held && state === 'play') go('ready'); }); };
+    if (local) start(); else void coming!.then(start); // déjà là : on lance dans le geste même, comme l'exige iOS
+  };
 
   // --- Le dessin ---
   const type = (text: string, x: number, y: number, size: number, color: string) => { pen.font = `${size}px "Jersey 10", monospace`; pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.fillStyle = color; pen.fillText(text, Math.round(x), Math.round(y)); };
@@ -102,7 +109,7 @@ export const buildPhone = ({ words, video: src, keys: board, calm, sound, out }:
     /** La vidéo joue : l'installation baisse un peu. */
     get loud() { return held && state === 'play'; },
     get film() { return film; },
-    lift: () => { void document.fonts.load('20px "Jersey 10"').then(() => { stale = true; }); load(); held = true; rise = calm ? 1 : 0; go(open ? 'end' : 'lock'); },
+    lift: () => { held = true; void document.fonts.load('20px "Jersey 10"').then(() => { stale = true; }); load(); rise = calm ? 1 : 0; go(open ? 'end' : 'lock'); },
     drop: () => { held = false; film?.pause(); board.replaceChildren(); },
     /** Les chiffres du clavier. */
     key: (e: KeyboardEvent) => { if (state === 'code' && /^\d$/.test(e.key)) press(e.key); else if (state === 'code' && e.key === 'Backspace') press('<'); else return false; return true; },
@@ -121,7 +128,7 @@ export const buildPhone = ({ words, video: src, keys: board, calm, sound, out }:
       face.position.set(x + bw / 2, H - (y + Math.round((1 - k) * (H - y))) - bh / 2, 0);
       renderer.autoClear = false; renderer.render(scene, camera); renderer.autoClear = true;
     },
-    close: () => { if (film) { film.pause(); film.removeAttribute('src'); film.load(); } }
+    close: () => { gone = true; if (film) { film.pause(); film.removeAttribute('src'); film.load(); } if (local) URL.revokeObjectURL(local); }
   };
 };
 export type HeldPhone = ReturnType<typeof buildPhone>;
