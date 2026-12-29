@@ -125,7 +125,7 @@ export function buildRoom(image: HTMLImageElement) {
 
   // --- Une cabine : façade vers (nx), porte, cuvette au fond ---
   let visited = 0; // les cabines où l'on entre, dans l'ordre : le papier n'est jamais posé au même endroit
-  const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean, taken: boolean, stood: boolean, sprayed: boolean, sat: boolean) => {
+  const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean, taken: boolean, stood: boolean, sprayed: boolean, sat: boolean, plain: boolean) => {
     const nx = Math.sign(front - back), mid = (z0 + z1) / 2, w = z1 - z0 - 0.18, wall = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const;
     const [f0, f1] = wall(front, front - nx * 0.06), [i0, i1] = wall(front, back);
     for (const z of [z0, z1 - 0.09]) box('plain', f0, f1, 0, LOW, z, z + 0.09, { tint: GREEN, solid: true });
@@ -161,7 +161,7 @@ export function buildRoom(image: HTMLImageElement) {
       if (flush || sat) basins.push({ x: at, z: mid, z0, z1, out: nx, front, swirl: () => {} });
       // sur l'étagère : la poubelle ; au mur, le distributeur
       box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
-      const shelf = back + nx * 0.1, turn = visited++ % 5;
+      const shelf = back + nx * 0.1, turn = plain ? 0 : visited++ % 5;
       if (turn === 0) roll(back + nx * 0.5, 0, z1 - 0.15, 0.5); // tombé par terre
       else if (turn === 1) { roll(shelf, 1.05, z0 + 0.17); phone = { x: back + nx * 0.115, z: mid - 0.015, z0, z1, out: nx, front, gone: false }; }
       else if (turn === 2) { roll(shelf, 1.05, mid - 0.06); roll(shelf, 1.15, mid - 0.055); glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25] }); } // deux, empilés
@@ -174,10 +174,10 @@ export function buildRoom(image: HTMLImageElement) {
       walls.push({ x0: i0, x1: i1, z0, z1 });
     }
   };
-  const cabins = (front: number, back: number, from: number, to: number, count: number, { free, open, flush, guest: taken, feet: stood, acab: sprayed, sit: sat }: { free: number[]; open: number[]; flush: number; guest: number; feet: number; acab: number; sit: number }, hinge: 'near' | 'far') => {
+  const cabins = (front: number, back: number, from: number, to: number, count: number, { free, open, flush, guest: taken, feet: stood, acab: sprayed, sit: sat, plain: ordinary = -1 }: { free: number[]; open: number[]; flush: number; guest: number; feet: number; acab: number; sit: number; plain?: number }, hinge: 'near' | 'far') => {
     const step = (to - from) / count, [x0, x1] = [Math.min(front, back), Math.max(front, back)];
     for (let i = 0; i <= count; i++) box('plain', x0, x1, i === 0 || i === count ? 0 : GAP, LOW, from + i * step - 0.025, from + i * step + 0.025, { tint: GREEN, solid: true });
-    for (let i = 0; i < count; i++) cabin(front, back, from + i * step, from + (i + 1) * step, free.includes(i), open.includes(i), i === 0 ? hinge : 'far', i === flush, i === taken, i === stood, i === sprayed, i === sat); // sur le dessin, seule la première porte s'ouvre vers l'entrée
+    for (let i = 0; i < count; i++) cabin(front, back, from + i * step, from + (i + 1) * step, free.includes(i), open.includes(i), i === 0 ? hinge : 'far', i === flush, i === taken, i === stood, i === sprayed, i === sat, i === ordinary); // sur le dessin, seule la première porte s'ouvre vers l'entrée
   };
   cabins(BLOCK.right, BLOCK.left + 0.1, BLOCK.from + 0.05, BLOCK.to, BLOCK.cabins, BLOCK, 'near');
   cabins(ROW.left, ROW.right, ROW.from, ROW.to, ROW.cabins, ROW, 'far');
