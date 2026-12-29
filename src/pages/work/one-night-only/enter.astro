@@ -55,7 +55,7 @@ const back = '/work/one-night-only/';
 <style is:global>
   body:has(.room) { overflow: hidden; background: #0b1f15; }
   body:has(.room) .top { display: none; }
-  .room { position: fixed; inset: 0; z-index: 5; background: #0b1f15; font-family: 'Jersey 10', monospace; line-height: 1.2; touch-action: none; overscroll-behavior: none; }
+  .room { -webkit-tap-highlight-color: transparent; position: fixed; inset: 0; z-index: 5; background: #0b1f15; font-family: 'Jersey 10', monospace; line-height: 1.2; touch-action: none; overscroll-behavior: none; }
   .room [hidden] { display: none; }
   .room canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; }
   .room-clock, .room-hint, .room-leave { position: absolute; margin: 0; color: #eef2e6; text-shadow: 2px 2px 0 #0b1f15; }

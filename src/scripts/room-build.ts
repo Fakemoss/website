@@ -1,5 +1,5 @@
 // Construit les toilettes à partir du plan (room-map.ts) : murs, cabines, urinoirs, tuyaux, et leur lumière calculée une fois.
-import { BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, Vector2, Vector3, BoxGeometry } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, Vector2, Vector3, BoxGeometry } from 'three';
 import { GUEST } from './room-guest';
 import { AISLE, BASIN, BLOCK, EXITS, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB } from './room-map';
 
@@ -206,8 +206,13 @@ export function buildRoom(image: HTMLImageElement) {
   // --- Bout du bloc et de l'allée : la porte au portrait ---
   box('brick', AISLE.left, AISLE.right + 0.1, 0, H, AISLE.to, AISLE.to + 0.12, { solid: true });
   walls.push({ x0: 0, x1: BLOCK.right, z0: AISLE.to, z1: D });
-  box('brick', BLOCK.left + 0.1, BLOCK.right, 0, LOW, AISLE.to, D, {});
-  panel('door', SECRET.x, SECRET.z, 1, 0, SECRET.width, 0.02, 2.08); // la porte secrète
+  // le mur du fond du couloir, creusé d'une embrasure pour la porte secrète
+  {
+    const [deep, a, b] = [SECRET.x - 0.55, SECRET.z - SECRET.width / 2, SECRET.z + SECRET.width / 2];
+    box('brick', BLOCK.left + 0.1, deep, 0, LOW, AISLE.to, D);
+    box('brick', deep, BLOCK.right, 0, LOW, AISLE.to, a); box('brick', deep, BLOCK.right, 0, LOW, b, D);
+    box('brick', deep, BLOCK.right, 2.08, LOW, a, b);
+  }
   panel('portrait', 1, AISLE.to - 0.02, 0, -1, 0.95, 0, 2.12); frame(1, AISLE.to, -1, 0.95, 2.12);
 
   // --- Urinoirs, chasses et tuyau vert ---
@@ -336,11 +341,32 @@ export function buildRoom(image: HTMLImageElement) {
   }
   // --- Ceux qu'on croise. `live` est appelé à chaque image avec la place du visiteur ---
   const moves: ((time: number, dt: number, me: { x: number; z: number; turn: number }, calm: boolean) => void)[] = [];
-  // Le seul indice de la porte secrète : un filet de lumière dessous, qui respire.
+  // La porte secrète : un filet de lumière dessous, qui respire. Forcée, elle s'entrouvre et la lumière passe.
+  const secret = { give: 0, jolt: 0 };
   {
-    const ray = new MeshBasicMaterial({ color: '#ffd9a0' }), sill = new Mesh(new PlaneGeometry(SECRET.width * 0.94, 0.03).rotateY(Math.PI / 2), ray);
-    sill.position.set(SECRET.x + 0.004, 0.016, SECRET.z); group.add(sill);
-    moves.push((time, _, __, calm) => { ray.color.set('#ffd9a0').multiplyScalar(calm ? 0.7 : 0.62 + 0.3 * Math.sin(time * 0.9)); });
+    const [r, g, b] = light([SECRET.x + 0.3, 1.1, SECRET.z], [1, 0, 0]), warm = '#ffd9a0', w = SECRET.width;
+    const face = new PlaneGeometry(w, 2.06).translate(w / 2, 1.05, 0).rotateY(-Math.PI / 2), leaf = new Mesh(face, new MeshBasicMaterial({ map: texture('door'), color: new Color(r, g, b), side: DoubleSide }));
+    leaf.position.set(SECRET.x - 0.012, 0, SECRET.z - w / 2);
+    // ce qu'on voit par l'ouverture : le fond, le montant, le linteau et le sol, éclairés de l'intérieur
+    const glow = new MeshBasicMaterial({ color: '#000000', side: DoubleSide }), half = new MeshBasicMaterial({ color: '#000000', side: DoubleSide, vertexColors: true }), ray = new MeshBasicMaterial({ color: warm }), sill = new Mesh(new PlaneGeometry(w * 0.94, 0.03).rotateY(Math.PI / 2), ray);
+    const inside = (g: PlaneGeometry, m: MeshBasicMaterial, x: number, y: number, z: number) => { const at = g.attributes.position, far = [...Array(at.count)].flatMap((_, i) => { const k = Math.max(0, 0.5 - at.getX(i) / 0.52); return [0.3 + 0.7 * k, 0.24 + 0.76 * k, 0.14 + 0.78 * k]; }); // plus clair vers le fond
+      g.setAttribute('color', new BufferAttribute(new Float32Array(far), 3));
+      const mesh = new Mesh(g, m); mesh.position.set(x, y, z); group.add(mesh); };
+    inside(new PlaneGeometry(w, 2.08).rotateY(Math.PI / 2), glow, SECRET.x - 0.54, 1.04, SECRET.z);
+    inside(new PlaneGeometry(0.52, 2.08), half, SECRET.x - 0.28, 1.04, SECRET.z + w / 2 - 0.004);
+    inside(new PlaneGeometry(0.52, w).rotateX(Math.PI / 2), half, SECRET.x - 0.28, 2.076, SECRET.z); inside(new PlaneGeometry(0.52, w).rotateX(Math.PI / 2), half, SECRET.x - 0.28, 0.008, SECRET.z);
+    sill.position.set(SECRET.x + 0.016, 0.016, SECRET.z);
+    // la lumière qui s'étale sur le sol
+    const spill = new Mesh(new PlaneGeometry(0.9, w).rotateX(-Math.PI / 2), new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false }));
+    spill.geometry.setAttribute('color', new BufferAttribute(new Float32Array([0, 1, 0, 1].flatMap((_, i) => (i % 2 ? [0, 0, 0] : [0.9, 0.66, 0.36]))), 3));
+    spill.position.set(SECRET.x + 0.46, 0.012, SECRET.z); group.add(leaf, sill, spill);
+    moves.push((time, _, __, calm) => {
+      const { give, jolt } = secret;
+      leaf.rotation.y = -Math.min(0.68, give * 0.36) + (calm ? 0 : jolt * 0.035 * Math.sin(time * 46));
+      glow.color.set('#fff0d2').multiplyScalar(Math.min(1, 0.6 + give * 0.4)); half.color.set('#ffe9c4').multiplyScalar(Math.min(1, 0.45 + give * 0.55));
+      (spill.material as MeshBasicMaterial).opacity = Math.min(1, give) * 0.6;
+      ray.color.set(warm).multiplyScalar(calm ? 0.7 : 0.62 + 0.3 * Math.sin(time * 0.9));
+    });
   }
   // Les verres, à moitié pleins : la bière et l'étiquette sont dans l'image, le haut du verre est transparent.
   for (const { at, to } of glasses) {
@@ -498,5 +524,5 @@ export function buildRoom(image: HTMLImageElement) {
     };
   }
   group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
-  return { group, walls, doors, bowls: [bowl, stall].filter((b) => !!b), phone, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  return { group, walls, doors, bowls: [bowl, stall].filter((b) => !!b), phone, secret, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }

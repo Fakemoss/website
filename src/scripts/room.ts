@@ -6,7 +6,7 @@ import { ARRIVAL, buildBeyond } from './room-beyond';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import { BLOCK, EXITS, EYE, NOTE, NOTICE, ROOM, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string; read: string; note: string; take: string } }
+interface Config { tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
@@ -92,6 +92,23 @@ function enter(root: HTMLElement) {
     source.buffer = buffer; side.pan.value = Math.sin(Math.atan2(dx, dz) - me.turn) * 0.6;
     source.connect(side).connect(master); source.start(sound.currentTime + 1.2);
   };
+  /** Un coup d'épaule dans la porte : le choc sourd, puis le bois qui grince, de plus en plus tendu. Fabriqué ici aussi. */
+  const crack = (tight: number) => {
+    if (!sound || !master) return;
+    const rate = sound.sampleRate, buffer = sound.createBuffer(1, rate * 0.7, rate), data = buffer.getChannelData(0);
+    let phase = 0, ring = 0, slow = 0;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / rate, late = Math.max(0, t - 0.07);
+      phase += (26 + 34 * tight + 30 * Math.sin(late * 9)) / rate;
+      if (phase >= 1) { phase -= 1; ring = 0.6 + Math.random() * 0.4; }
+      ring *= Math.exp(-420 / rate);
+      const creak = ring * Math.sin(2 * Math.PI * (430 + 260 * tight) * t) * Math.sin(Math.PI * Math.min(1, late / 0.55));
+      slow += (Math.random() * 2 - 1 - slow) * 0.06;
+      data[i] = 0.75 * Math.sin(2 * Math.PI * (74 * t + 1.4 * (1 - Math.exp(-t * 60)))) * Math.exp(-t * 17) + slow * 1.6 * Math.exp(-t * 30) + creak * 0.3;
+    }
+    const source = sound.createBufferSource(), gain = sound.createGain();
+    gain.gain.value = 0.5 + tight * 0.3; source.buffer = buffer; source.connect(gain).connect(master); source.start();
+  };
   const tries = new Map<Door, number>();
   const hear = (now = false) => {
     if (!sound) return;
@@ -141,7 +158,7 @@ function enter(root: HTMLElement) {
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
   const beyond = buildBeyond();
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, live } = room); scene.add(room.group); });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, live } = room); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
   const keys = new Set<string>(), KEYS = { ahead: ['KeyW', 'ArrowUp'], behind: ['KeyS', 'ArrowDown'], west: ['KeyA'], east: ['KeyD'], turnWest: ['ArrowLeft'], turnEast: ['ArrowRight'] };
@@ -231,32 +248,35 @@ function enter(root: HTMLElement) {
   }, { signal });
   /** On est dans la même cabine (ou devant le même urinoir), et pas derrière le mur du fond. */
   const within = (t: Bowl | Phone) => (me.x - t.front) * t.out < 0 && (me.x - t.x) * t.out > 0 && me.z > t.z0 && me.z < t.z1;
-  type Thing = { word: keyof Config['words']; door?: Door; bowl?: Bowl };
+  type Thing = { word: keyof Config['words']; door?: Door; bowl?: Bowl; pass?: boolean };
   let facing: Thing | undefined;
   const search = () => {
     let best = 0.72;
     facing = undefined;
-    if (away) { act.classList.remove('on'); return; }
     const aim = (x: number, z: number, found: Thing) => {
       const [dx, dz] = [x - me.x, z - me.z], far = Math.hypot(dx, dz), ahead = far < 0.05 ? 1 : (dx * Math.sin(me.turn) + dz * Math.cos(me.turn)) / far;
       if (far < REACH && ahead - far * 0.06 > best) { best = ahead - far * 0.06; facing = found; }
     };
-    for (const d of doors) {
+    if (away) aim(0, 0, { word: 'open', pass: true });
+    else if (me.x > SECRET.x && me.z > SECRET.z - 0.8 && !passing) aim(SECRET.x, SECRET.z, { word: strain < 0.08 ? 'force' : strain < 0.42 ? 'again' : strain < 0.72 ? 'harder' : 'almost' });
+    if (!away) for (const d of doors) {
       if ((me.x - d.x) * d.out < 0 && (!d.turn || me.z < d.z0 || me.z > d.z1)) continue; // pas à travers les cloisons
       const found = { word: !d.turn ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
       aim(d.x, d.mid, found);
       if (d.turn) aim(d.x + (d.out * Math.sin(a) * d.width) / 2, d.z + (d.along * Math.cos(a) * d.width) / 2, found);
     }
-    if (!flush.length) for (const bowl of bowls) if (within(bowl)) aim(bowl.x - bowl.out * 0.3, bowl.z, { word: 'flush', bowl });
-    if (phone && !phone.gone && within(phone)) aim(phone.x, phone.z, { word: 'take' });
-    if (me.z < NOTICE.z) aim(NOTICE.x, NOTICE.z, { word: 'read' });
-    if (me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' });
+    if (!away && !flush.length) for (const bowl of bowls) if (within(bowl)) aim(bowl.x - bowl.out * 0.3, bowl.z, { word: 'flush', bowl });
+    if (!away && phone && !phone.gone && within(phone)) aim(phone.x, phone.z, { word: 'take' });
+    if (!away && me.z < NOTICE.z) aim(NOTICE.x, NOTICE.z, { word: 'read' });
+    if (!away && me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' });
     const now = facing as Thing | undefined, word = now ? config.words[now.word] : '';
     act.classList.toggle('on', !!word);
     if (word && act.textContent !== word) { act.textContent = word; act.classList.toggle('dim', now!.word === 'locked'); }
   };
   const touch = () => {
-    if (!playing || reading || !facing) return;
+    if (!playing || reading || passing || !facing) return;
+    if (facing.pass) return pass();
+    if (['force', 'again', 'harder', 'almost'].includes(facing.word)) return force();
     if (facing.word === 'flush') pull(facing.bowl!);
     else if (facing.word === 'take') phone!.gone = true;
     else if (facing.word === 'read' || facing.word === 'note') read(facing.word);
@@ -269,24 +289,33 @@ function enter(root: HTMLElement) {
   };
   act.addEventListener('click', () => { act.blur(); touch(); }, { signal });
   const speed = { ahead: 0, east: 0 };
-  // --- La porte secrète. On insiste contre elle, l'image s'assombrit, et on est ailleurs. Là-bas, le temps de la pièce s'arrête. ---
-  let press = 0;
+  // --- La porte secrète. Chaque coup la fait céder un peu ; dès qu'on s'arrête, elle se referme. Là-bas, le temps de la pièce s'arrête. ---
+  let secret = { give: 0, jolt: 0 }, strain = 0, since = 9;
   const pass = () => {
     passing = true; black.style.transitionDuration = '450ms'; black.classList.add('on');
     setTimeout(() => {
       if (over || signal.aborted) return;
-      away = !away; press = 0;
+      away = !away; strain = secret.give = secret.jolt = 0;
       Object.assign(me, away ? ARRIVAL : { x: SECRET.x + 0.45, z: SECRET.z, turn: Math.PI / 2 }, { tilt: 0 });
       speed.ahead = speed.east = 0; keys.clear(); push.id = gaze.id = -1; push.a = push.b = 0; place();
       clock.hidden = away; hear(true);
       if (away) master?.gain.setTargetAtTime(1, sound!.currentTime, 0.1); // même si l'on part dans les dernières secondes
       setTimeout(() => { if (over) return; passing = false; black.style.transitionDuration = '900ms'; black.classList.remove('on'); }, 250);
-    }, 470);
+    }, 620);
   };
-  const lean = (dt: number, toEast: number, toBack: number) => {
-    const against = away ? me.z < BODY + 0.06 && Math.abs(me.x) < 0.34 && toBack < -0.5 : me.x > SECRET.x && me.x < SECRET.x + BODY + 0.06 && Math.abs(me.z - SECRET.z) < 0.34 && toEast < -0.5;
-    press = against ? press + dt : Math.max(0, press - dt * 2);
-    if (press > 1.1) pass();
+  const force = () => {
+    strain = Math.min(1, strain + 0.17); since = 0; secret.jolt = 1;
+    act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
+    crack(strain);
+    if (strain >= 1) pass();
+  };
+  /** La porte suit l'effort, puis revient d'elle-même. */
+  const yieldTo = (dt: number) => {
+    since += dt;
+    if (!passing && since > 0.7) strain = Math.max(0, strain - dt * 0.22);
+    secret.give += ((passing ? 2.6 : strain) - secret.give) * (1 - Math.exp(-dt * (passing ? 5 : 14)));
+    secret.jolt *= Math.exp(-dt * 7);
+    if (passing && !away && strain) { const k = 1 - Math.exp(-dt * 4); me.x += (SECRET.x + 0.05 - me.x) * k; me.z += (SECRET.z + 0.1 - me.z) * k; } // elle cède : on est emporté dedans
   };
   const walk = (dt: number) => {
     me.turn += (held(KEYS.turnEast) - held(KEYS.turnWest)) * 1.7 * dt;
@@ -300,7 +329,6 @@ function enter(root: HTMLElement) {
     me.step += gone;
     // passer une porte vers l'extérieur, c'est partir
     const outward = c * speed.ahead - s * speed.east;
-    lean(dt, s * speed.ahead + c * speed.east, outward);
     if (!away && EXITS.some((e) => Math.abs(me.x - e.x) < e.width / 2 && outward * e.out > 0.3 && (e.out < 0 ? me.z : ROOM.depth - me.z) < BODY + 0.05)) vanish(700);
     if (gone > 0.004) hint.classList.add('off');
   };
@@ -315,7 +343,7 @@ function enter(root: HTMLElement) {
     const s = Math.max(0, Math.ceil(left)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (clock.textContent !== text) clock.textContent = text;
     const rest = away ? 1 : Math.max(0, Math.min(1, left / FADE));
-    print.uniforms.light.value = rest ** 1.6 * (1 - 0.75 * Math.min(1, press / 1.1) ** 2);
+    print.uniforms.light.value = rest ** 1.6;
     if (left < FADE && master) master.gain.setTargetAtTime(rest, sound!.currentTime, 0.1);
     if (left <= 0) vanish(700);
     return dt;
@@ -333,6 +361,7 @@ function enter(root: HTMLElement) {
     const dt = count();
     if (playing) {
       if (!passing) walk(Math.min(dt, 0.1));
+      yieldTo(Math.min(dt, 0.1));
       swing(Math.min(dt, 0.1)); hear(); search();
       if (flush.length) { flush.time += dt; if (flush.time >= flush.length) flush.length = 0; at?.swirl(flush.length ? flush.time / flush.length : 1, flush.time); }
     }
@@ -363,7 +392,7 @@ function enter(root: HTMLElement) {
     void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, flush, tries, facing: () => facing?.word, away: () => away, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, flush, tries, facing: () => facing?.word, away: () => away, strain: () => strain, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 
