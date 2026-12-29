@@ -509,7 +509,11 @@ export function buildRoom(image: HTMLImageElement) {
     const still = new MeshBasicMaterial({ color: new Color(0.5 * shade[0], 0.7 * shade[1], 0.7 * shade[2]), side: DoubleSide }), wild = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
     const water = new Mesh(g, still);
     water.rotation.x = -Math.PI / 2; water.position.set(b.x, 0.375, b.z); group.add(water);
+    const clear = still.color.clone(), brown = new Color(0.3 * shade[0], 0.17 * shade[1], 0.07 * shade[2]), white = new Color('#ffffff'), murk = new Color(0.62, 0.25, 0.1);
+    let dirt = 0;
+    b.stain = (much) => { dirt = much; still.color.lerpColors(clear, brown, much); wild.color.lerpColors(white, murk, much); };
     b.swirl = (progress, time) => {
+      if (dirt && progress > 0.3) b.stain!(progress >= 1 ? 0 : Math.min(dirt, Math.max(0, 1 - (progress - 0.3) / 0.35))); // la chasse l'emporte
       const moving = progress > 0 && progress < 1, down = moving ? Math.min(1, progress / 0.25, (1 - progress) / 0.45) : 0;
       water.material = moving ? wild : still;
       water.rotation.z = moving ? time * 9 : 0;
