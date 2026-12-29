@@ -2,8 +2,9 @@
 import { navigate } from 'astro:transitions/client';
 import { Color, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { ARRIVAL, buildBeyond } from './room-beyond';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
-import { BLOCK, EXITS, EYE, NOTE, NOTICE, ROOM, SPEAKERS, START, levels } from './room-map';
+import { BLOCK, EXITS, EYE, NOTE, NOTICE, ROOM, SECRET, SPEAKERS, START, levels } from './room-map';
 
 interface Config { tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string; read: string; note: string; take: string } }
 
@@ -22,7 +23,7 @@ function enter(root: HTMLElement) {
   const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined;
-  let playing = false, over = false, reading = false, left = config.minutes * 60;
+  let playing = false, over = false, reading = false, away = false, passing = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
 
@@ -96,9 +97,10 @@ function enter(root: HTMLElement) {
     if (!sound) return;
     if (water && at) {
       const [dx, dz] = [at.x - me.x, at.z - me.z], far = Math.hypot(dx, dz), force = at.brief ? 0.7 * Math.min(1, Math.max(0, (BRIEF - flush.time) / 1.3)) : 1;
-      water.gain.gain.setTargetAtTime(force / (1 + far * far * 0.4), sound.currentTime, now ? 0.01 : 0.12); water.side.pan.setTargetAtTime(Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.75, sound.currentTime, 0.1);
+      water.gain.gain.setTargetAtTime(away ? 0 : force / (1 + far * far * 0.4), sound.currentTime, now ? 0.01 : 0.12); water.side.pan.setTargetAtTime(Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.75, sound.currentTime, 0.1);
     }
-    levels(me.x, me.z).forEach((level, i) => {
+    levels(me.x, me.z).forEach((near, i) => {
+      const level = away ? 0 : near; // de l'autre côté, on n'entend plus l'installation
       const voice = voices[i];
       if (!voice) return;
       const [dx, dz] = [SPEAKERS[i].x - me.x, SPEAKERS[i].z - me.z], far = Math.hypot(dx, dz);
@@ -138,6 +140,7 @@ function enter(root: HTMLElement) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
+  const beyond = buildBeyond();
   const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, live } = room); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
@@ -186,7 +189,7 @@ function enter(root: HTMLElement) {
 
   /** Repousse le corps hors des murs, et le laisse glisser le long. */
   const collide = () => {
-    for (let pass = 0; pass < 3; pass++) for (const w of walls) {
+    for (let pass = 0; pass < 3; pass++) for (const w of away ? beyond.walls : walls) {
       const [cx, cz] = [Math.max(w.x0, Math.min(me.x, w.x1)), Math.max(w.z0, Math.min(me.z, w.z1))], [dx, dz] = [me.x - cx, me.z - cz], far = Math.hypot(dx, dz);
       if (far >= BODY) continue;
       if (far > 1e-6) { me.x = cx + (dx / far) * BODY; me.z = cz + (dz / far) * BODY; continue; }
@@ -200,7 +203,7 @@ function enter(root: HTMLElement) {
     const [x, z] = [me.x - d.x - ux * k, me.z - d.z - uz * k];
     return { x, z, far: Math.hypot(x, z) };
   };
-  const bump = () => { for (const d of doors) if (d.turn) { const e = edge(d); if (e.far < BODY && e.far > 1e-6) { me.x += (e.x / e.far) * (BODY - e.far); me.z += (e.z / e.far) * (BODY - e.far); } } };
+  const bump = () => { if (away) return; for (const d of doors) if (d.turn) { const e = edge(d); if (e.far < BODY && e.far > 1e-6) { me.x += (e.x / e.far) * (BODY - e.far); me.z += (e.z / e.far) * (BODY - e.far); } } };
   /** Les portes tournent et poussent doucement le corps. S'il est coincé, elles attendent. */
   const swing = (dt: number) => {
     for (const d of doors) {
@@ -233,6 +236,7 @@ function enter(root: HTMLElement) {
   const search = () => {
     let best = 0.72;
     facing = undefined;
+    if (away) { act.classList.remove('on'); return; }
     const aim = (x: number, z: number, found: Thing) => {
       const [dx, dz] = [x - me.x, z - me.z], far = Math.hypot(dx, dz), ahead = far < 0.05 ? 1 : (dx * Math.sin(me.turn) + dz * Math.cos(me.turn)) / far;
       if (far < REACH && ahead - far * 0.06 > best) { best = ahead - far * 0.06; facing = found; }
@@ -265,6 +269,25 @@ function enter(root: HTMLElement) {
   };
   act.addEventListener('click', () => { act.blur(); touch(); }, { signal });
   const speed = { ahead: 0, east: 0 };
+  // --- La porte secrète. On insiste contre elle, l'image s'assombrit, et on est ailleurs. Là-bas, le temps de la pièce s'arrête. ---
+  let press = 0;
+  const pass = () => {
+    passing = true; black.style.transitionDuration = '450ms'; black.classList.add('on');
+    setTimeout(() => {
+      if (over || signal.aborted) return;
+      away = !away; press = 0;
+      Object.assign(me, away ? ARRIVAL : { x: SECRET.x + 0.45, z: SECRET.z, turn: Math.PI / 2 }, { tilt: 0 });
+      speed.ahead = speed.east = 0; keys.clear(); push.id = gaze.id = -1; push.a = push.b = 0; place();
+      clock.hidden = away; hear(true);
+      if (away) master?.gain.setTargetAtTime(1, sound!.currentTime, 0.1); // même si l'on part dans les dernières secondes
+      setTimeout(() => { if (over) return; passing = false; black.style.transitionDuration = '900ms'; black.classList.remove('on'); }, 250);
+    }, 470);
+  };
+  const lean = (dt: number, toEast: number, toBack: number) => {
+    const against = away ? me.z < BODY + 0.06 && Math.abs(me.x) < 0.34 && toBack < -0.5 : me.x > SECRET.x && me.x < SECRET.x + BODY + 0.06 && Math.abs(me.z - SECRET.z) < 0.34 && toEast < -0.5;
+    press = against ? press + dt : Math.max(0, press - dt * 2);
+    if (press > 1.1) pass();
+  };
   const walk = (dt: number) => {
     me.turn += (held(KEYS.turnEast) - held(KEYS.turnWest)) * 1.7 * dt;
     let ahead = held(KEYS.ahead) - held(KEYS.behind) - push.b, east = held(KEYS.east) - held(KEYS.west) + push.a;
@@ -277,7 +300,8 @@ function enter(root: HTMLElement) {
     me.step += gone;
     // passer une porte vers l'extérieur, c'est partir
     const outward = c * speed.ahead - s * speed.east;
-    if (EXITS.some((e) => Math.abs(me.x - e.x) < e.width / 2 && outward * e.out > 0.3 && (e.out < 0 ? me.z : ROOM.depth - me.z) < BODY + 0.05)) vanish(700);
+    lean(dt, s * speed.ahead + c * speed.east, outward);
+    if (!away && EXITS.some((e) => Math.abs(me.x - e.x) < e.width / 2 && outward * e.out > 0.3 && (e.out < 0 ? me.z : ROOM.depth - me.z) < BODY + 0.05)) vanish(700);
     if (gone > 0.004) hint.classList.add('off');
   };
 
@@ -287,11 +311,11 @@ function enter(root: HTMLElement) {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
     if (!playing || document.hidden) return 0;
-    left -= dt;
+    if (!away && !passing) left -= dt;
     const s = Math.max(0, Math.ceil(left)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (clock.textContent !== text) clock.textContent = text;
-    const rest = Math.max(0, Math.min(1, left / FADE));
-    print.uniforms.light.value = rest ** 1.6;
+    const rest = away ? 1 : Math.max(0, Math.min(1, left / FADE));
+    print.uniforms.light.value = rest ** 1.6 * (1 - 0.75 * Math.min(1, press / 1.1) ** 2);
     if (left < FADE && master) master.gain.setTargetAtTime(rest, sound!.currentTime, 0.1);
     if (left <= 0) vanish(700);
     return dt;
@@ -308,14 +332,15 @@ function enter(root: HTMLElement) {
     frame = requestAnimationFrame(draw);
     const dt = count();
     if (playing) {
-      walk(Math.min(dt, 0.1)); swing(Math.min(dt, 0.1)); hear(); search();
+      if (!passing) walk(Math.min(dt, 0.1));
+      swing(Math.min(dt, 0.1)); hear(); search();
       if (flush.length) { flush.time += dt; if (flush.time >= flush.length) flush.length = 0; at?.swirl(flush.length ? flush.time / flush.length : 1, flush.time); }
     }
     eye.position.set(me.x, EYE + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
     eye.rotation.set(me.tilt, -me.turn, 0);
-    live?.(performance.now() / 1000, dt, me, calm);
+    if (!away) live?.(performance.now() / 1000, dt, me, calm);
     mirror.visible = me.z < BLOCK.from;
-    renderer.setRenderTarget(small); renderer.render(scene, eye);
+    renderer.setRenderTarget(small); renderer.render(away ? beyond.scene : scene, eye);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
   };
 
@@ -338,7 +363,7 @@ function enter(root: HTMLElement) {
     void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, flush, tries, facing: () => facing?.word, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, flush, tries, facing: () => facing?.word, away: () => away, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 

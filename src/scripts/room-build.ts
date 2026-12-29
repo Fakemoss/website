@@ -1,7 +1,7 @@
 // Construit les toilettes à partir du plan (room-map.ts) : murs, cabines, urinoirs, tuyaux, et leur lumière calculée une fois.
 import { BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, Vector2, Vector3, BoxGeometry } from 'three';
 import { GUEST } from './room-guest';
-import { AISLE, BASIN, BLOCK, EXITS, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SPEAKERS, START, STUB } from './room-map';
+import { AISLE, BASIN, BLOCK, EXITS, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
@@ -207,7 +207,7 @@ export function buildRoom(image: HTMLImageElement) {
   box('brick', AISLE.left, AISLE.right + 0.1, 0, H, AISLE.to, AISLE.to + 0.12, { solid: true });
   walls.push({ x0: 0, x1: BLOCK.right, z0: AISLE.to, z1: D });
   box('brick', BLOCK.left + 0.1, BLOCK.right, 0, LOW, AISLE.to, D, {});
-  panel('door', BLOCK.right + 0.01, 9, 1, 0, 0.8, 0.02, 2.08);
+  panel('door', SECRET.x, SECRET.z, 1, 0, SECRET.width, 0.02, 2.08); // la porte secrète
   panel('portrait', 1, AISLE.to - 0.02, 0, -1, 0.95, 0, 2.12); frame(1, AISLE.to, -1, 0.95, 2.12);
 
   // --- Urinoirs, chasses et tuyau vert ---
@@ -336,6 +336,12 @@ export function buildRoom(image: HTMLImageElement) {
   }
   // --- Ceux qu'on croise. `live` est appelé à chaque image avec la place du visiteur ---
   const moves: ((time: number, dt: number, me: { x: number; z: number; turn: number }, calm: boolean) => void)[] = [];
+  // Le seul indice de la porte secrète : un filet de lumière dessous, qui respire.
+  {
+    const ray = new MeshBasicMaterial({ color: '#ffd9a0' }), sill = new Mesh(new PlaneGeometry(SECRET.width * 0.94, 0.03).rotateY(Math.PI / 2), ray);
+    sill.position.set(SECRET.x + 0.004, 0.016, SECRET.z); group.add(sill);
+    moves.push((time, _, __, calm) => { ray.color.set('#ffd9a0').multiplyScalar(calm ? 0.7 : 0.62 + 0.3 * Math.sin(time * 0.9)); });
+  }
   // Les verres, à moitié pleins : la bière et l'étiquette sont dans l'image, le haut du verre est transparent.
   for (const { at, to } of glasses) {
     const tall = 0.18, side = new CylinderGeometry(0.042, 0.033, tall, 10, 1, true).translate(0, tall / 2, 0), uv = side.attributes.uv, whole = new Group();

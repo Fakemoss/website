@@ -5,6 +5,8 @@ export const LOW = 2.25;
 /** Jour sous les portes des cabines. */
 export const GAP = 0.15;
 export const EYE = 1.62;
+/** La porte secrète : une image sur le mur, sans aucun mot. En insistant contre elle, on passe de l'autre côté. */
+export const SECRET = { x: 3.71, z: 9, width: 0.8 };
 export const START = { x: 4.9, z: 0.9, turn: 0 };
 
 /** Allée des urinoirs : cinq de chaque côté, la porte au portrait au bout. */
