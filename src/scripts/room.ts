@@ -5,6 +5,7 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import type { Altar } from './room-altar';
+import type { Visit } from './room-visit';
 import { type Finale, SPOT } from './room-finale';
 import { type Dog, buildDog } from './room-dog';
 import type { Drink } from './room-traces';
@@ -29,7 +30,7 @@ function enter(root: HTMLElement) {
   const [canvas, gate, clock, leave, hint, pad, stick, black] = [root.querySelector('canvas')!, $('gate'), $('clock'), $('leave'), $('hint'), $('pad'), $('stick'), $('black')];
   const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, dog: Dog | undefined;
+  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, visit: Visit | undefined, dog: Dog | undefined;
   let playing = false, over = false, reading = false, asking = false, away = false, passing = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
@@ -102,7 +103,7 @@ function enter(root: HTMLElement) {
     doors.filter((d) => d.ajar && !d.taken).slice(0, 3).forEach((d, i) => pull({ x: d.x - d.out * 0.8, z: d.mid, z0: d.z0, z1: d.z1, out: d.out, front: d.x, swirl: () => {} }, 0.5 + i * 0.45));
   };
   /** Des coups sur une porte verrouillée : [quand, force]. Le son est fabriqué ici : un bois creux, frappé du doigt. `near` : de notre côté, plus sec et plus clair. */
-  const knock = (door: Door, hits: [number, number][], after = 0, near = false) => {
+  const knock = (door: Door, hits: [number, number][], near = false) => {
     if (!sound || !master) return;
     const rate = sound.sampleRate, buffer = sound.createBuffer(1, rate * (hits[hits.length - 1][0] + 0.72), rate), data = buffer.getChannelData(0), [low, high, dry, skin] = near ? [152, 410, 38, 0.42] : [128, 331, 26, 0.3];
     for (const [at, force] of hits) for (let i = 0; i < rate * 0.3; i++) {
@@ -111,7 +112,7 @@ function enter(root: HTMLElement) {
     }
     const source = sound.createBufferSource(), side = sound.createStereoPanner(), [dx, dz] = [door.x - me.x, door.mid - me.z];
     source.buffer = buffer; side.pan.value = Math.sin(Math.atan2(dx, dz) - me.turn) * 0.6;
-    source.connect(side).connect(master); source.start(sound.currentTime + after);
+    source.connect(side).connect(master); source.start();
   };
   /** La porte qu'on force : à peine un appui sourd et un frottement de bois, très bas. Fabriqué ici aussi. */
   const nudge = (tight: number) => {
@@ -159,11 +160,12 @@ function enter(root: HTMLElement) {
       let s = 0; for (let i = 0; i < 12; i++) { const u = t - 0.2 - Math.floor(i / 4) * 0.27 - (i % 4) * 0.055; if (u > 0 && u < 0.09) s += (Math.sin(2 * Math.PI * (88 + (i % 2) * 24) * u) * 0.8 + low * 1.4 + (hiss - low) * 0.35 * (u < 0.012 ? 1 : 0.2)) * Math.exp(-u * 42); }
       return s * (0.3 + 0.7 * t);
     }],
+    step: [0.32, 0.34, (t, hiss, low) => { const u = t - 0.07; return (Math.sin(2 * Math.PI * (74 * t + 0.5 * (1 - Math.exp(-t * 80)))) * 0.9 + low * 1.5) * Math.exp(-t * 30) + (u < 0 ? 0 : ((hiss - low) * 0.1 + low * 0.5) * Math.exp(-u * 34)); }], // une semelle sur le sol mouillé : le talon, puis la pointe
     clink: [0.35, 0.035, (t) => (Math.sin(2 * Math.PI * 2350 * t) + 0.5 * Math.sin(2 * Math.PI * 3870 * t)) * Math.exp(-t * 26)],
     wash: [5.6, 0.12, (t, hiss, low) => { const u = t - 0.95; return u < 0 || u > 4.4 ? 0 : Math.min(1, u * 6) * Math.min(1, (4.4 - u) * 5) * ((hiss - low) * 0.42 + low * (1.3 + 0.7 * Math.sin(u * 19 + Math.sin(u * 7) * 2))); }],
     push: [0.5, 0.135, (t, _, low) => low * 2.2 * Math.sin(Math.PI * Math.min(1, t / 0.5)) + 0.25 * Math.sin(2 * Math.PI * 74 * t) * Math.exp(-t * 14)]
   };
-  const noise = (what: Noise) => {
+  const noise = (what: Noise, much = 1, from = 0) => {
     if (!sound || !master) return () => {};
     if (what === 'bark') { // un vrai chien : le grognement, deux aboiements dans la course, puis en plein visage au bout de 0,9 s
       const source = sound.createBufferSource(), gain = sound.createGain(); gain.gain.value = 0.8; if (barking) { source.buffer = barking; source.connect(gain).connect(master); source.start(); }
@@ -173,10 +175,11 @@ function enter(root: HTMLElement) {
     let low = 0;
     for (let i = 0; i < data.length; i++) { const hiss = Math.random() * 2 - 1; low += (hiss - low) * 0.12; data[i] = make(i / rate, hiss, low); }
     const source = sound.createBufferSource(), gain = sound.createGain();
-    gain.gain.value = loud; source.buffer = buffer; source.connect(gain).connect(master); source.start();
+    gain.gain.value = loud * much; source.buffer = buffer; source.connect(gain);
+    if (from) { const side = sound.createStereoPanner(); side.pan.value = from; gain.connect(side).connect(master); } else gain.connect(master);
+    source.start();
     return () => gain.gain.setTargetAtTime(0, sound!.currentTime, 0.05);
   };
-  const tries = new Map<Door, number>();
   const hear = (now = false) => {
     if (!sound) return;
     for (const { bowl, time, gain, side } of wets) {
@@ -184,7 +187,7 @@ function enter(root: HTMLElement) {
       gain!.gain.setTargetAtTime(away ? 0 : (finale?.water ?? 1) * force / (1 + far * far * 0.4), sound.currentTime, now ? 0.01 : 0.12); side!.pan.setTargetAtTime(Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.75, sound.currentTime, 0.1);
     }
     levels(me.x, me.z).forEach((near, i) => {
-      const level = away ? 0 : near * (finale?.voices ?? 1) * SPEAKERS[i].loud * (hand?.loud ? 0.35 : 1); // de l'autre côté, on n'entend plus l'installation
+      const level = away ? 0 : near * (finale?.voices ?? 1) * (visit?.voices ?? 1) * SPEAKERS[i].loud * (hand?.loud ? 0.35 : 1); // de l'autre côté, on n'entend plus l'installation
       const voice = voices[i];
       if (!voice) return;
       const [dx, dz] = [SPEAKERS[i].x - me.x, SPEAKERS[i].z - me.z], far = Math.hypot(dx, dz);
@@ -235,7 +238,9 @@ function enter(root: HTMLElement) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale } = room); if (finale) Object.assign(finale, { noise, flush: everywhere });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, visit } = room);
+    if (visit) Object.assign(visit, { noise, read, knock: (door: Door) => knock(door, [[0, 0.8], [0.47, 0.68], [0.98, 1]]) });
+    if (finale) Object.assign(finale, { noise, flush: everywhere });
     void buildDog(SPOT.close, 4.95).then(async (d) => { await renderer.compileAsync(d.night, eye); dog = d; finale!.ready = true; }).catch(() => {}); // sans lui, la fin saute ce passage
     if (tasks) Object.assign(tasks.hooks, { noise, flush: everywhere, dizzy: () => daze > 1, candles: () => altar?.lit === 0, phone: () => !!hand?.open }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; if (phone) phone.landed = () => noise('tap'); scene.add(room.group); });
 
@@ -325,14 +330,16 @@ function enter(root: HTMLElement) {
 
   // --- Ce qu'on a devant soi : une porte, la chasse ou l'affiche ---
   /** L'affiche, ou le papier de la chaîne, s'ouvre en grand. On ne marche plus, mais le son et le temps continuent. */
+  let open = '';
   const read = (which: string) => {
+    open = which;
     if (which === 'read') notice.seen = true; // elle ne brille plus
     reading = true; reader.hidden = false; root.classList.add('reading');
     keys.clear(); push.id = gaze.id = -1; push.a = push.b = 0; place();
     document.exitPointerLock?.();
     for (const s of sheets) { s.hidden = s.dataset.sheet !== which; if (!s.hidden) { s.scrollTop = 0; s.focus({ preventScroll: true }); } }
   };
-  const shut = () => { reading = false; reader.hidden = true; root.classList.remove('reading'); };
+  const shut = () => { reading = false; reader.hidden = true; root.classList.remove('reading'); if (open) visit?.closed(me, open); open = ''; };
   /** Le téléphone, une fois la ligne prise. On ne marche plus, le temps continue. */
   const mobile = $('phone');
   let hand: HeldPhone | undefined, daze = 0;
@@ -367,13 +374,14 @@ function enter(root: HTMLElement) {
   const search = () => {
     let best = 0.72;
     facing = undefined;
-    const aim = (x: number, z: number, found: Thing, lift = 0) => {
+    const aim = (x: number, z: number, found: Thing | undefined, lift = 0) => {
       const [dx, dz] = [x - me.x, z - me.z], far = Math.hypot(dx, dz), ahead = far < 0.05 ? 1 : (dx * Math.sin(me.turn) + dz * Math.cos(me.turn)) / far;
       if (far < REACH && ahead - far * 0.06 > 0.72 && ahead - far * 0.06 + lift > best) { best = ahead - far * 0.06 + lift; facing = found; }
     };
     if (!away && me.x > SECRET.x && me.z > SECRET.z - 0.8 && !passing) aim(SECRET.x, SECRET.z, { word: strain < 0.08 ? 'force' : strain < 0.42 ? 'again' : strain < 0.72 ? 'harder' : 'almost' });
     if (!away) for (const d of doors) {
-      if (tasks?.shut(d, me) || (!d.turn && !d.taken) || (d.slam && d.open)) continue; // une porte verrouillée ne dit rien, sauf s'il y a quelqu'un
+      if (d.mute && me.x < d.x) aim(d.x, d.mid, undefined, 0.05);
+      if (tasks?.shut(d, me) || (!d.turn && !d.taken) || (d.slam && d.open) || d.hush) continue; // une porte verrouillée ne dit rien, sauf s'il y a quelqu'un
       if ((me.x - d.x) * d.out < 0 && (!d.turn || me.z < d.z0 || me.z > d.z1)) continue; // pas à travers les cloisons
       const found = { word: d.later ? 'later' : !d.turn ? 'disturb' : d.wait ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
       aim(d.x, d.mid, found);
@@ -385,9 +393,9 @@ function enter(root: HTMLElement) {
     if (!away && me.z < NOTICE.z) aim(NOTICE.x, NOTICE.z, { word: 'read' });
     if (!away && me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' });
     if (!away && tasks) for (const spot of [...tasks.spots(me), ...(altar?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15); // une tâche passe devant la porte où elle se trouve
-    if (!away) for (const spot of drink?.spots(me) ?? []) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
+    if (!away) for (const spot of [...(drink?.spots(me) ?? []), ...(visit?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
     if (tasks?.still || altar?.busy) facing = (facing as Thing | undefined)?.spot ? facing : undefined;
-    if (drink?.busy || finale?.busy) facing = undefined;
+    if (drink?.busy || finale?.busy || visit?.still) facing = undefined;
     const now = facing as Thing | undefined, word = now ? config.words[now.word] : '';
     act.classList.toggle('on', !!word);
     if (word && act.textContent !== word) { act.textContent = word; act.classList.toggle('dim', now!.word === 'locked'); }
@@ -403,10 +411,7 @@ function enter(root: HTMLElement) {
     else if (facing.word === 'later') { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no'); noise('rattle'); }
     else if (facing.door?.turn) facing.door.goal = facing.door.goal ? 0 : facing.door.slam ? 3 / 4 : 1; // celle du baiser ne s'ouvre qu'aux trois quarts
     else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
-      const n = (tries.get(facing.door!) ?? 0) + 1;
-      tries.set(facing.door!, n);
-      if (!facing.door!.wait) knock(facing.door!, [[0, 0.5 + Math.random() * 0.08]], 0, true); // on toque
-      if (n === 3) knock(facing.door!, [[0, 0.8], [0.47, 0.68], [0.98, 1]], 1.2); // on n'a de réponse qu'une fois par porte
+      knock(facing.door!, [[0, 0.5 + Math.random() * 0.08]], true); visit?.knocked(me); // on toque
     }
   };
   act.addEventListener('click', () => { act.blur(); touch(); }, { signal });
@@ -501,14 +506,14 @@ function enter(root: HTMLElement) {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
     if (!playing || document.hidden) return 0;
-    if (!away && !passing && !finale?.busy) left -= dt; // les cinq minutes attendent pendant la visite
+    if (!away && !passing && !finale?.busy && !visit?.still) left -= dt; // les cinq minutes attendent pendant la visite
     if (away && !passing) { stay -= dt; if (stay <= 0) pass(); }
     if (finale?.busy) daze = Math.min(daze, 10) * Math.exp(-dt * 6); // on y voit clair d'un coup
     else if (!hand?.held) daze = tasks?.gulping ? Math.max(0, Math.min(daze, 10) - dt * 3.6) : Math.max(0, daze - dt); // boire au lavabo éclaircit la vue
     const s = Math.max(0, Math.ceil(away ? stay : left)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (clock.textContent !== text) clock.textContent = text;
     const rest = away ? beyond!.dusk(age()) : Math.max(0, Math.min(1, left / FADE));
-    print.uniforms.light.value = (rest * glow * (away ? 1 : (finale?.dim ?? 1))) ** 1.6;
+    print.uniforms.light.value = (rest * glow * (away ? 1 : (finale?.dim ?? 1) * (visit?.light ?? 1))) ** 1.6;
     tally();
     if (!away && !passing && left < FADE && master) master.gain.setTargetAtTime(rest, sound!.currentTime, 0.1);
     if (left <= 0 && !away && !passing) vanish(700);
@@ -537,14 +542,15 @@ function enter(root: HTMLElement) {
       const step = Math.min(dt, 0.1), moving = Math.hypot(push.a, push.b) > 0.35 || Object.values(KEYS).slice(0, 4).some(held) || held(['ArrowUp', 'ArrowDown']) > 0;
       if (!away) tasks?.live(step, me, moving, !reading && !passing, calm);
       if (asking) me.z += (BODY + 0.4 - me.z) * (1 - Math.exp(-step * 4));
-      else if (!passing && !tasks?.still && !altar?.still && !drink?.busy && !finale?.busy) walk(step);
+      else if (!passing && !tasks?.still && !altar?.still && !drink?.busy && !finale?.busy && !visit?.still) walk(step);
+      if (visit && !away && !passing) { if (visit.still) speed.ahead = speed.east = 0; visit.live(performance.now() / 1000, step, me, !reading, calm); }
       yieldTo(Math.min(dt, 0.1));
       swing(Math.min(dt, 0.1));
       if (finale && !away) { if (tasks?.quest.candles && finale.time < 0) finale.begin(me); if (finale.busy) { speed.ahead = speed.east = 0; finale.live(step, me, calm); } }
       hear(); search();
       for (const r of [...running]) { r.time += dt; const over = r.time >= r.length; if (over) running.splice(running.indexOf(r), 1); if (r.time > 0) r.bowl.swirl(over ? 1 : r.time / r.length, r.time); }
     }
-    eye.position.set(me.x, EYE + (away ? STEP : (finale?.lift ?? 0) - (tasks?.sit.low ?? 0)) + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
+    eye.position.set(me.x, EYE + (away ? STEP : (finale?.lift ?? 0) - (tasks?.sit.low ?? 0) - (visit?.low ?? 0)) + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
     { const tense = away || calm ? 0 : (tasks?.sit.tense ?? 0); eye.rotation.set(me.tilt - tense * 0.07, -me.turn, tense * 0.012 * Math.sin(performance.now() / 28) + (away ? 0 : finale?.roll ?? 0)); } // on pousse
     if (phone && hand) { phone.view = { eye: eye.position.y, fov: eye.fov, ...hand.frame(small.width, small.height) }; phone.hidden = hand.held && hand.cover >= 1; }
     if (away) beyond!.live(performance.now() / 1000, calm, me, age()); else live?.(performance.now() / 1000, dt, me, calm);
@@ -555,7 +561,7 @@ function enter(root: HTMLElement) {
       print.uniforms.haze.value = haze; print.uniforms.time.value = calm ? -1 : now % 3600; print.uniforms.dot.value.set(1 / small.width, 1 / small.height);
       print.uniforms.drift.value.set(calm ? 0 : Math.sin(now * 0.55) * 3 * haze, calm ? 0 : Math.sin(now * 0.37 + 1) * 1.1 * haze);
     }
-    const broad = (innerWidth > innerHeight ? 68 : 84) + (away ? 0 : finale?.wide ?? 0); if (eye.fov !== broad) { eye.fov = broad; eye.updateProjectionMatrix(); }
+    const broad = (innerWidth > innerHeight ? 68 : 84) + (away ? 0 : (finale?.wide ?? 0) - (visit?.tight ?? 0)); if (eye.fov !== broad) { eye.fov = broad; eye.updateProjectionMatrix(); }
     if (finale) { fog.near = finale.near - 0.7; fog.far = finale.near + 0.5; }
     renderer.setRenderTarget(small); renderer.render(away ? beyond!.scene : scene, eye);
     if (!away && finale?.dark) { // le noir de la fin : la salle s'éteint
@@ -594,7 +600,7 @@ function enter(root: HTMLElement) {
     void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; }, get hand() { return hand; }, get phone() { return phone; }, tries, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; }, get hand() { return hand; }, get phone() { return phone; }, get visit() { return visit; }, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 

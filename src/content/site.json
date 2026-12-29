@@ -512,6 +512,7 @@
       ],
       "note": "(+18)"
     },
+    "slips": ["Not here.\nThree doors down.", "Close the door."],
     "phone": { "code": "1312", "hint": "4 digits on a wall", "unlock": "Unlock", "play": "Play", "down": "Put down", "erase": "Delete", "by": "marbares_" },
     "minutes": 5,
     "flush": "One Night Only - Flush.mp3",

@@ -35,6 +35,7 @@ const items = [
         {room.note.text.map((t) => <p>{t}</p>)}
         <p><small>{room.note.note}</small></p>
       </div></div>
+      {['slip', 'second'].map((name, i) => <div class="room-scroll" data-sheet={name} role="document" tabindex="-1" hidden><div class="room-sheet room-slip"><p>{room.slips[i]}</p></div></div>)}
       <button class="room-shut" type="button" data-shut>{room.words.close}</button>
     </section>
     <p class="room-clock" data-clock role="timer" aria-live="off" hidden>{room.minutes}:00</p>
@@ -136,6 +137,10 @@ const items = [
   .room-sheet.room-note h2 { justify-content: center; margin-bottom: 6px; color: #c4161c; font-size: clamp(64px, 21vw, 92px); font-weight: 800; line-height: 1; }
   .room-sheet.room-note .room-by { justify-content: center; margin-bottom: 1.3em; font-size: clamp(14px, 4.3vw, 21px); font-weight: 600; text-align: center; }
   .room-note small { font-size: 14px; }
+  /* Le mot glissé sous la porte : un petit papier plié en deux. */
+  .room-scroll:has(.room-slip) { width: min(330px, 86%); }
+  .room-sheet.room-slip { padding: 64px 16px; color: #23231f; font-size: 26px; font-weight: 500; line-height: 1.25; text-align: center; white-space: pre-line; rotate: -1.6deg; }
+  .room-slip p { margin: 0; }
   .room-shut { position: absolute; right: calc(16px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); min-height: 44px; padding: 0 8px; color: #eef2e6; font: inherit; font-size: 24px; text-shadow: 2px 2px 0 #0b1f15; }
   .room-shut:hover { color: #fff; }
   .room.reading :is(.room-act, .room-pad, .room-hint, .room-leave) { visibility: hidden; }
