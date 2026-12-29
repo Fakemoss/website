@@ -35,8 +35,8 @@ export const buildPhone = ({ words, video: src, keys: board, calm, sound, out, d
   const scene = new Scene(), camera = new OrthographicCamera(0, 1, 1, 0, -1, 1), canvas = document.createElement('canvas'), pen = canvas.getContext('2d')!;
   const face = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ transparent: true, depthTest: false })), veil = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false }));
   veil.renderOrder = 0; face.renderOrder = 1; scene.add(veil, face);
-  let [W, H, bw, bh] = [0, 0, 0, 0], state: State = 'lock', held = false, rise = 0, typed = '', shake = 0, open = false, stale = true, clock = '';
-  let film: HTMLVideoElement | undefined, coming: Promise<void> | undefined, local = '', gone = false, table: Uint8Array | undefined;
+  let [W, H, bw, bh] = [0, 0, 0, 0], state: State = 'lock', held = false, near = false, rise = 0, dusk = 0, typed = '', shake = 0, open = false, stale = true, clock = '';
+  let speaker: GainNode | undefined, film: HTMLVideoElement | undefined, coming: Promise<void> | undefined, local = '', gone = false, table: Uint8Array | undefined;
 
   /** L'intérieur de l'écran, dans le téléphone. */
   const pane = (): Rect => wide() ? [9, 4, bw - 18, bh - 8] : [4, 9, bw - 8, bh - 18];
@@ -95,7 +95,7 @@ export const buildPhone = ({ words, video: src, keys: board, calm, sound, out, d
     film.addEventListener('ended', () => { if (held && state === 'play') done(); }); // finie, le téléphone se repose tout seul
     film.addEventListener('error', () => { if (held && state === 'play') go('ready'); }); film.addEventListener('loadedmetadata', () => { if (held) refresh(); });
     const ctx = sound(), to = out();
-    if (ctx && to) ctx.createMediaElementSource(film).connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 420 })).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 4200 })).connect(new GainNode(ctx, { gain: 0.3 })).connect(to);
+    if (ctx && to) ctx.createMediaElementSource(film).connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 420 })).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 4200 })).connect(speaker = new GainNode(ctx, { gain: near ? 0.3 : 0 })).connect(to);
   };
   const play = () => {
     load(); go('play');
@@ -138,7 +138,7 @@ export const buildPhone = ({ words, video: src, keys: board, calm, sound, out, d
   const paint = () => {
     const [x, y, w, h] = pane(), mid = x + w / 2, small = Math.max(13, Math.round(w * 0.135)), jolt = shake > 0 ? Math.round(Math.sin(shake * 45) * 3) : 0;
     pen.clearRect(0, 0, bw, bh);
-    block(0, 0, bw, bh, '#1b8fa6', 3); block(1, 1, bw - 2, bh - 2, '#11181b', 3); block(x, y, w, h, GLASS);
+    block(0, 0, bw, bh, '#1f93ab', 4); block(1, 1, bw - 2, bh - 2, '#4fc6dc', 4); block(3, 3, bw - 6, bh - 6, '#0b1012', 3); block(x, y, w, h, GLASS);
     if (state === 'lock') {
       type(clock, mid, y + h * 0.24, Math.round(w * 0.42), INK);
       const [kx, ky, kw, kh] = shown[0].at; block(kx, ky, kw, kh, '#1d3a2c'); type(words.unlock, kx + kw / 2, ky + kh / 2, Math.round(small * 1.2), INK);
@@ -160,23 +160,29 @@ export const buildPhone = ({ words, video: src, keys: board, calm, sound, out, d
     /** La vidéo joue : l'installation baisse un peu. */
     get loud() { return held && state === 'play'; },
     get film() { return film; },
-    lift: () => { held = true; void document.fonts.load('20px "Jersey 10"').then(() => { stale = true; }); load(); rise = calm ? 1 : 0; if (!open) go('lock'); else if (calm) go('ready'); else play(); },
-    drop: () => { held = false; film?.pause(); board.replaceChildren(); },
+    lift: () => { held = true; void document.fonts.load('20px "Jersey 10"').then(() => { stale = true; }); load(); near = calm; rise = dusk = calm ? 1 : 0; if (!open) go('lock'); else if (calm) go('ready'); else play(); },
+    drop: () => { held = near = false; if (speaker) speaker.gain.value = 0; film?.pause(); board.replaceChildren(); },
     /** Les chiffres du clavier. */
     key: (e: KeyboardEvent) => { if (state === 'code' && /^\d$/.test(e.key)) press(e.key); else if (state === 'code' && e.key === 'Backspace') press('<'); else return false; return true; },
-    live: (dt: number) => {
-      rise = Math.max(0, Math.min(1, rise + (held ? dt / 0.55 : -dt / 0.35)));
+    /** Taille et décalage du téléphone dessiné, en parts de la hauteur de l'image : celui de la pièce vient s'y placer. */
+    frame: (w: number, h: number) => ({ tall: Math.min(h * (w > h ? 0.8 : 0.84), w * 0.74 * 1.86) / h, low: w > h ? 0.05 : 0.015 }),
+    get cover() { return rise; },
+    /** `here` : le téléphone de la pièce est arrivé devant les yeux ; l'écran dessiné prend sa place. */
+    live: (dt: number, here: boolean) => {
+      if (held && here && !near) { near = true; if (speaker) speaker.gain.value = 0.3; if (state === 'play' && film && local) film.currentTime = 0; } // elle attendait en silence
+      rise = Math.max(0, Math.min(1, rise + (held ? (near ? dt / 0.16 : 0) : -dt / 0.12)));
+      dusk = Math.max(0, Math.min(1, dusk + (held ? (near ? dt / 0.45 : 0) : -dt / 0.35)));
       if (shake > 0) { shake -= dt; stale = true; if (shake <= 0) typed = ''; }
     },
     render: (renderer: WebGLRenderer, w: number, h: number) => {
-      if (!rise) return;
+      if (!rise && !dusk) return;
       if (w !== W || h !== H) { [W, H] = [w, h]; Object.assign(camera, { right: W, top: H }); camera.updateProjectionMatrix(); veil.scale.set(W, H, 1); veil.position.set(W / 2, H / 2, 0); refresh(); }
       const now = new Date().toTimeString().slice(0, 5);
       if (now !== clock) { clock = now; stale = true; }
       if (stale || state === 'play') { stale = false; paint(); }
-      const [x, y] = corner(), k = 1 - (1 - rise) ** 3;
-      veil.material.opacity = 0.62 * k;
-      face.position.set(x + bw / 2, H - (y + Math.round((1 - k) * (H - y))) - bh / 2, 0);
+      const [x, y] = corner();
+      veil.material.opacity = 0.62 * dusk; face.material.opacity = rise;
+      face.position.set(x + bw / 2, H - y - bh / 2, 0);
       renderer.autoClear = false; renderer.render(scene, camera); renderer.autoClear = true;
     },
     close: () => { gone = true; if (film) { film.pause(); film.removeAttribute('src'); film.load(); } if (local) URL.revokeObjectURL(local); }

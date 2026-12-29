@@ -145,6 +145,7 @@ function enter(root: HTMLElement) {
       const f = 76 * u - 14 * u * u, saw = 2 * (f - Math.floor(f + 0.5)), snort = 0.45 + 0.55 * Math.abs(Math.sin(2 * Math.PI * 13 * u));
       return (0.5 * Math.sin(2 * Math.PI * f) + 0.28 * saw + 0.22 * Math.sin(2 * Math.PI * 4.1 * f) + low * 1.1 + (hiss - low) * 0.09) * snort * Math.min(1, u * 28) * Math.min(1, (long - u) * 9);
     }],
+    tap: [0.25, 0.1, (t, hiss) => Math.sin(2 * Math.PI * (190 * t + 0.4 * (1 - Math.exp(-t * 90)))) * Math.exp(-t * 34) + hiss * 0.3 * Math.exp(-t * 170)],
     clink: [0.35, 0.035, (t) => (Math.sin(2 * Math.PI * 2350 * t) + 0.5 * Math.sin(2 * Math.PI * 3870 * t)) * Math.exp(-t * 26)],
     wash: [5.6, 0.12, (t, hiss, low) => { const u = t - 0.95; return u < 0 || u > 4.4 ? 0 : Math.min(1, u * 6) * Math.min(1, (4.4 - u) * 5) * ((hiss - low) * 0.42 + low * (1.3 + 0.7 * Math.sin(u * 19 + Math.sin(u * 7) * 2))); }],
     push: [0.5, 0.135, (t, _, low) => low * 2.2 * Math.sin(Math.PI * Math.min(1, t / 0.5)) + 0.25 * Math.sin(2 * Math.PI * 74 * t) * Math.exp(-t * 14)]
@@ -214,7 +215,7 @@ function enter(root: HTMLElement) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink } = room); if (tasks) Object.assign(tasks.hooks, { noise, flush: everywhere, dizzy: () => daze > 1 }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; scene.add(room.group); });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink } = room); if (tasks) Object.assign(tasks.hooks, { noise, flush: everywhere, dizzy: () => daze > 1 }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; if (phone) phone.landed = () => noise('tap'); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
   const keys = new Set<string>(), KEYS = { ahead: ['KeyW', 'ArrowUp'], behind: ['KeyS', 'ArrowDown'], west: ['KeyA'], east: ['KeyD'], turnWest: ['ArrowLeft'], turnEast: ['ArrowRight'] };
@@ -358,7 +359,7 @@ function enter(root: HTMLElement) {
     }
     if (!away) for (const bowl of bowls) if (!bowl.shy && !running.some((r) => r.bowl === bowl) && within(bowl)) aim(bowl.x - bowl.out * 0.3, bowl.z, { word: 'flush', bowl });
     if (!away && phone && !phone.gone && within(phone)) aim(phone.x, phone.z, { word: 'take' });
-    if (!away && config.phone && phone?.free && !phone.held && within(phone)) aim(phone.x, phone.z, { word: 'pick' }, 0.1);
+    if (!away && config.phone && phone?.free && !phone.held && !phone.grip && within(phone)) aim(phone.x, phone.z, { word: 'pick' }, 0.1);
     if (!away && me.z < NOTICE.z) aim(NOTICE.x, NOTICE.z, { word: 'read' });
     if (!away && me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' });
     if (!away && tasks) for (const spot of [...tasks.spots(me), ...(altar?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15); // une tâche passe devant la porte où elle se trouve
@@ -505,6 +506,7 @@ function enter(root: HTMLElement) {
     }
     eye.position.set(me.x, EYE + (away ? STEP : -(tasks?.sit.low ?? 0)) + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
     { const tense = away || calm ? 0 : (tasks?.sit.tense ?? 0); eye.rotation.set(me.tilt - tense * 0.07, -me.turn, tense * 0.012 * Math.sin(performance.now() / 28)); } // on pousse
+    if (phone && hand) { phone.view = { eye: eye.position.y, fov: eye.fov, ...hand.frame(small.width, small.height) }; phone.hidden = hand.held && hand.cover >= 1; }
     if (away) beyond!.live(performance.now() / 1000, calm, me, age()); else live?.(performance.now() / 1000, dt, me, calm);
     mirror.visible = me.z < BLOCK.from;
     print.uniforms.steps.value = away ? 46 : 22; // plus de nuances dans le noir
@@ -514,7 +516,7 @@ function enter(root: HTMLElement) {
       print.uniforms.drift.value.set(calm ? 0 : Math.sin(now * 0.55) * 3 * haze, calm ? 0 : Math.sin(now * 0.37 + 1) * 1.1 * haze);
     }
     renderer.setRenderTarget(small); renderer.render(away ? beyond!.scene : scene, eye);
-    hand?.live(Math.min(dt, 0.1)); hand?.render(renderer, small.width, small.height);
+    hand?.live(Math.min(dt, 0.1), phone!.grip >= 1); hand?.render(renderer, small.width, small.height);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
   };
 
@@ -544,7 +546,7 @@ function enter(root: HTMLElement) {
     void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; }, get hand() { return hand; }, tries, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; }, get hand() { return hand; }, get phone() { return phone; }, tries, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 
