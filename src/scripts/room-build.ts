@@ -382,6 +382,32 @@ export function buildRoom(image: HTMLImageElement) {
       ray.color.set(warm).multiplyScalar(calm ? 0.7 : 0.62 + 0.3 * Math.sin(time * 0.9));
     });
   }
+  // L'affiche à lire attire l'œil, comme un objet de quête : un halo qui respire et de petits éclats sur ses bords. Lue, elle s'éteint.
+  const notice = { seen: false };
+  {
+    const { x, z, width, low, high } = NOTICE, tall = high - low, pad = 0.15, [w, h] = [width + pad * 2, tall + pad * 2], mid = (low + high) / 2;
+    const board = Object.assign(document.createElement('canvas'), { width: Math.round(w * 100), height: Math.round(h * 100) }), pen = board.getContext('2d')!, px = pen.createImageData(board.width, board.height);
+    for (let i = 0; i < board.width * board.height; i++) {
+      const [a, b] = [Math.max(0, Math.abs((i % board.width) / 100 + 0.005 - w / 2) - width / 2 + 0.03), Math.max(0, Math.abs(Math.floor(i / board.width) / 100 + 0.005 - h / 2) - tall / 2 + 0.03)];
+      px.data.set([255, 246, 205, 255 * Math.max(0, 1 - Math.hypot(a, b) / (pad + 0.02)) ** 2.1], i * 4);
+    }
+    pen.putImageData(px, 0, 0);
+    const bright = (map: CanvasTexture) => new MeshBasicMaterial({ map: Object.assign(map, { colorSpace: SRGBColorSpace }), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
+    const halo = new Mesh(new PlaneGeometry(w, h), bright(new CanvasTexture(board)));
+    halo.position.set(x, mid, z + 0.007); group.add(halo);
+    // un éclat : une petite croix de pixels
+    const cross = Object.assign(document.createElement('canvas'), { width: 7, height: 7 }), ink = cross.getContext('2d')!;
+    for (const [a, b, c, d, k] of [[3, 0, 1, 7, 0.55], [0, 3, 7, 1, 0.55], [3, 2, 1, 3, 1], [2, 3, 3, 1, 1]]) { ink.fillStyle = `rgba(255,252,232,${k})`; ink.fillRect(a, b, c, d); }
+    const star = Object.assign(new CanvasTexture(cross), { magFilter: NearestFilter });
+    const glints = [[-0.52, 0.34], [0.5, 0.5], [0.52, -0.2], [-0.5, -0.42], [0.1, 0.53]].map(([a, b]) => { const m = new Mesh(new PlaneGeometry(0.066, 0.066), bright(star)); m.position.set(x + a * width, mid + b * tall, z - 0.012); group.add(m); return m; });
+    let shine = 1;
+    moves.push((time, dt, _, calm) => {
+      if (!shine) return;
+      if (notice.seen) shine = Math.max(0, shine - dt / 1.2);
+      halo.visible = shine > 0; halo.material.opacity = shine * (calm ? 0.2 : 0.2 + 0.09 * Math.sin(time * 1.7));
+      glints.forEach((m, i) => { const u = (time / 4.5 + i * 0.382) % 1 / 0.2, k = calm || u > 1 ? 0 : Math.sin(Math.PI * u); m.visible = k * shine > 0; m.material.opacity = k * shine * 0.8; m.scale.setScalar(0.5 + k * 0.6); });
+    });
+  }
   // Les verres, à moitié pleins : la bière et l'étiquette sont dans l'image, le haut du verre est transparent.
   for (const { at, to } of glasses) {
     const tall = 0.18, side = new CylinderGeometry(0.042, 0.033, tall, 10, 1, true).translate(0, tall / 2, 0), uv = side.attributes.uv, whole = new Group();
@@ -546,5 +572,5 @@ export function buildRoom(image: HTMLImageElement) {
   }
   const tasks = mess && seat ? buildTasks({ group, light, mess, seat, bowl: basins.find((b) => b.z === seat!.mid)!, stalls, doors }) : undefined;
   group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
-  return { group, walls, doors, bowls: [...basins, ...stalls], tasks, phone, secret, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  return { group, walls, doors, bowls: [...basins, ...stalls], tasks, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }

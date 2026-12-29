@@ -186,7 +186,7 @@ function enter(root: HTMLElement) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, live, tasks } = room); if (tasks) Object.assign(tasks.hooks, { noise, flush: everywhere }); scene.add(room.group); });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks } = room); if (tasks) Object.assign(tasks.hooks, { noise, flush: everywhere }); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
   const keys = new Set<string>(), KEYS = { ahead: ['KeyW', 'ArrowUp'], behind: ['KeyS', 'ArrowDown'], west: ['KeyA'], east: ['KeyD'], turnWest: ['ArrowLeft'], turnEast: ['ArrowRight'] };
@@ -264,6 +264,7 @@ function enter(root: HTMLElement) {
   // --- Ce qu'on a devant soi : une porte, la chasse ou l'affiche ---
   /** L'affiche, ou le papier de la chaîne, s'ouvre en grand. On ne marche plus, mais le son et le temps continuent. */
   const read = (which: string) => {
+    if (which === 'read') notice.seen = true; // elle ne brille plus
     reading = true; reader.hidden = false; root.classList.add('reading');
     keys.clear(); push.id = gaze.id = -1; push.a = push.b = 0; place();
     document.exitPointerLock?.();
@@ -321,7 +322,7 @@ function enter(root: HTMLElement) {
   act.addEventListener('click', () => { act.blur(); touch(); }, { signal });
   const speed = { ahead: 0, east: 0 };
   // --- La porte secrète. Chaque coup la fait céder un peu ; dès qu'on s'arrête, elle se referme. Là-bas, le temps de la pièce s'arrête. ---
-  let secret = { give: 0, jolt: 0 }, strain = 0, since = 9;
+  let notice = { seen: false }, secret = { give: 0, jolt: 0 }, strain = 0, since = 9;
   // L'autre pièce n'est chargée qu'au premier coup. On y reste le temps de son extrait sonore.
   let beyond: ReturnType<typeof buildBeyond> | undefined, matter: HTMLImageElement | undefined, trailer: { audio: HTMLAudioElement; gain: GainNode } | undefined, stay = 0, coming: Promise<void> | undefined;
   const summon = () => coming ??= (async () => {
