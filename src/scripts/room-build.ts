@@ -151,7 +151,7 @@ export function buildRoom(image: HTMLImageElement) {
         return;
       }
       if (flush) bowl = { x: at, z: mid, z0, z1, out: nx, front, swirl: () => {} };
-      // sur l'étagère : la poubelle ; au mur, le distributeur, une fois à gauche, une fois à droite
+      // sur l'étagère : la poubelle ; au mur, le distributeur
       box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
       const shelf = back + nx * 0.1, turn = visited++ % 5;
       if (turn === 0) roll(shelf, 1.05, z0 + 0.24);
@@ -159,7 +159,7 @@ export function buildRoom(image: HTMLImageElement) {
       else if (turn === 2) { roll(shelf, 1.05, mid - 0.06); roll(shelf, 1.15, mid - 0.055); } // deux, empilés
       else if (turn === 3) roll(shelf, 1.05, mid + 0.03, 1.2); // couché
       else roll(back + nx * 0.36, 0, z1 - 0.14); // debout, par terre
-      shape('plain', new CylinderGeometry(0.12, 0.12, 0.1, 12, 1), new Matrix4().makeTranslation(back + nx * 0.62, 0.95, turn % 2 ? z1 - 0.08 : z0 + 0.08).multiply(new Matrix4().makeRotationX(Math.PI / 2)), '#cfd6d2');
+      shape('plain', new CylinderGeometry(0.12, 0.12, 0.1, 12, 1), new Matrix4().makeTranslation(back + nx * 0.62, 0.95, z0 + 0.08).multiply(new Matrix4().makeRotationX(Math.PI / 2)), '#cfd6d2');
     } else {
       if (stood) feet = { x: front - nx * 0.13, z: mid, out: nx };
       panel('door', front - nx * 0.025, mid, nx, 0, w, GAP, LOW - 0.12);
