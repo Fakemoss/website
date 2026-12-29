@@ -484,7 +484,7 @@
     "hintTouch": "Left thumb to walk, right thumb to look. Tap the words.",
     "error": "This device can't open the room.",
     "alt": "Green toilets seen in first person, with urinals, cubicles and four speakers",
-    "words": { "open": "Open", "close": "Close", "locked": "Locked", "flush": "Flush", "read": "Read", "note": "Open", "take": "Take", "force": "Force", "again": "Again", "harder": "Harder", "almost": "Almost" },
+    "words": { "open": "Open", "close": "Close", "locked": "Locked", "flush": "Flush", "read": "Read", "note": "Open", "take": "Take", "force": "Force", "again": "Again", "harder": "Harder", "almost": "Almost", "kick": "Kick", "unroll": "Unroll", "throw": "Throw", "spray": "Spray", "lock": "Lock", "unlock": "Unlock", "sit": "Sit", "push": "Push", "wipe": "Wipe", "pee": "Pee", "pick": "Pick up", "roll": "Roll up", "tidy": "Tidy", "scrub": "Scrub" },
     "note": {
       "title": "U=U",
       "by": "Undetectable = Untransmittable",
