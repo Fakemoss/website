@@ -480,6 +480,7 @@
     "no": "Not now",
     "link": "Enter",
     "leave": "Leave",
+    "exit": { "text": "You sure you want to exit?", "no": "Stay", "yes": "Exit" },
     "hint": "Arrows or WASD to walk, mouse to look, click to touch",
     "hintTouch": "Left thumb to walk, right thumb to look. Tap the words.",
     "error": "This device can't open the room.",
