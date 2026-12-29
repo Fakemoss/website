@@ -283,7 +283,7 @@ function enter(root: HTMLElement) {
   /** Les portes tournent et poussent doucement le corps. S'il est coincé, elles attendent. */
   const swing = (dt: number) => {
     for (const d of doors) {
-      if (d.slam && d.open === 1) d.goal = 0; // on la referme de l'intérieur, à chaque fois
+      if (d.slam && d.open === d.goal) d.goal = 0; // on la referme de l'intérieur, à chaque fois
       if (!d.turn || d.open === d.goal) continue;
       const [was, x, z] = [d.open, me.x, me.z], step = (dt / SWING) * (0.35 + 1.3 * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, d.open)))) * (d.slam && !d.goal ? 1.5 : 1);
       d.open = d.goal > was ? Math.min(d.goal, was + step) : Math.max(d.goal, was - step);
@@ -370,7 +370,7 @@ function enter(root: HTMLElement) {
     else if (facing.word === 'take') phone!.gone = true;
     else if (facing.word === 'pick') pickUp();
     else if (facing.word === 'read' || facing.word === 'note') read(facing.word);
-    else if (facing.door?.turn) facing.door.goal = facing.door.goal ? 0 : 1;
+    else if (facing.door?.turn) facing.door.goal = facing.door.goal ? 0 : facing.door.slam ? 2 / 3 : 1; // celle du baiser ne s'ouvre qu'aux deux tiers
     else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
       const n = (tries.get(facing.door!) ?? 0) + 1;
       tries.set(facing.door!, n);
