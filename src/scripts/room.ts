@@ -12,7 +12,7 @@ import { type HeldPhone, type PhoneWords, buildPhone } from './room-phone';
 import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
 import { BLOCK, CLUB, EYE, NOTE, NOTICE, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { phone?: { video: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
+interface Config { phone?: { video: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; disturb: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
@@ -375,7 +375,7 @@ function enter(root: HTMLElement) {
     if (!away) for (const d of doors) {
       if (tasks?.shut(d, me) || (!d.turn && !d.taken) || (d.slam && d.open)) continue; // une porte verrouillée ne dit rien, sauf s'il y a quelqu'un
       if ((me.x - d.x) * d.out < 0 && (!d.turn || me.z < d.z0 || me.z > d.z1)) continue; // pas à travers les cloisons
-      const found = { word: d.later ? 'later' : !d.turn || d.wait ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
+      const found = { word: d.later ? 'later' : !d.turn ? 'disturb' : d.wait ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
       aim(d.x, d.mid, found);
       if (d.turn) aim(d.x + (d.out * Math.sin(a) * d.width) / 2, d.z + (d.along * Math.cos(a) * d.width) / 2, found);
     }
