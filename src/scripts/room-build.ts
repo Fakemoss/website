@@ -1,7 +1,7 @@
 // Construit les toilettes à partir du plan (room-map.ts) : murs, cabines, urinoirs, tuyaux, et leur lumière calculée une fois.
 import { BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
 import { GUEST } from './room-guest';
-import { AISLE, BASIN, BLOCK, EXITS, GAP, LOW, ROOM, ROW, SPEAKERS, START, STUB } from './room-map';
+import { AISLE, BASIN, BLOCK, EXITS, GAP, LOW, NOTICE, ROOM, ROW, SPEAKERS, START, STUB } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
@@ -14,7 +14,7 @@ interface Solid extends Wall { y0: number; y1: number }
 /** Morceaux de l'image des textures : x, y, largeur, hauteur, puis taille en mètres quand le motif se répète. */
 const TEXTURES = {
   brick: [0, 0, 128, 128, 1.7], door: [128, 0, 64, 128], portrait: [192, 0, 64, 128], curtain: [256, 0, 64, 128], club: [320, 0, 64, 128], care: [384, 0, 64, 96], poster: [448, 0, 64, 86],
-  ceiling: [0, 128, 128, 128, 2.4], duct: [128, 128, 64, 32, 0.6], mesh: [192, 128, 32, 32, 0.12], steel: [224, 128, 32, 32, 0.8], plain: [256, 128, 32, 32, 1], glass: [288, 128, 32, 32], plan: [320, 128, 32, 32], drain: [352, 128, 32, 32], floor: [0, 256, 256, 256, 4.6], guest: [256, 224, 104, 268], tag: [0, 512, 300, 172], horned: [360, 160, 112, 214], acab: [304, 520, 200, 120]
+  ceiling: [0, 128, 128, 128, 2.4], duct: [128, 128, 64, 32, 0.6], mesh: [192, 128, 32, 32, 0.12], steel: [224, 128, 32, 32, 0.8], plain: [256, 128, 32, 32, 1], glass: [288, 128, 32, 32], plan: [320, 128, 32, 32], drain: [352, 128, 32, 32], floor: [0, 256, 256, 256, 4.6], guest: [256, 224, 104, 268], tag: [0, 512, 300, 172], horned: [360, 160, 112, 214], acab: [304, 520, 200, 120], notice: [0, 688, 132, 168]
 } as const;
 type Texture = keyof typeof TEXTURES;
 
@@ -164,6 +164,7 @@ export function buildRoom(image: HTMLImageElement) {
   };
   cabins(BLOCK.right, BLOCK.left + 0.1, BLOCK.from + 0.05, BLOCK.to, BLOCK.cabins, BLOCK, 'near');
   cabins(ROW.left, ROW.right, ROW.from, ROW.to, ROW.cabins, ROW, 'far');
+  panel('notice', NOTICE.x, NOTICE.z, 0, -1, NOTICE.width, NOTICE.low, NOTICE.high);
   box('brick', BLOCK.left, BLOCK.left + 0.1, 0, LOW, BLOCK.from + 0.05, BLOCK.to, { solid: true });
   // la face vers le lavabo : le miroir est posé dessus dans room.ts
   box('plain', BLOCK.left, BLOCK.right, 0, LOW, BLOCK.from, BLOCK.from + 0.05, { tint: GREEN, solid: true });
@@ -270,7 +271,7 @@ export function buildRoom(image: HTMLImageElement) {
     const map = texture(name);
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
-    group.add(Object.assign(new Mesh(g, new MeshBasicMaterial({ map, vertexColors: true, side: DoubleSide, transparent: name === 'tag' || name === 'acab' })), { name }));
+    group.add(Object.assign(new Mesh(g, new MeshBasicMaterial({ map, vertexColors: true, side: DoubleSide, color: name === 'notice' ? new Color(1.35, 1.62, 1.55) : 0xffffff, transparent: ['tag', 'acab', 'notice'].includes(name) })), { name }));
   }
   // --- Les néons eux-mêmes ---
   for (const { at, color } of LIGHTS.slice(0, 8)) {

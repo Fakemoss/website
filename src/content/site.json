@@ -484,7 +484,20 @@
     "hintTouch": "Left thumb to walk, right thumb to look. Tap the words.",
     "error": "This device can't open the room.",
     "alt": "Green toilets seen in first person, with urinals, cubicles and four speakers",
-    "words": { "open": "Open", "close": "Close", "locked": "Locked", "flush": "Flush" },
+    "words": { "open": "Open", "close": "Close", "locked": "Locked", "flush": "Flush", "read": "Read" },
+    "notice": {
+      "title": "“One night only”",
+      "by": "Emil Cañita & Pierre Bayet",
+      "lines": ["24h sound installation", "Intimacy has an acoustics of its own."],
+      "text": [
+        "One Night Only is a sound work embedded inside toilet stalls, listening to what usually goes unheard. Water rushing. Breath. Laughter. Half-spoken negotiations. Conversations that arrive without warning, then disappear again.",
+        "Installed during the closing weekend of Horst, within the grounds of a former military base in Vilvoorde, the work approaches the public toilet as a contested site. Built from concrete block, exposed pipes, fluorescent light. Not neutral, not incidental, but shaped by power, surveillance, pleasure, and risk. A space where the boundaries between public and private are constantly negotiated.",
+        "The soundscape is formed entirely from Emil’s recordings, carried, filtered, and transformed through Pierre’s listening. Drawn from Emil’s sonic life as a trans s** worker in so-called Australia, voices slip into texture. Intimacy drifts toward abstraction. Sound does not explain. It lingers, touches, and withdraws.",
+        "Created by two HIV-undetectable artists, the work holds the politics of intimacy, care, and impermanence close. Here, the toilet is not a site of shame, but of culture. A place reclaimed from histories of violence and erasure, where micro-communities of desire form and dissolve. Where men, and men who desire and love trans people, can be heard without shame. Where HIV-undetectable bodies are not reduced to risk, but affirmed as desiring and entitled to pleasure.",
+        "Sound becomes architecture. Ephemeral. Intimate. Political. A record of encounters that rarely leave the room."
+      ],
+      "note": "(+18)"
+    },
     "minutes": 5,
     "flush": "One Night Only - Flush.mp3",
     "tracks": ["One Night Only - Room 1.mp3", "One Night Only - Room 2.mp3", "One Night Only - Room 3.mp3", "One Night Only - Room 4.mp3"]
