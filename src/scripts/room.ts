@@ -6,6 +6,7 @@ import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import type { Altar } from './room-altar';
 import type { Visit } from './room-visit';
+import { buildSmoke } from './room-smoke';
 import letter from '../assets/room/letter.png?url';
 import { type Finale, SPOT } from './room-finale';
 import { type Dog, buildDog } from './room-dog';
@@ -144,6 +145,7 @@ function enter(root: HTMLElement) {
       const u = t - 0.95, force = u < 0 || u > 5.4 ? 0 : u < 3.9 ? Math.min(1, u / 0.35) * (1 - 0.3 * Math.min(1, Math.max(0, (u - 2.6) / 1.3))) : 0.55 * Math.max(0, Math.sin((u - 3.9) * 4.19)) * (1 - (u - 3.9) / 1.9);
       return force * ((hiss - low) * 0.3 * (0.7 + 0.3 * Math.sin(u * 47 + Math.sin(u * 13) * 3)) + low * 1.5 + 0.16 * Math.sin(2 * Math.PI * (520 + 170 * Math.sin(u * 23) + 110 * Math.sin(u * 61)) * u * 0.02 + Math.sin(u * 310) * 5));
     }],
+    draw: [1.35, 0.05, (t, hiss, low) => { const u = t / 1.35, crack = Math.sin(t * 7919 + Math.sin(t * 431) * 40); return (hiss - low) * 0.42 * Math.sin(Math.PI * Math.min(1, u * 1.1)) ** 1.5 * (0.5 + 0.5 * u) + (Math.abs(hiss) > 0.86 && crack > 0.55 ? hiss * 0.8 : 0) * Math.sin(Math.PI * u); }], // on tire : le souffle, et le tabac qui crépite
     blow: [0.95, 0.06, (t, hiss, low) => Math.min(1, t * 9) * Math.max(0, 1 - t / 0.95) ** 1.4 * (low * 2.2 + (hiss - low) * 0.16)],
     sip: [1.15, 0.055, (t, hiss, low) => { const u = t - 0.72; return (hiss - low) * 0.5 * Math.min(1, t * 8) * Math.max(0, 1 - t / 0.6) * (0.55 + 0.45 * Math.sin(t * 95 + Math.sin(t * 31) * 3)) + (u < 0 ? 0 : (Math.sin(2 * Math.PI * (150 * u + 330 * u * u)) * 0.9 + low * 0.8) * Math.min(1, u * 90) * Math.exp(-u * 15)); }],
     grunt: [0.6, 0.13, (t, hiss, low) => { // un grognement dans le groin
@@ -540,6 +542,10 @@ function enter(root: HTMLElement) {
   }, { signal });
   const guard = setInterval(count, 500); // même si l'image est arrêtée, on sort à l'heure
   let frame = 0;
+  const smoke = buildSmoke(); smoke.noise = (what, loud) => noise(what, loud); void ready.then(() => { if (visit) { visit.smoke = smoke.begin; smoke.fallen = visit.fallen; visit.clear = (x, z) => { // ni dans un mur, ni de l'autre côté d'une cloison ou d'une porte fermée
+    for (let k = 1; k <= 8; k++) { const [a, b] = [me.x + ((x - me.x) * k) / 8, me.z + ((z - me.z) * k) / 8]; if (walls.some((w) => a > w.x0 - 0.05 && a < w.x1 + 0.05 && b > w.z0 - 0.05 && b < w.z1 + 0.05) || doors.some((d) => d.open < 0.6 && b > d.z0 && b < d.z1 && Math.abs(a - d.x) < 0.06)) return false; }
+    return true;
+  }; } });
   let glow = 0.4; // la pénombre de l'écran titre, puis la lumière monte
   const opened = performance.now();
   const draw = () => {
@@ -584,6 +590,7 @@ function enter(root: HTMLElement) {
       renderer.autoClear = true;
     }
     hand?.live(Math.min(dt, 0.1), phone!.grip >= 1); hand?.render(renderer, small.width, small.height);
+smoke.live(Math.min(dt, 0.1), me, small.width / small.height, eye.fov, reading || !!finale?.busy || !!visit?.still || !!altar?.busy || away, !!drink?.busy || !!hand?.held || !!tasks?.gulping, away ? 0.8 : (visit?.light ?? 1) * (1 - 0.85 * (finale?.dark ?? 0)), calm); smoke.render(renderer, flat);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
   };
 
@@ -613,7 +620,7 @@ function enter(root: HTMLElement) {
     void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; }, get hand() { return hand; }, get phone() { return phone; }, get visit() { return visit; }, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; }, get hand() { return hand; }, get phone() { return phone; }, get visit() { return visit; }, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 
