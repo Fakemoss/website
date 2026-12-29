@@ -139,7 +139,7 @@ function enter(root: HTMLElement) {
       return force * ((hiss - low) * 0.3 * (0.7 + 0.3 * Math.sin(u * 47 + Math.sin(u * 13) * 3)) + low * 1.5 + 0.16 * Math.sin(2 * Math.PI * (520 + 170 * Math.sin(u * 23) + 110 * Math.sin(u * 61)) * u * 0.02 + Math.sin(u * 310) * 5));
     }],
     blow: [0.95, 0.06, (t, hiss, low) => Math.min(1, t * 9) * Math.max(0, 1 - t / 0.95) ** 1.4 * (low * 2.2 + (hiss - low) * 0.16)],
-    sip: [1.15, 0.09, (t, hiss, low) => { const u = t - 0.72; return (hiss - low) * 0.5 * Math.min(1, t * 8) * Math.max(0, 1 - t / 0.6) * (0.55 + 0.45 * Math.sin(t * 95 + Math.sin(t * 31) * 3)) + (u < 0 ? 0 : (Math.sin(2 * Math.PI * (150 * u + 330 * u * u)) * 0.9 + low * 0.8) * Math.min(1, u * 90) * Math.exp(-u * 15)); }],
+    sip: [1.15, 0.055, (t, hiss, low) => { const u = t - 0.72; return (hiss - low) * 0.5 * Math.min(1, t * 8) * Math.max(0, 1 - t / 0.6) * (0.55 + 0.45 * Math.sin(t * 95 + Math.sin(t * 31) * 3)) + (u < 0 ? 0 : (Math.sin(2 * Math.PI * (150 * u + 330 * u * u)) * 0.9 + low * 0.8) * Math.min(1, u * 90) * Math.exp(-u * 15)); }],
     grunt: [0.6, 0.13, (t, hiss, low) => { // un grognement dans le groin
       const [u, long] = [t, 0.58]; if (u > long) return 0;
       const f = 76 * u - 14 * u * u, saw = 2 * (f - Math.floor(f + 0.5)), snort = 0.45 + 0.55 * Math.abs(Math.sin(2 * Math.PI * 13 * u));
