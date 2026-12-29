@@ -162,9 +162,10 @@ export function buildRoom(image: HTMLImageElement) {
       // sur l'étagère : la poubelle ; au mur, le distributeur
       box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
       const shelf = back + nx * 0.1, turn = plain ? 0 : visited++ % 5;
+      if (plain) glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25] }); // une bière oubliée
       if (turn === 0) roll(back + nx * 0.5, 0, z1 - 0.15, 0.5); // tombé par terre
       else if (turn === 1) { roll(shelf, 1.05, z0 + 0.17); phone = { x: back + nx * 0.115, z: mid - 0.015, z0, z1, out: nx, front, gone: false }; }
-      else if (turn === 2) { roll(shelf, 1.05, mid - 0.06); roll(shelf, 1.15, mid - 0.055); glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25] }); } // deux, empilés
+      else if (turn === 2) { roll(shelf, 1.05, mid - 0.06); roll(shelf, 1.15, mid - 0.055); } // deux, empilés
       else if (turn === 3) { if (!sprayed) roll(shelf, 1.05, mid + 0.03, 1.2); } // couché ; dans la cabine à saccager, il est à part (room-tasks.ts)
       else roll(back + nx * 0.36, 0, z1 - 0.14); // debout, par terre
       shape('plain', new CylinderGeometry(0.12, 0.12, 0.1, 12, 1), new Matrix4().makeTranslation(back + nx * 0.62, 0.95, z0 + 0.08).multiply(new Matrix4().makeRotationX(Math.PI / 2)), '#cfd6d2');
@@ -329,7 +330,7 @@ export function buildRoom(image: HTMLImageElement) {
     turn(door.open);
   }
   // --- Ceux qu'on croise. `live` est appelé à chaque image avec la place du visiteur ---
-  const moves: ((time: number, dt: number, me: { x: number; z: number; turn: number }, calm: boolean) => void)[] = [];
+  const moves: ((time: number, dt: number, me: { x: number; z: number; turn: number; tilt: number }, calm: boolean) => void)[] = [];
   // La porte secrète : un filet de lumière dessous, qui respire. Forcée, elle s'entrouvre et la lumière passe.
   const secret = { give: 0, jolt: 0 };
   {
@@ -451,7 +452,7 @@ export function buildRoom(image: HTMLImageElement) {
     moves.push((time, _, __, calm) => { if (!calm) { hang.rotation.y = Math.sin(time * 0.8) * 0.16 + Math.sin(time * 0.37) * 0.1; hang.rotation.z = Math.sin(time * 1.1) * 0.025; } });
   }
   // La personne de dos : elle respire et change à peine d'appui. On ne la croise qu'une fois : la porte refermée, elle est partie.
-  if (ROW.traces >= 0) buildTraces({ group, light, front: ROW.left, back: ROW.right, out: -1, mid: ROW.from + ((ROW.to - ROW.from) / ROW.cabins) * (ROW.traces + 0.5) });
+  const drink = ROW.traces < 0 ? undefined : buildTraces({ group, light, front: ROW.left, back: ROW.right, out: -1, mid: ROW.from + ((ROW.to - ROW.from) / ROW.cabins) * (ROW.traces + 0.5) });
   // Dans la cabine ordinaire, le code du téléphone, gravé à la clé sur la cloison.
   if (ROW.plain >= 0) {
     const board = Object.assign(document.createElement('canvas'), { width: 64, height: 32 }), pen = board.getContext('2d')!, step = (ROW.to - ROW.from) / ROW.cabins, z = ROW.from + step * ROW.plain + 0.032;
@@ -592,5 +593,6 @@ export function buildRoom(image: HTMLImageElement) {
   }
   const tasks = mess && seat ? buildTasks({ group, light, mess, seat, bowl: basins.find((b) => b.z === seat!.mid)!, stalls, doors }) : undefined;
   group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
-  return { group, walls, doors, bowls: [...basins, ...stalls], tasks, altar, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  if (drink) moves.push((_, dt, me, calm) => drink.live(dt, me, calm));
+  return { group, walls, doors, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }
