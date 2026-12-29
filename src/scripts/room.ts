@@ -292,7 +292,7 @@ function enter(root: HTMLElement) {
   let hand: HeldPhone | undefined;
   const pickUp = () => {
     if (!config.phone || !phone) return;
-    hand ??= buildPhone({ words: config.phone.words, video: config.phone.video, keys: $('keys'), calm, sound: () => sound, out: () => master });
+    hand ??= buildPhone({ words: config.phone.words, video: config.phone.video, keys: $('keys'), calm, sound: () => sound, out: () => master, done: () => putDown() });
     reading = phone.held = true; mobile.hidden = false; root.classList.add('reading');
     keys.clear(); push.id = gaze.id = -1; push.a = push.b = speed.ahead = speed.east = 0; place();
     document.exitPointerLock?.(); hand.lift();
