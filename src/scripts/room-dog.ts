@@ -34,7 +34,7 @@ export const buildDog = (ahead: number, x: number) => {
       const lids = ease((run - OPEN) / 0.09) * (run > OUT + 0.08 && run < OUT + 0.17 ? 0.08 : 1); // ils clignent une fois, dans le noir
       glow.color.copy(bright).multiplyScalar(0.55 + 0.45 * u);
       for (const { s, m } of eyes) { // jamais plus petits qu'un point sur l'écran
-        const size = Math.max(0.05, far * 0.034); m.visible = lids > 0;
+        const size = Math.max(0.05, far * 0.034); m.visible = lids > 0 && run < RUN;
         m.position.set(CURTAIN.x + (x - CURTAIN.x) * u + s * Math.max(0.048, far * 0.014), 0.78 + 0.07 * Math.sin(gait) * Math.min(1, u * 8) * (1 - up) + (EYE - 0.76) * up, z);
         m.rotation.z = s * 0.35 + 0.1 * Math.sin(gait * 0.5) * (1 - up); m.scale.set(size, size * (0.72 - 0.2 * up) * lids, 1);
       }
