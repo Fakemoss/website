@@ -1,4 +1,4 @@
-// Deux personnes qui s'embrassent, debout dans une cabine (`kiss` dans room-map.ts) : un treillis et un bandeau noir, un uniforme sombre et un béret bordeaux. Elles ne voient rien d'autre ; on peut refermer la porte.
+// Deux personnes qui s'embrassent, debout dans une cabine (`kiss` dans room-map.ts) : un treillis et un bandeau noir, un uniforme sombre et un béret bordeaux. Elles ne voient rien d'autre ; la porte se referme aussitôt ouverte.
 // Les corps viennent de MakeHuman (CC0), habillés et posés d'avance : `kiss.bin` (compressé) contient les points, la couleur, l'ombre propre et quatre mouvements (les têtes, le souffle, une main vers la joue, l'autre dans le dos) ; `kiss.webp`, le treillis et les visages.
 import { BufferAttribute, BufferGeometry, DoubleSide, type Group, Mesh, MeshBasicMaterial, SRGBColorSpace, TextureLoader } from 'three';
 import data from '../assets/room/kiss.bin?url';

@@ -10,7 +10,7 @@ import { AISLE, BASIN, BLOCK, CLUB, CURTAIN, GAP, LOW, NOTE, NOTICE, ROOM, ROW, 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
 /** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée ; `ajar` l'entrouvre à la fin des tâches, sauf si elle est occupée (`taken`). `bolt` : le verrou qu'on a mis. */
-export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean }
+export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean; slam?: boolean }
 /** Le téléphone posé près du papier : `gone` passe à vrai quand on a pris la ligne. */
 export interface Phone { x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean; free?: boolean; held?: boolean }
 /** Une cuvette ou un urinoir dont la chasse marche. `brief` : elle ne coule que quelques secondes. `shy` : elle ne dit pas encore qu'on peut la tirer. `stain` : teinte l'eau, de 0 à 1. */
@@ -455,7 +455,7 @@ export function buildRoom(image: HTMLImageElement) {
   }
   // La personne de dos : elle respire et change à peine d'appui. On ne la croise qu'une fois : la porte refermée, elle est partie.
   const drink = ROW.traces < 0 ? undefined : buildTraces({ group, light, front: ROW.left, back: ROW.right, out: -1, mid: ROW.from + ((ROW.to - ROW.from) / ROW.cabins) * (ROW.traces + 0.5) });
-  if (ROW.kiss >= 0) { const kiss = buildKiss({ group, light, x: ROW.left + 0.52, z: ROW.from + ((ROW.to - ROW.from) / ROW.cabins) * (ROW.kiss + 0.5), out: -1 }), door = doors.find((d) => d.turn && Math.abs(d.x - ROW.left) < 0.1 && d.z0 < kiss.z && d.z1 > kiss.z); if (door) { door.wait = true; void kiss.ready.then(() => { door.wait = false; }, () => {}); } moves.push((time, _, __, calm) => kiss.live(time, calm, !door || door.open > 0)); } // verrouillée tant qu'ils ne sont pas là
+  if (ROW.kiss >= 0) { const kiss = buildKiss({ group, light, x: ROW.left + 0.52, z: ROW.from + ((ROW.to - ROW.from) / ROW.cabins) * (ROW.kiss + 0.5), out: -1 }), door = doors.find((d) => d.turn && Math.abs(d.x - ROW.left) < 0.1 && d.z0 < kiss.z && d.z1 > kiss.z); if (door) { door.wait = door.slam = true; void kiss.ready.then(() => { door.wait = false; }, () => {}); } moves.push((time, _, __, calm) => kiss.live(time, calm, !door || door.open > 0)); } // verrouillée tant qu'ils ne sont pas là
   // Dans la cabine ordinaire, le code du téléphone, gravé à la clé sur la cloison.
   if (ROW.plain >= 0) {
     const board = Object.assign(document.createElement('canvas'), { width: 64, height: 32 }), pen = board.getContext('2d')!, step = (ROW.to - ROW.from) / ROW.cabins, z = ROW.from + step * ROW.plain + 0.032;
