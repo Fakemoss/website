@@ -127,7 +127,7 @@ function enter(root: HTMLElement) {
       const u = t - 0.95, force = u < 0 || u > 5.4 ? 0 : u < 3.9 ? Math.min(1, u / 0.35) * (1 - 0.3 * Math.min(1, Math.max(0, (u - 2.6) / 1.3))) : 0.55 * Math.max(0, Math.sin((u - 3.9) * 4.19)) * (1 - (u - 3.9) / 1.9);
       return force * ((hiss - low) * 0.3 * (0.7 + 0.3 * Math.sin(u * 47 + Math.sin(u * 13) * 3)) + low * 1.5 + 0.16 * Math.sin(2 * Math.PI * (520 + 170 * Math.sin(u * 23) + 110 * Math.sin(u * 61)) * u * 0.02 + Math.sin(u * 310) * 5));
     }],
-    blow: [0.95, 0.3, (t, hiss, low) => Math.min(1, t * 9) * Math.max(0, 1 - t / 0.95) ** 1.4 * (low * 2.2 + (hiss - low) * 0.16)],
+    blow: [0.95, 0.06, (t, hiss, low) => Math.min(1, t * 9) * Math.max(0, 1 - t / 0.95) ** 1.4 * (low * 2.2 + (hiss - low) * 0.16)],
     wash: [5.6, 0.12, (t, hiss, low) => { const u = t - 0.95; return u < 0 || u > 4.4 ? 0 : Math.min(1, u * 6) * Math.min(1, (4.4 - u) * 5) * ((hiss - low) * 0.42 + low * (1.3 + 0.7 * Math.sin(u * 19 + Math.sin(u * 7) * 2))); }],
     push: [0.5, 0.16, (t, _, low) => low * 2.2 * Math.sin(Math.PI * Math.min(1, t / 0.5)) + 0.25 * Math.sin(2 * Math.PI * 74 * t) * Math.exp(-t * 14)]
   };
