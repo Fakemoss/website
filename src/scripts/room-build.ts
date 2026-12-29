@@ -2,7 +2,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector2, Vector3, BoxGeometry } from 'three';
 import { GUEST } from './room-guest';
 import { type Place, buildTasks } from './room-tasks';
-import { AISLE, BASIN, BLOCK, CLUB, CURTAIN, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB } from './room-map';
+import { AISLE, BASIN, BLOCK, CLUB, CURTAIN, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
@@ -113,7 +113,7 @@ export function buildRoom(image: HTMLImageElement) {
   // --- Lavabo rond en inox et ses savons ---
   const { x: bx, z: bz, radius: R } = BASIN;
   shape('steel', lathe([[0.3, 0], [0.16, 0.12], [0.13, 0.55], [0.3, 0.72], [R, 0.84], [R, 0.93], [R - 0.05, 0.93], [R - 0.12, 0.82], [0.12, 0.76], [0.1, 1.02], [0.17, 1.06], [0.17, 1.12], [0, 1.13]], 16), move(bx, 0, bz), '#ffffff');
-  for (const a of [0.4, 2.4, 4.5]) { shape('plain', lathe([[0.035, 0], [0.035, 0.15], [0.012, 0.17], [0.012, 0.21], [0, 0.21]], 6), move(bx + Math.sin(a) * 0.09, 1.12, bz + Math.cos(a) * 0.09), WHITE); pipe([bx, 1.06, bz], [bx + Math.sin(a + 0.7) * 0.32, 1.06, bz + Math.cos(a + 0.7) * 0.32], 0.018, '#b9beb8'); }
+  for (const a of TAPS.map((t) => t - 0.7)) { shape('plain', lathe([[0.035, 0], [0.035, 0.15], [0.012, 0.17], [0.012, 0.21], [0, 0.21]], 6), move(bx + Math.sin(a) * 0.09, 1.12, bz + Math.cos(a) * 0.09), WHITE); pipe([bx, 1.06, bz], [bx + Math.sin(a + 0.7) * 0.32, 1.06, bz + Math.cos(a + 0.7) * 0.32], 0.018, '#b9beb8'); }
   walls.push({ x0: bx - R * 0.8, x1: bx + R * 0.8, z0: bz - R * 0.8, z1: bz + R * 0.8 });
   solids.push({ x0: bx - R * 0.7, x1: bx + R * 0.7, y0: 0.74, y1: 0.9, z0: bz - R * 0.7, z1: bz + R * 0.7 });
 

@@ -17,6 +17,8 @@ export const BLOCK = { left: 2, right: 3.7, from: 3.6, to: 8.4, cabins: 5, free:
 /** Longue rangée de droite, mêmes réglages. */
 export const ROW = { left: 6.2, right: 7.8, from: 2, to: 9.6, cabins: 8, free: [1, 4, 7], open: [1, 7], flush: -1, guest: -1, feet: 3, acab: 4, sit: 7 };
 export const BASIN = { x: 1.55, z: 1.75, radius: 0.62 };
+/** Vers où pointent ses trois robinets. */
+export const TAPS = [1.1, 3.1, 5.2];
 /** La porte du club : la franchir ramène à la page précédente. */
 export const CLUB = { x: 5.1, width: 1.05 };
 /** Le rideau violet, au fond : on ne le traverse pas. */
