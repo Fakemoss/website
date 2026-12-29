@@ -183,15 +183,17 @@ function enter(root: HTMLElement) {
   scene.add(mirror);
   const flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1), screen = new Scene();
   const print = new ShaderMaterial({
-    uniforms: { map: { value: small.texture }, light: { value: 1 }, steps: { value: 22 }, haze: { value: 0 }, drift: { value: new Vector2() }, dot: { value: new Vector2() } },
+    uniforms: { map: { value: small.texture }, light: { value: 1 }, steps: { value: 22 }, haze: { value: 0 }, time: { value: -1 }, drift: { value: new Vector2() }, dot: { value: new Vector2() } },
     vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: `varying vec2 at; uniform sampler2D map; uniform float light, steps, haze; uniform vec2 drift, dot;
+    fragmentShader: `varying vec2 at; uniform sampler2D map; uniform float light, steps, haze, time; uniform vec2 drift, dot;
       float bayer(vec2 p) { vec2 a = mod(p, 2.), b = mod(floor(p / 2.), 2.); return (4. * (a.x + a.y * 2. - a.x * a.y * 3. + a.y * a.x * 0.) + (b.x + b.y * 2. - b.x * b.y * 3.)) / 16.; }
       void main() {
-        vec3 c = texture2D(map, at).rgb;
+        vec2 p = at;
+        if (haze > 0. && time >= 0.) p += haze * dot * vec2(sin(at.y * 11. + time * 1.15) * 1.2 + sin(at.y * 5. - time * .7) * .9, sin(at.x * 8. + time * .9) * 1.); // une petite houle, comme sous l'eau
+        vec3 c = texture2D(map, clamp(p, .002, .998)).rgb;
         if (haze > 0.) { // la vue trouble : l'image s'étale, et se dédouble un peu
           vec3 soft = c;
-          for (int i = 0; i < 16; i++) { float a = float(i) * 2.4, r = sqrt((float(i) + .5) / 16.) * 3.4 * haze; vec2 off = vec2(cos(a), sin(a)) * r + drift * (mod(float(i), 2.) * 2. - 1.); soft += texture2D(map, clamp(at + off * dot, .002, .998)).rgb; }
+          for (int i = 0; i < 16; i++) { float a = float(i) * 2.4, r = sqrt((float(i) + .5) / 16.) * 3.4 * haze; vec2 off = vec2(cos(a), sin(a)) * r + drift * (mod(float(i), 2.) * 2. - 1.); soft += texture2D(map, clamp(p + off * dot, .002, .998)).rgb; }
           c = mix(c, soft / 17., min(1., haze * 1.6));
         }
         c *= light;
@@ -207,7 +209,7 @@ function enter(root: HTMLElement) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink } = room); if (tasks) Object.assign(tasks.hooks, { noise, flush: everywhere }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; scene.add(room.group); });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink } = room); if (tasks) Object.assign(tasks.hooks, { noise, flush: everywhere, dizzy: () => daze > 1 }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
   const keys = new Set<string>(), KEYS = { ahead: ['KeyW', 'ArrowUp'], behind: ['KeyS', 'ArrowDown'], west: ['KeyA'], east: ['KeyD'], turnWest: ['ArrowLeft'], turnEast: ['ArrowRight'] };
@@ -459,7 +461,7 @@ function enter(root: HTMLElement) {
     if (!playing || document.hidden) return 0;
     if (!away && !passing) left -= dt; // les cinq minutes attendent pendant la visite
     if (away && !passing) { stay -= dt; if (stay <= 0) pass(); }
-    if (!hand?.held) daze = Math.max(0, daze - dt);
+    if (!hand?.held) daze = tasks?.gulping ? Math.max(0, Math.min(daze, 10) - dt * 3.6) : Math.max(0, daze - dt); // boire au lavabo éclaircit la vue
     const s = Math.max(0, Math.ceil(away ? stay : left)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (clock.textContent !== text) clock.textContent = text;
     const rest = away ? beyond!.dusk(age()) : Math.max(0, Math.min(1, left / FADE));
@@ -503,7 +505,7 @@ function enter(root: HTMLElement) {
     print.uniforms.steps.value = away ? 46 : 22; // plus de nuances dans le noir
     { // elle vient en une seconde et demie, et se dissipe sur les dix dernières
       const now = performance.now() / 1000, haze = away || hand?.held ? 0 : Math.min(1, (DAZE - daze) / 1.5, daze / 10) * (calm ? 0.7 : 0.85 + 0.15 * Math.sin(now * 0.9));
-      print.uniforms.haze.value = haze; print.uniforms.dot.value.set(1 / small.width, 1 / small.height);
+      print.uniforms.haze.value = haze; print.uniforms.time.value = calm ? -1 : now % 3600; print.uniforms.dot.value.set(1 / small.width, 1 / small.height);
       print.uniforms.drift.value.set(calm ? 0 : Math.sin(now * 0.55) * 3 * haze, calm ? 0 : Math.sin(now * 0.37 + 1) * 1.1 * haze);
     }
     renderer.setRenderTarget(small); renderer.render(away ? beyond!.scene : scene, eye);
