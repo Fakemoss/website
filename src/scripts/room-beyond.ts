@@ -15,7 +15,7 @@ const OUTER: P[] = [[1.1, 9.3], [4.6, 11.4], [4.6, 13], [1.9, 15.2], [-1.9, 15.2
 const BASIN: P[] = [[0.8, 10.35], [3.6, 12], [3.6, 12.6], [1.5, 14.2], [-1.5, 14.2], [-3.6, 12.6], [-3.6, 12], [-0.8, 10.35]];
 const STATUE = { x: 0, z: 12.25 }, GLASS = { x: -0.55, z: 3.5 };
 /** On arrive dos à la porte, sur la passerelle. */
-export const ARRIVAL = { x: 0, z: 0.6, turn: 0 };
+export const ARRIVAL = { x: 0, z: 1.1, turn: 0 };
 /** Hauteur du sol sous les pieds. */
 export const STEP = TOP;
 

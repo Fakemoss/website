@@ -4,7 +4,7 @@ import { Color, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, Plan
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
-import { BLOCK, EXITS, EYE, NOTE, NOTICE, ROOM, SECRET, SPEAKERS, START, levels } from './room-map';
+import { BLOCK, CLUB, EYE, NOTE, NOTICE, SECRET, SPEAKERS, START, levels } from './room-map';
 
 interface Config { beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } }
 
@@ -77,7 +77,8 @@ function enter(root: HTMLElement) {
     const source = sound.createBufferSource(), gain = sound.createGain(), side = sound.createStereoPanner();
     water?.gain.gain.cancelScheduledValues(0); water?.gain.gain.setTargetAtTime(0, sound.currentTime, 0.15); // la précédente s'efface
     gain.gain.value = 0;
-    source.buffer = rush; source.playbackRate.value = at.brief ? 1.22 : 1; // moins d'eau, plus aigu source.connect(gain).connect(side).connect(master!); source.start();
+    source.buffer = rush; source.playbackRate.value = at.brief ? 1.22 : 1; // moins d'eau, plus aigu
+    source.connect(gain).connect(side).connect(master!); source.start();
     water = { gain, side }; hear(true);
   };
   /** Trois petits coups, de l'autre côté d'une porte verrouillée. Le son est fabriqué ici : un bois creux, frappé du doigt. */
@@ -92,22 +93,18 @@ function enter(root: HTMLElement) {
     source.buffer = buffer; side.pan.value = Math.sin(Math.atan2(dx, dz) - me.turn) * 0.6;
     source.connect(side).connect(master); source.start(sound.currentTime + 1.2);
   };
-  /** Un coup d'épaule dans la porte : le choc sourd, puis le bois qui grince, de plus en plus tendu. Fabriqué ici aussi. */
-  const crack = (tight: number) => {
+  /** La porte qu'on force : à peine un appui sourd et un frottement de bois, très bas. Fabriqué ici aussi. */
+  const nudge = (tight: number) => {
     if (!sound || !master) return;
-    const rate = sound.sampleRate, buffer = sound.createBuffer(1, rate * 0.7, rate), data = buffer.getChannelData(0);
-    let phase = 0, ring = 0, slow = 0;
+    const rate = sound.sampleRate, buffer = sound.createBuffer(1, rate * 0.4, rate), data = buffer.getChannelData(0);
+    let soft = 0, softer = 0;
     for (let i = 0; i < data.length; i++) {
-      const t = i / rate, late = Math.max(0, t - 0.07);
-      phase += (26 + 34 * tight + 30 * Math.sin(late * 9)) / rate;
-      if (phase >= 1) { phase -= 1; ring = 0.6 + Math.random() * 0.4; }
-      ring *= Math.exp(-420 / rate);
-      const creak = ring * Math.sin(2 * Math.PI * (430 + 260 * tight) * t) * Math.sin(Math.PI * Math.min(1, late / 0.55));
-      slow += (Math.random() * 2 - 1 - slow) * 0.06;
-      data[i] = 0.75 * Math.sin(2 * Math.PI * (74 * t + 1.4 * (1 - Math.exp(-t * 60)))) * Math.exp(-t * 17) + slow * 1.6 * Math.exp(-t * 30) + creak * 0.3;
+      const t = i / rate, rise = 1 - Math.exp(-t * 90);
+      soft += (Math.random() * 2 - 1 - soft) * 0.05; softer += (soft - softer) * 0.05;
+      data[i] = rise * (0.5 * Math.sin(2 * Math.PI * (82 + 14 * tight) * t) * Math.exp(-t * 20) + softer * 2.2 * Math.exp(-t * 11));
     }
     const source = sound.createBufferSource(), gain = sound.createGain();
-    gain.gain.value = 0.5 + tight * 0.3; source.buffer = buffer; source.connect(gain).connect(master); source.start();
+    gain.gain.value = 0.2; source.buffer = buffer; source.connect(gain).connect(master); source.start();
   };
   const tries = new Map<Door, number>();
   const hear = (now = false) => {
@@ -117,7 +114,7 @@ function enter(root: HTMLElement) {
       water.gain.gain.setTargetAtTime(away ? 0 : force / (1 + far * far * 0.4), sound.currentTime, now ? 0.01 : 0.12); water.side.pan.setTargetAtTime(Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.75, sound.currentTime, 0.1);
     }
     levels(me.x, me.z).forEach((near, i) => {
-      const level = away ? 0 : near; // de l'autre côté, on n'entend plus l'installation
+      const level = away ? 0 : near * SPEAKERS[i].loud; // de l'autre côté, on n'entend plus l'installation
       const voice = voices[i];
       if (!voice) return;
       const [dx, dz] = [SPEAKERS[i].x - me.x, SPEAKERS[i].z - me.z], far = Math.hypot(dx, dz);
@@ -205,7 +202,7 @@ function enter(root: HTMLElement) {
 
   /** Repousse le corps hors des murs, et le laisse glisser le long. */
   const collide = () => {
-    if (away) return keep(me);
+    if (away) { keep(me); if (me.z < 0.45 && !passing) pass(); return; } // on repasse entre les rideaux : retour aux toilettes
     for (let pass = 0; pass < 3; pass++) for (const w of walls) {
       const [cx, cz] = [Math.max(w.x0, Math.min(me.x, w.x1)), Math.max(w.z0, Math.min(me.z, w.z1))], [dx, dz] = [me.x - cx, me.z - cz], far = Math.hypot(dx, dz);
       if (far >= BODY) continue;
@@ -248,7 +245,7 @@ function enter(root: HTMLElement) {
   }, { signal });
   /** On est dans la même cabine (ou devant le même urinoir), et pas derrière le mur du fond. */
   const within = (t: Bowl | Phone) => (me.x - t.front) * t.out < 0 && (me.x - t.x) * t.out > 0 && me.z > t.z0 && me.z < t.z1;
-  type Thing = { word: keyof Config['words']; door?: Door; bowl?: Bowl; pass?: boolean };
+  type Thing = { word: keyof Config['words']; door?: Door; bowl?: Bowl };
   let facing: Thing | undefined;
   const search = () => {
     let best = 0.72;
@@ -257,8 +254,7 @@ function enter(root: HTMLElement) {
       const [dx, dz] = [x - me.x, z - me.z], far = Math.hypot(dx, dz), ahead = far < 0.05 ? 1 : (dx * Math.sin(me.turn) + dz * Math.cos(me.turn)) / far;
       if (far < REACH && ahead - far * 0.06 > best) { best = ahead - far * 0.06; facing = found; }
     };
-    if (away) aim(0, 0, { word: 'open', pass: true });
-    else if (me.x > SECRET.x && me.z > SECRET.z - 0.8 && !passing) aim(SECRET.x, SECRET.z, { word: strain < 0.08 ? 'force' : strain < 0.42 ? 'again' : strain < 0.72 ? 'harder' : 'almost' });
+    if (!away && me.x > SECRET.x && me.z > SECRET.z - 0.8 && !passing) aim(SECRET.x, SECRET.z, { word: strain < 0.08 ? 'force' : strain < 0.42 ? 'again' : strain < 0.72 ? 'harder' : 'almost' });
     if (!away) for (const d of doors) {
       if ((me.x - d.x) * d.out < 0 && (!d.turn || me.z < d.z0 || me.z > d.z1)) continue; // pas à travers les cloisons
       const found = { word: !d.turn ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
@@ -275,7 +271,6 @@ function enter(root: HTMLElement) {
   };
   const touch = () => {
     if (!playing || reading || passing || !facing) return;
-    if (facing.pass) return pass();
     if (['force', 'again', 'harder', 'almost'].includes(facing.word)) return force();
     if (facing.word === 'flush') pull(facing.bowl!);
     else if (facing.word === 'take') phone!.gone = true;
@@ -303,7 +298,7 @@ function enter(root: HTMLElement) {
   })().catch(() => { coming = undefined; });
   /** Fait jouer ce qui s'entend ici, et met le reste en pause. */
   const sing = () => {
-    const play = (audio: HTMLAudioElement) => void audio.play().catch(() => addEventListener('pointerdown', sing, { once: true, signal }));
+    const play = (audio: HTMLAudioElement) => void audio.play().catch(() => addEventListener('pointerup', sing, { once: true, signal }));
     for (const { audio } of voices.filter(Boolean)) if (document.hidden || away || over) audio.pause(); else play(audio);
     if (trailer && away) { if (document.hidden || over) trailer.audio.pause(); else play(trailer.audio); }
   };
@@ -332,7 +327,7 @@ function enter(root: HTMLElement) {
     void summon();
     strain = Math.min(1, strain + 0.17); since = 0; secret.jolt = 1;
     act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
-    crack(strain);
+    nudge(strain);
     if (strain >= 1) pass();
   };
   /** La porte suit l'effort, puis revient d'elle-même. */
@@ -355,7 +350,7 @@ function enter(root: HTMLElement) {
     me.step += gone;
     // passer une porte vers l'extérieur, c'est partir
     const outward = c * speed.ahead - s * speed.east;
-    if (!away && EXITS.some((e) => Math.abs(me.x - e.x) < e.width / 2 && outward * e.out > 0.3 && (e.out < 0 ? me.z : ROOM.depth - me.z) < BODY + 0.05)) vanish(700);
+    if (!away && Math.abs(me.x - CLUB.x) < CLUB.width / 2 && outward < -0.3 && me.z < BODY + 0.05) vanish(700);
     if (gone > 0.004) hint.classList.add('off');
   };
 
