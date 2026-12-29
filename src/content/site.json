@@ -512,7 +512,7 @@
       ],
       "note": "(+18)"
     },
-    "phone": { "code": "1312", "hint": "4 letters on a wall", "unlock": "Unlock", "play": "Play", "again": "Again", "down": "Put down", "erase": "Delete" },
+    "phone": { "code": "1312", "hint": "4 letters on a wall", "unlock": "Unlock", "play": "Play", "down": "Put down", "erase": "Delete", "by": "marbares_" },
     "minutes": 5,
     "flush": "One Night Only - Flush.mp3",
     "beyond": "Buried - Trailer.mp3",
