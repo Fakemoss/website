@@ -485,7 +485,7 @@
     "hintTouch": "Left thumb to walk, right thumb to look. Tap the words.",
     "error": "This device can't open the room.",
     "alt": "Green toilets seen in first person, with urinals, cubicles and four speakers",
-    "words": { "open": "Open", "close": "Close", "locked": "Locked", "later": "Not yet. Come back later", "flush": "Flush", "read": "Read", "note": "Open", "take": "Take", "force": "Force", "again": "Again", "harder": "Harder", "almost": "Almost", "kick": "Kick", "unroll": "Unroll", "throw": "Throw", "spray": "Spray", "lock": "Lock", "sit": "Sit", "push": "Push", "wipe": "Wipe", "pee": "Pee", "wash": "Wash", "blow": "Blow", "drink": "Drink", "pick": "Pick up", "roll": "Roll up", "tidy": "Tidy", "scrub": "Scrub" },
+    "words": { "open": "Open", "close": "Close", "locked": "Locked", "disturb": "Do Not Disturb", "later": "Not yet. Come back later", "flush": "Flush", "read": "Read", "note": "Open", "take": "Take", "force": "Force", "again": "Again", "harder": "Harder", "almost": "Almost", "kick": "Kick", "unroll": "Unroll", "throw": "Throw", "spray": "Spray", "lock": "Lock", "sit": "Sit", "push": "Push", "wipe": "Wipe", "pee": "Pee", "wash": "Wash", "blow": "Blow", "drink": "Drink", "pick": "Pick up", "roll": "Roll up", "tidy": "Tidy", "scrub": "Scrub" },
     "note": {
       "title": "U=U",
       "by": "Undetectable = Untransmittable",
@@ -512,6 +512,7 @@
       ],
       "note": "(+18)"
     },
+    "slips": ["Not here.\nThree doors down.", "Close the door."],
     "phone": { "code": "1312", "hint": "4 digits on a wall", "unlock": "Unlock", "play": "Play", "down": "Put down", "erase": "Delete", "by": "marbares_" },
     "minutes": 5,
     "flush": "One Night Only - Flush.mp3",

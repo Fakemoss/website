@@ -4,14 +4,15 @@ import { type Altar, buildAltar } from './room-altar';
 import { GUEST } from './room-guest';
 import { type Place, buildTasks } from './room-tasks';
 import { buildKiss } from './room-kiss';
+import { buildVisit } from './room-visit';
 import { buildFinale } from './room-finale';
 import { buildTraces } from './room-traces';
 import { AISLE, BASIN, BLOCK, CLUB, CURTAIN, EYE, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
-/** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée ; `ajar` l'entrouvre à la fin des tâches, sauf si elle est occupée (`taken`). `bolt` : le verrou qu'on a mis. `later` : elle ne s'ouvre plus tant que le reste n'est pas fait. */
-export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean; later?: boolean; slam?: boolean }
+/** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée ; `ajar` l'entrouvre à la fin des tâches, sauf si elle est occupée (`taken`). `bolt` : le verrou qu'on a mis. `later` : elle ne s'ouvre plus tant que le reste n'est pas fait. `hush` : verrouillée, elle ne dit rien, jusqu'à ce qu'on la débloque. `mute` : plus personne derrière ; devant elle, on ne propose rien, pas même la porte d'à côté. */
+export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean; later?: boolean; slam?: boolean; hush?: boolean; mute?: boolean }
 /** Le téléphone posé près du papier : `gone` passe à vrai quand on a pris la ligne. `held` : on le prend en main ; `grip` : 0 sur l'étagère, 1 devant les yeux ; `hidden` : l'écran dessiné l'a remplacé.
  *  `view` : la hauteur des yeux, le champ, puis la taille et le décalage de l'écran dessiné, en parts de l'image. `landed` : il vient de se reposer. */
 export interface Phone { grip: number; hidden?: boolean; view?: { eye: number; fov: number; tall: number; low: number }; landed?: () => void; x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean; free?: boolean; held?: boolean }
@@ -39,7 +40,7 @@ const LIGHTS: { at: V; color: V; power: number }[] = [
 
 export function buildRoom(image: HTMLImageElement) {
   const solids: Solid[] = [], walls: Wall[] = [], doors: Door[] = [];
-  let phone: Phone | undefined, mess: Place | undefined, seat: Place | undefined, guest: { x: number; z: number; out: number; wall: Wall } | undefined, feet: { x: number; z: number; out: number } | undefined;
+  let phone: Phone | undefined, mess: Place | undefined, seat: Place | undefined, visit: Place | undefined, guest: { x: number; z: number; out: number; wall: Wall } | undefined, feet: { x: number; z: number; out: number } | undefined;
   const basins: Bowl[] = [], stalls: Bowl[] = [];
   const parts = new Map<Texture, { p: number[]; n: number[]; uv: number[]; c: number[] }>();
   const part = (t: Texture) => parts.get(t) ?? parts.set(t, { p: [], n: [], uv: [], c: [] }).get(t)!;
@@ -128,7 +129,7 @@ export function buildRoom(image: HTMLImageElement) {
 
   // --- Une cabine : façade vers (nx), porte, cuvette au fond ---
   let visited = 0; // les cabines où l'on entre, dans l'ordre : le papier n'est jamais posé au même endroit
-  const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean, taken: boolean, stood: boolean, sprayed: boolean, sat: boolean, plain: boolean, kiss: boolean) => {
+  const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean, taken: boolean, stood: boolean, sprayed: boolean, sat: boolean, plain: boolean, kiss: boolean, called: boolean) => {
     const nx = Math.sign(front - back), mid = (z0 + z1) / 2, w = z1 - z0 - 0.18, wall = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const;
     const [f0, f1] = wall(front, front - nx * 0.06), [i0, i1] = wall(front, back);
     for (const z of [z0, z1 - 0.09]) box('plain', f0, f1, 0, LOW, z, z + 0.09, { tint: GREEN, solid: true });
@@ -141,6 +142,7 @@ export function buildRoom(image: HTMLImageElement) {
       const wx = back + nx * 0.02;
       panel('brick', wx, mid, nx, 0, z1 - z0, 0, LOW);
       if (sprayed) mess = { front, back, out: nx, mid, z0, z1 };
+      if (called) { visit = { front, back, out: nx, mid, z0, z1 }; door.hush = true; }
       if (sat) seat = { front, back, out: nx, mid, z0, z1 };
       if (!taken) box('plain', ...wall(back, back + nx * 0.2), 0, 1.05, z0 + 0.03, z1 - 0.03, { tint: GREEN, solid: true });
       const from = taken ? back : back + nx * 0.2, at = from + nx * 0.22; // sans étagère, la cuvette est contre le mur
@@ -164,7 +166,7 @@ export function buildRoom(image: HTMLImageElement) {
       if (flush || sat) basins.push({ x: at, z: mid, z0, z1, out: nx, front, swirl: () => {} });
       // sur l'étagère : la poubelle ; au mur, le distributeur
       box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
-      const shelf = back + nx * 0.1, turn = plain || kiss ? 0 : visited++ % 5;
+      const shelf = back + nx * 0.1, turn = plain || kiss || called ? 0 : visited++ % 5;
       if (kiss) walls.push({ x0: Math.min(front, back), x1: Math.max(front, back), z0, z1 }); // il n'y a plus de place
       if (plain) glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25] }); // une bière oubliée
       if (turn === 0) roll(back + nx * 0.5, 0, z1 - 0.15, 0.5); // tombé par terre
@@ -179,10 +181,10 @@ export function buildRoom(image: HTMLImageElement) {
       walls.push({ x0: i0, x1: i1, z0, z1 });
     }
   };
-  const cabins = (front: number, back: number, from: number, to: number, count: number, { free, open, flush, guest: taken, feet: stood, acab: sprayed, sit: sat, plain: ordinary = -1, kiss: lovers = -1 }: { free: number[]; open: number[]; flush: number; guest: number; feet: number; acab: number; sit: number; plain?: number; kiss?: number }, hinge: 'near' | 'far') => {
+  const cabins = (front: number, back: number, from: number, to: number, count: number, { free, open, flush, guest: taken, feet: stood, acab: sprayed, sit: sat, plain: ordinary = -1, kiss: lovers = -1, visit: next = -1 }: { free: number[]; open: number[]; flush: number; guest: number; feet: number; acab: number; sit: number; plain?: number; kiss?: number; visit?: number }, hinge: 'near' | 'far') => {
     const step = (to - from) / count, [x0, x1] = [Math.min(front, back), Math.max(front, back)];
     for (let i = 0; i <= count; i++) box('plain', x0, x1, i === 0 || i === count ? 0 : GAP, LOW, from + i * step - 0.025, from + i * step + 0.025, { tint: GREEN, solid: true });
-    for (let i = 0; i < count; i++) cabin(front, back, from + i * step, from + (i + 1) * step, free.includes(i), open.includes(i), i === 0 ? hinge : 'far', i === flush, i === taken, i === stood, i === sprayed, i === sat, i === ordinary, i === lovers); // sur le dessin, seule la première porte s'ouvre vers l'entrée
+    for (let i = 0; i < count; i++) cabin(front, back, from + i * step, from + (i + 1) * step, free.includes(i), open.includes(i), i === 0 ? hinge : 'far', i === flush, i === taken, i === stood, i === sprayed, i === sat, i === ordinary, i === lovers, i === next); // sur le dessin, seule la première porte s'ouvre vers l'entrée
   };
   cabins(BLOCK.right, BLOCK.left + 0.1, BLOCK.from + 0.05, BLOCK.to, BLOCK.cabins, BLOCK, 'near');
   cabins(ROW.left, ROW.right, ROW.from, ROW.to, ROW.cabins, ROW, 'far');
@@ -276,7 +278,9 @@ export function buildRoom(image: HTMLImageElement) {
     const known = lit.get(key);
     if (known) return known;
     const from: V = [p[0] + n[0] * 0.05, p[1] + n[1] * 0.05, p[2] + n[2] * 0.05], sky = 0.2 + 0.09 * n[1] + 0.05 * Math.min(1, p[1] / 2), sum: V = [sky * 0.9, sky * 1.08, sky * 0.96];
-    for (const { at, color, power } of LIGHTS) {
+    // la cabine du mot sous la porte a sa propre lampe, qui n'éclaire que chez elle
+    const own = visit && p[2] > visit.z0 - 0.01 && p[2] < visit.z1 + 0.01 && p[0] > ROW.left - 0.12 ? [{ at: [visit.back + visit.out * 0.3, 1.95, visit.mid] as V, color: [1, 0.95, 0.78] as V, power: 2.5 }] : [];
+    for (const { at, color, power } of [...LIGHTS, ...own]) {
       const d: V = [at[0] - from[0], at[1] - from[1], at[2] - from[2]], far = Math.hypot(...d), facing = (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) / far;
       if (facing <= 0 && at[1] < 3) continue;
       const force = power * (Math.max(0, facing) * 0.8 + (at[1] > 3 ? 0.2 : 0)) / (1.4 + far * far * 0.62);
@@ -558,37 +562,6 @@ export function buildRoom(image: HTMLImageElement) {
       if (since > 15 && stare > 0.6 && !tasks?.quest.candles) t = 0; // plus d'orage une fois la fin lancée
     });
   }
-  // Les chaussures sous une porte verrouillée : quand on approche, elles reculent, un pas après l'autre, et reviennent quand on est loin.
-  if (feet) {
-    const { x, z, out } = feet, shoes = [-1, 1].map((side) => {
-      const p: number[] = [], c: number[] = [], add = (g: BufferGeometry, m: Matrix4, tint: string) => {
-        const flat = (g.index ? g.toNonIndexed() : g).applyMatrix4(m), at = flat.attributes.position.array, n = flat.attributes.normal.array, color = rgb(tint);
-        for (let i = 0; i < at.length; i += 3) { const l = light([x - out * 0.2, 0.3, z], [n[i] * 0.8, n[i + 1], n[i + 2]]); p.push(at[i], at[i + 1], at[i + 2]); c.push(...color.map((v, k) => v * (l[k] * 0.8 + 0.4))); }
-      };
-      const bump = (r: number, sx: number, sy: number, sz: number, at: V, tint: string) => add(new SphereGeometry(r, 9, 6), new Matrix4().makeTranslation(...at).multiply(new Matrix4().makeScale(sx, sy, sz)), tint);
-      // la pointe vers la porte
-      bump(0.05, 2.7, 0.42, 1.05, [-out * 0.03, 0.021, 0], '#d8d6c8'); bump(0.05, 1.35, 0.95, 0.95, [out * 0.045, 0.048, 0], '#26241f'); bump(0.05, 1.7, 1.25, 0.9, [-out * 0.05, 0.062, 0], '#26241f');
-      add(new CylinderGeometry(0.062, 0.055, 0.34, 9, 1), new Matrix4().makeTranslation(-out * 0.09, 0.25, 0), '#3d4a5c');
-      const g = new BufferGeometry();
-      g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
-      const mesh = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }));
-      mesh.position.set(x, 0, z + side * 0.095); mesh.rotation.y = side * out * 0.14; group.add(mesh);
-      return { mesh, back: 0 };
-    });
-    let away = false, walk = 0;
-    moves.push((_, dt, me, calm) => {
-      const far = Math.hypot(me.x - x, me.z - z);
-      if (!away && far < 2.2) { away = true; walk = 0; } else if (away && far > 3.8) { away = false; walk = 0; }
-      walk += dt;
-      shoes.forEach((shoe, i) => {
-        // chaque pied attend son tour ; deux pas pour disparaître
-        const steps = [0, 1].map((k) => { const t = calm ? 1 : Math.max(0, Math.min(1, (walk - 0.12 - (k * 2 + i) * 0.34) / 0.3)); return { t, e: t * t * (3 - 2 * t) }; });
-        const done = (steps[0].e + steps[1].e) / 2;
-        shoe.back = (away ? done : 1 - done) * 0.62;
-        shoe.mesh.position.x = x - out * shoe.back; shoe.mesh.position.y = Math.max(...steps.map((s) => Math.sin(Math.PI * s.t))) * 0.018;
-      });
-    });
-  }
   // --- L'eau de la cuvette : elle tourne, descend, puis remonte ---
   for (const b of basins) {
     const g = new CircleGeometry(0.125, 12).toNonIndexed(), shade = light([b.x, 0.4, b.z], [0, 1, 0]), c: number[] = [];
@@ -635,6 +608,7 @@ export function buildRoom(image: HTMLImageElement) {
   const tasks = mess && seat ? buildTasks({ group, light, mess, seat, bowl: basins.find((b) => b.z === seat!.mid)!, stalls, doors }) : undefined;
   group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
   if (drink) moves.push((_, dt, me, calm) => drink.live(dt, me, calm));
+  const call = feet && visit && buildVisit({ group, light, feet, from: doors.find((d) => d.taken && d.mid === feet!.z)!, place: visit, to: doors.find((d) => d.hush)! });
   const finale = tasks && buildFinale({ neons, doors });
-  return { group, walls, doors, finale, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  return { group, walls, doors, finale, visit: call, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }

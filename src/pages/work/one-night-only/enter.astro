@@ -2,6 +2,7 @@
 // One Night Only à la première personne. Les textes et les quatre pistes sont dans `room`, dans site.json ; le plan est dans scripts/room-map.ts.
 import Base from '../../../layouts/Base.astro';
 import '../../../styles/pixel.css';
+import '@fontsource/gochi-hand/latin-400.css'; // l'écriture des deux mots
 import image from '../../../assets/room/room.png?url';
 import buried from '../../../assets/room/buried.jpg?url';
 import { audio, getSite } from '../../../lib/content';
@@ -35,6 +36,7 @@ const items = [
         {room.note.text.map((t) => <p>{t}</p>)}
         <p><small>{room.note.note}</small></p>
       </div></div>
+      {['slip', 'second'].map((name, i) => <div class="room-scroll" data-sheet={name} role="document" tabindex="-1" hidden><div class="room-slip"><canvas width="240" height="360" data-letter aria-hidden="true"></canvas><p>{room.slips[i]}</p></div></div>)}
       <button class="room-shut" type="button" data-shut>{room.words.close}</button>
     </section>
     <p class="room-clock" data-clock role="timer" aria-live="off" hidden>{room.minutes}:00</p>
@@ -136,6 +138,13 @@ const items = [
   .room-sheet.room-note h2 { justify-content: center; margin-bottom: 6px; color: #c4161c; font-size: clamp(64px, 21vw, 92px); font-weight: 800; line-height: 1; }
   .room-sheet.room-note .room-by { justify-content: center; margin-bottom: 1.3em; font-size: clamp(14px, 4.3vw, 21px); font-weight: 600; text-align: center; }
   .room-note small { font-size: 14px; }
+  /* Le mot glissé sous la porte : un papier à lettres, en pixels ; le mot y est écrit à la main (room.ts). */
+  .room-scroll:has(.room-slip) { width: min(400px, 88%, (100svh - 96px) * 0.667); overflow: visible; }
+  .room-slip { rotate: -1.6deg; }
+  .room-slip canvas { position: static; display: block; width: 100%; touch-action: auto; height: auto; image-rendering: pixelated; filter: drop-shadow(0 4px 9px rgb(0 0 0 / 0.5)); }
+  .room-slip p { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  .room-slip.plain canvas { display: none; }
+  .room-slip.plain p { position: static; width: auto; height: auto; padding: 60px 16px; clip-path: none; color: #3a2fa0; background: #eee9fa; font-size: 26px; text-align: center; white-space: pre-line; }
   .room-shut { position: absolute; right: calc(16px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); min-height: 44px; padding: 0 8px; color: #eef2e6; font: inherit; font-size: 24px; text-shadow: 2px 2px 0 #0b1f15; }
   .room-shut:hover { color: #fff; }
   .room.reading :is(.room-act, .room-pad, .room-hint, .room-leave) { visibility: hidden; }
