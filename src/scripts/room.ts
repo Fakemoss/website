@@ -1,6 +1,6 @@
 // One Night Only : marcher dans les toilettes. Quatre pistes, une par enceinte, et cinq minutes avant de disparaître.
 import { navigate } from 'astro:transitions/client';
-import { Color, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget, WebGLRenderer } from 'three';
+import { Color, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget, WebGLRenderer, Vector2 } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
@@ -17,6 +17,7 @@ const PACE = 1.55; // mètres par seconde
 const BODY = 0.24; // rayon du corps
 const REACH = 1.35; // à cette distance, on peut toucher une porte
 const SWING = 0.9; // secondes pour ouvrir ou fermer
+const DAZE = 30; // secondes de vue trouble, une fois le téléphone reposé
 const FADE = 10; // dernières secondes : néons et son baissent
 
 function enter(root: HTMLElement) {
@@ -178,12 +179,18 @@ function enter(root: HTMLElement) {
   scene.add(mirror);
   const flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1), screen = new Scene();
   const print = new ShaderMaterial({
-    uniforms: { map: { value: small.texture }, light: { value: 1 }, steps: { value: 22 } },
+    uniforms: { map: { value: small.texture }, light: { value: 1 }, steps: { value: 22 }, haze: { value: 0 }, drift: { value: new Vector2() }, dot: { value: new Vector2() } },
     vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: `varying vec2 at; uniform sampler2D map; uniform float light, steps;
+    fragmentShader: `varying vec2 at; uniform sampler2D map; uniform float light, steps, haze; uniform vec2 drift, dot;
       float bayer(vec2 p) { vec2 a = mod(p, 2.), b = mod(floor(p / 2.), 2.); return (4. * (a.x + a.y * 2. - a.x * a.y * 3. + a.y * a.x * 0.) + (b.x + b.y * 2. - b.x * b.y * 3.)) / 16.; }
       void main() {
-        vec3 c = texture2D(map, at).rgb * light;
+        vec3 c = texture2D(map, at).rgb;
+        if (haze > 0.) { // la vue trouble : l'image s'étale, et se dédouble un peu
+          vec3 soft = c;
+          for (int i = 0; i < 16; i++) { float a = float(i) * 2.4, r = sqrt((float(i) + .5) / 16.) * 3.4 * haze; vec2 off = vec2(cos(a), sin(a)) * r + drift * (mod(float(i), 2.) * 2. - 1.); soft += texture2D(map, clamp(at + off * dot, .002, .998)).rgb; }
+          c = mix(c, soft / 17., min(1., haze * 1.6));
+        }
+        c *= light;
         c = pow(clamp(c, 0., 1.), vec3(1. / 2.2));
         gl_FragColor = vec4(floor(c * steps + bayer(gl_FragCoord.xy) * .9 + .1) / steps, 1.);
       }`
@@ -292,7 +299,7 @@ function enter(root: HTMLElement) {
   const shut = () => { reading = false; reader.hidden = true; root.classList.remove('reading'); };
   /** Le téléphone, une fois la ligne prise. On ne marche plus, le temps continue. */
   const mobile = $('phone');
-  let hand: HeldPhone | undefined;
+  let hand: HeldPhone | undefined, daze = 0;
   const pickUp = () => {
     if (!config.phone || !phone) return;
     hand ??= buildPhone({ words: config.phone.words, video: config.phone.video, keys: $('keys'), calm, sound: () => sound, out: () => master, done: () => putDown() });
@@ -300,7 +307,7 @@ function enter(root: HTMLElement) {
     keys.clear(); push.id = gaze.id = -1; push.a = push.b = speed.ahead = speed.east = 0; place();
     document.exitPointerLock?.(); hand.lift();
   };
-  const putDown = () => { hand!.drop(); phone!.held = false; mobile.hidden = true; shut(); if (matchMedia('(pointer: fine)').matches) lock(); };
+  const putDown = () => { daze = DAZE; hand!.drop(); phone!.held = false; mobile.hidden = true; shut(); if (matchMedia('(pointer: fine)').matches) lock(); };
   $('down').addEventListener('click', putDown, { signal });
   /** À la porte du club : on demande avant de laisser partir. On recule d'un pas pendant la question. */
   const ask = $('ask'), ways = [...ask.querySelectorAll('button')];
@@ -446,6 +453,7 @@ function enter(root: HTMLElement) {
     if (!playing || document.hidden) return 0;
     if (!away && !passing) left -= dt; // les cinq minutes attendent pendant la visite
     if (away && !passing) { stay -= dt; if (stay <= 0) pass(); }
+    if (!hand?.held) daze = Math.max(0, daze - dt);
     const s = Math.max(0, Math.ceil(away ? stay : left)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (clock.textContent !== text) clock.textContent = text;
     const rest = away ? beyond!.dusk(age()) : Math.max(0, Math.min(1, left / FADE));
@@ -487,6 +495,11 @@ function enter(root: HTMLElement) {
     if (away) beyond!.live(performance.now() / 1000, calm, me, age()); else live?.(performance.now() / 1000, dt, me, calm);
     mirror.visible = me.z < BLOCK.from;
     print.uniforms.steps.value = away ? 46 : 22; // plus de nuances dans le noir
+    { // elle vient en une seconde et demie, et se dissipe sur les dix dernières
+      const now = performance.now() / 1000, haze = away || hand?.held ? 0 : Math.min(1, (DAZE - daze) / 1.5, daze / 10) * (calm ? 0.7 : 0.85 + 0.15 * Math.sin(now * 0.9));
+      print.uniforms.haze.value = haze; print.uniforms.dot.value.set(1 / small.width, 1 / small.height);
+      print.uniforms.drift.value.set(calm ? 0 : Math.sin(now * 0.55) * 3 * haze, calm ? 0 : Math.sin(now * 0.37 + 1) * 1.1 * haze);
+    }
     renderer.setRenderTarget(small); renderer.render(away ? beyond!.scene : scene, eye);
     hand?.live(Math.min(dt, 0.1)); hand?.render(renderer, small.width, small.height);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
@@ -518,7 +531,7 @@ function enter(root: HTMLElement) {
     void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get drink() { return drink; }, get hand() { return hand; }, tries, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; }, get hand() { return hand; }, tries, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 
