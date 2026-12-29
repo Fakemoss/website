@@ -17,6 +17,8 @@ export const ROW = { left: 6.2, right: 7.8, from: 2, to: 9.6, cabins: 8, free: [
 export const BASIN = { x: 1.55, z: 1.75, radius: 0.62 };
 /** Les deux passages vers l'extérieur : la porte du club et le rideau violet. Les franchir ramène à la page précédente. */
 export const EXITS = [{ x: 5.1, width: 1.05, out: -1 }, { x: 4.85, width: 1.15, out: 1 }];
+/** L'affiche à lire, face à l'entrée, au bout de la rangée de droite : milieu, largeur, bas et haut. */
+export const NOTICE = { x: 6.66, z: ROW.from - 0.04, width: 0.66, low: 1.12, high: 1.96 };
 /** Muret et pilier entre le lavabo et les urinoirs. */
 export const STUB = { left: 0, right: 0.55, z: 3.45, thick: 0.18 };
 

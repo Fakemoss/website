@@ -3,9 +3,9 @@ import { navigate } from 'astro:transitions/client';
 import { Color, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { buildRoom, type Bowl, type Door } from './room-build';
-import { BLOCK, EXITS, EYE, ROOM, SPEAKERS, START, levels } from './room-map';
+import { BLOCK, EXITS, EYE, NOTICE, ROOM, SPEAKERS, START, levels } from './room-map';
 
-interface Config { tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string } }
+interface Config { tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string; read: string } }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
@@ -19,10 +19,10 @@ function enter(root: HTMLElement) {
   const $ = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!;
   const stop = new AbortController(), { signal } = stop;
   const [canvas, gate, clock, leave, hint, pad, stick, black] = [root.querySelector('canvas')!, $('gate'), $('clock'), $('leave'), $('hint'), $('pad'), $('stick'), $('black')];
-  const act = $<HTMLButtonElement>('act');
+  const [act, reader, sheet] = [$<HTMLButtonElement>('act'), $('reader'), $('sheet')];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowl: Bowl | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined;
-  let playing = false, over = false, left = config.minutes * 60;
+  let playing = false, over = false, reading = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
 
@@ -143,6 +143,11 @@ function enter(root: HTMLElement) {
   const keys = new Set<string>(), KEYS = { ahead: ['KeyW', 'ArrowUp'], behind: ['KeyS', 'ArrowDown'], west: ['KeyA'], east: ['KeyD'], turnWest: ['ArrowLeft'], turnEast: ['ArrowRight'] };
   const held = (names: string[]) => (names.some((n) => keys.has(n)) ? 1 : 0);
   addEventListener('keydown', (e) => {
+    if (reading) {
+      // les flèches font défiler l'affiche
+      if (e.key === 'Escape' || (!e.repeat && ['KeyE', 'Enter'].includes(e.code))) { e.preventDefault(); shut(); }
+      return;
+    }
     if (e.key === 'Escape') { if (playing) vanish(500); else if (!over) back(); return; }
     if (!playing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (['KeyE', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) touch(); return; }
@@ -153,7 +158,7 @@ function enter(root: HTMLElement) {
   const look = (dx: number, dy: number, k: number) => { me.turn += dx * k; me.tilt = Math.max(-1.1, Math.min(1.1, me.tilt - dy * k)); };
   const push = { id: -1, x: 0, y: 0, a: 0, b: 0 }, gaze = { id: -1, x: 0, y: 0 };
   const lock = () => { try { void (canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* on regarde en glissant */ } };
-  addEventListener('mousemove', (e) => { if (playing && document.pointerLockElement === canvas) look(Math.max(-150, Math.min(150, e.movementX)), Math.max(-150, Math.min(150, e.movementY)), 0.0024); }, { signal });
+  addEventListener('mousemove', (e) => { if (playing && !reading && document.pointerLockElement === canvas) look(Math.max(-150, Math.min(150, e.movementX)), Math.max(-150, Math.min(150, e.movementY)), 0.0024); }, { signal });
   const place = () => { stick.style.transform = `translate(${Math.round((push.a * 34) / 4) * 4}px, ${Math.round((push.b * 34) / 4) * 4}px)`; };
   canvas.addEventListener('pointerdown', (e) => {
     if (!playing) return;
@@ -206,7 +211,20 @@ function enter(root: HTMLElement) {
     }
   };
 
-  // --- Ce qu'on a devant soi : une porte ou la chasse ---
+  // --- Ce qu'on a devant soi : une porte, la chasse ou l'affiche ---
+  /** L'affiche s'ouvre en grand. On ne marche plus, mais le son et le temps continuent. */
+  const read = () => {
+    reading = true; reader.hidden = false; root.classList.add('reading');
+    keys.clear(); push.id = gaze.id = -1; push.a = push.b = 0; place();
+    document.exitPointerLock?.();
+    sheet.scrollTop = 0; sheet.focus({ preventScroll: true });
+  };
+  const shut = () => { reading = false; reader.hidden = true; root.classList.remove('reading'); };
+  reader.addEventListener('click', (e) => {
+    if (sheet.contains(e.target as Node)) return;
+    shut();
+    if (matchMedia('(pointer: fine)').matches) lock();
+  }, { signal });
   type Thing = { word: keyof Config['words']; door?: Door };
   let facing: Thing | undefined;
   const search = () => {
@@ -223,13 +241,15 @@ function enter(root: HTMLElement) {
       if (d.turn) aim(d.x + (d.out * Math.sin(a) * d.width) / 2, d.z + (d.along * Math.cos(a) * d.width) / 2, found);
     }
     if (bowl && !flush.length && (me.x - bowl.front) * bowl.out < 0 && me.z > bowl.z0 && me.z < bowl.z1) aim(bowl.x - bowl.out * 0.3, bowl.z, { word: 'flush' });
+    if (me.z < NOTICE.z) aim(NOTICE.x, NOTICE.z, { word: 'read' });
     const now = facing as Thing | undefined, word = now ? config.words[now.word] : '';
     act.classList.toggle('on', !!word);
     if (word && act.textContent !== word) { act.textContent = word; act.classList.toggle('dim', now!.word === 'locked'); }
   };
   const touch = () => {
-    if (!playing || !facing) return;
+    if (!playing || reading || !facing) return;
     if (facing.word === 'flush') pull();
+    else if (facing.word === 'read') read();
     else if (facing.door?.turn) facing.door.goal = facing.door.goal ? 0 : 1;
     else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
       const n = (tries.get(facing.door!) ?? 0) + 1;
