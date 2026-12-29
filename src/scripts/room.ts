@@ -367,7 +367,7 @@ function enter(root: HTMLElement) {
     const s = Math.max(0, Math.ceil(away ? stay : left)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (clock.textContent !== text) clock.textContent = text;
     const rest = away ? beyond!.dusk(age()) : Math.max(0, Math.min(1, left / FADE));
-    print.uniforms.light.value = rest ** 1.6;
+    print.uniforms.light.value = (rest * glow) ** 1.6;
     if (!away && !passing && left < FADE && master) master.gain.setTargetAtTime(rest, sound!.currentTime, 0.1);
     if (left <= 0 && !away && !passing) vanish(700);
     return dt;
@@ -380,10 +380,18 @@ function enter(root: HTMLElement) {
   }, { signal });
   const guard = setInterval(count, 500); // même si l'image est arrêtée, on sort à l'heure
   let frame = 0;
+  let glow = 0.4; // la pénombre de l'écran titre, puis la lumière monte
+  const opened = performance.now();
   const draw = () => {
     frame = requestAnimationFrame(draw);
     const dt = count();
+    if (!playing && !over) { // écran titre : on regarde la salle, à peine en mouvement
+      const t = calm ? 0 : (performance.now() - opened) / 1000;
+      Object.assign(me, { x: START.x + Math.sin(t * 0.21) * 0.12, z: START.z + 0.4 * (1 - Math.cos(t * 0.16)), turn: Math.sin(t * 0.13) * 0.2, tilt: 0 });
+      print.uniforms.light.value = glow ** 1.6;
+    }
     if (playing) {
+      glow = Math.min(1, glow + dt * 0.6);
       if (!passing) walk(Math.min(dt, 0.1));
       yieldTo(Math.min(dt, 0.1));
       swing(Math.min(dt, 0.1)); hear(); search();
@@ -402,13 +410,21 @@ function enter(root: HTMLElement) {
   yes.addEventListener('click', () => {
     if (playing || over) return;
     listen(); hear(true);
-    gate.hidden = true;
+    gate.inert = true; gate.classList.add('gone'); setTimeout(() => { gate.hidden = true; }, 650);
     for (const el of [clock, leave, hint, act]) el.hidden = false;
     pad.hidden = !matchMedia('(any-pointer: coarse)').matches;
     if (matchMedia('(pointer: fine)').matches) lock();
     last = performance.now(); playing = true;
   }, { signal });
-  void ready.then(() => { if (signal.aborted) return; yes.disabled = false; yes.focus({ preventScroll: true }); draw(); });
+  // le curseur suit la souris, le doigt et les flèches
+  const choices = [yes, root.querySelector<HTMLButtonElement>('[data-no]')!];
+  const pick = (which: HTMLButtonElement) => { for (const b of choices) b.classList.toggle('on', b === which); };
+  for (const b of choices) { b.addEventListener('focus', () => pick(b), { signal }); b.addEventListener('pointerenter', () => { if (!b.disabled) b.focus({ preventScroll: true }); }, { signal }); }
+  gate.addEventListener('keydown', (e) => {
+    if (!['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(e.code)) return;
+    e.preventDefault(); choices.find((b) => b !== document.activeElement && !b.disabled && !b.hidden)?.focus({ preventScroll: true });
+  }, { signal });
+  void ready.then(() => { if (signal.aborted) return; yes.disabled = false; yes.focus({ preventScroll: true }); pick(yes); draw(); });
 
   signal.addEventListener('abort', () => {
     cancelAnimationFrame(frame); clearInterval(guard);
