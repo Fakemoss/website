@@ -1,7 +1,8 @@
 // Le mot sous la porte aux chaussures. On toque trois fois : quelqu'un s'approche et glisse un papier, « Not here. Three doors down. »
 // La cabine d'à côté s'ouvre alors : une cigarette fume encore, un autre papier dit de fermer la porte. Des pas viennent, les chaussures s'arrêtent sous notre porte, on toque. Dehors, il n'y a personne.
 // Une seule fois par visite. Le regard est guidé vers le bas de la porte quand il s'y passe quelque chose, puis rendu.
-import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry, Sprite, SpriteMaterial } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TextureLoader } from 'three';
+import letter from '../assets/room/letter.png?url';
 import type { Door } from './room-build';
 import type { Body, Noise, Place, Spot } from './room-tasks';
 
@@ -40,15 +41,22 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
   const shoes = pair(feet.x, feet.z, feet.out), mine = pair(front + out * 0.09, mid, -out); // celles d'en face, puis celles qui viendront sous notre porte
   for (const m of mine) m.visible = false;
 
-  // --- Les deux papiers, pliés en deux : l'un glisse par terre, l'autre attend sur l'étagère ---
-  const slip = (x: number, y: number, z: number, turn: number) => {
-    const g = new BoxGeometry(0.15, 0.006, 0.105, 2, 1, 1).toNonIndexed(), at = g.attributes.position, n = g.attributes.normal, c: number[] = [];
-    for (let i = 0; i < at.count; i++) { if (at.getY(i) > 0 && at.getX(i) > 0.01) at.setY(i, 0.014); const l = light([x, y + 0.02, z], [0, 1, 0]), fold = n.getY(i) > 0.5 && Math.abs(at.getX(i)) < 0.01 ? 0.72 : 1; c.push(...[0.95, 0.93, 0.84].map((v, k) => v * (0.45 + l[k] * 0.8) * fold)); }
-    g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
-    const mesh = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })); mesh.position.set(x, y, z); mesh.rotation.y = turn; group.add(mesh); return mesh;
+  // --- Les deux papiers à lettres, pliés en deux, le bas du dessin dessus : l'un glisse par terre, l'autre attend sur l'étagère ---
+  const print = new TextureLoader().load(letter); print.colorSpace = SRGBColorSpace;
+  const slip = (x: number, y: number, z: number, turn: number, way: number) => { // `way` : vers où regarde celui qui lit
+    const p: number[] = [], uv: number[] = [], c: number[] = [], index: number[] = [], N = 8, l = light([x, y + 0.02, z], [0, 1, 0]);
+    for (const top of [0, 1]) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const u = i / N, v = j / N, from = 1 - v, rise = top * (0.002 + 0.011 * from ** 2.2 + 0.004 * from * Math.sin(u * 5 + 0.6)); // la feuille du dessus bâille
+      p.push(way * (v - 0.5) * 0.128, 0.002 + rise, -way * ((u - 0.5) * 0.17 + (1 - top) * 0.004)); uv.push(u, v / 2);
+      const shade = (top ? 0.92 + 0.1 * from : 0.7) * (v > 0.97 ? 0.8 : 1); c.push(...l.map((k) => Math.min(1.04, 0.5 + k * 0.6) * shade));
+    }
+    for (const top of [0, 1]) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = (top * (N + 1) + j) * (N + 1) + i, b = a + N + 1; index.push(a, a + 1, b, b, a + 1, b + 1); }
+    const g = new BufferGeometry(); g.setIndex(index); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
+    const mesh = new Mesh(g, new MeshBasicMaterial({ map: print, vertexColors: true, side: DoubleSide, alphaTest: 0.5 })), under = new Mesh(new PlaneGeometry(0.2, 0.24).rotateX(-Math.PI / 2), shadow); under.position.y = 0.001; mesh.add(under);
+    mesh.position.set(x, y, z); mesh.rotation.y = turn; group.add(mesh); return mesh;
   };
-  const lying = feet.x + feet.out * 0.4, first = slip(lying, 0.008, feet.z + 0.03, 0.5); first.visible = false;
-  const shelf = back + out * 0.12, second = slip(shelf, 1.055, mid - 0.03, 1.25); second.visible = false;
+  const lying = feet.x + feet.out * 0.4, first = slip(lying, 0.008, feet.z + 0.03, 0.5, -feet.out); first.visible = false;
+  const shelf = back + out * 0.12, second = slip(shelf, 1.052, mid - 0.09, 0.22, -out); second.visible = false;
 
   // --- La lampe au mur ; sa lumière sur les murs est calculée avec celle de la salle (`own`, dans room-build.ts) ---
   {
@@ -58,13 +66,41 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
     group.add(lamp, base, halo);
   }
 
-  // --- La cigarette, posée au bord de l'étagère, qui fume encore ---
-  const cigarette = new Group(); cigarette.position.set(back + out * 0.17, 1.062, mid + 0.17); cigarette.visible = false; group.add(cigarette);
-  const stick = (long: number, x: number, tint: string) => { const m = new Mesh(new CylinderGeometry(0.0075, 0.0075, long, 7).rotateZ(Math.PI / 2).translate(x, 0, 0), new MeshBasicMaterial({ color: tint })); cigarette.add(m); };
-  stick(0.05, 0, '#d9dcd2'); stick(0.026, -out * 0.038, '#b9793c'); stick(0.01, out * 0.029, '#ff6a2a'); cigarette.rotation.y = 0.35;
-  const ember = new Sprite(new SpriteMaterial({ map: puff, color: '#ff6a24', transparent: true, blending: AdditiveBlending, depthWrite: false }));
-  ember.scale.setScalar(0.07); ember.position.x = out * 0.03; cigarette.add(ember);
-  const smoke = Array.from({ length: 9 }, () => { const s = new Sprite(new SpriteMaterial({ map: puff, color: '#c9d8cf', transparent: true, opacity: 0, depthWrite: false })); cigarette.add(s); return s; });
+  // --- La cigarette, oubliée sur l'étagère : le filtre, le papier, le bord roussi, la braise, et une longue cendre qui n'est pas encore tombée ---
+  const cigarette = new Group(); cigarette.position.set(back + out * 0.15, 1.0605, mid + 0.1); cigarette.rotation.y = out * 0.3; cigarette.visible = false; group.add(cigarette);
+  {
+    const p: number[] = [], c: number[] = [], AROUND = 10, R = 0.0085, grit = (n: number) => { const v = Math.sin(n * 91.7) * 4375.5; return v - Math.floor(v); };
+    // des anneaux, du filtre à la cendre : [où, rayon, couleur, chute]
+    const rings: [number, number, string, number][] = [[-0.074, R * 0.86, '#cbb694', 0], [-0.0735, R, '#c98a4a', 0], [-0.067, R, '#bd7a3b', 0], [-0.061, R, '#cd8f4f', 0], [-0.054, R, '#bd7a3b', 0], [-0.0482, R, '#c98a4a', 0], [-0.048, R * 1.02, '#d9b45a', 0], [-0.0445, R * 1.02, '#d9b45a', 0], [-0.0443, R, '#f1efe6', 0],
+      [-0.012, R, '#ebe9df', 0], [0.006, R, '#f3f1e8', 0], [0.022, R, '#e9e4d6', 0], [0.026, R * 0.98, '#8d6a48', 0], [0.0285, R * 0.95, '#2b1d18', 0], [0.0305, R * 0.93, '#ff7a2e', 0], [0.034, R * 0.9, '#e2461a', 0], [0.0365, R * 0.92, '#6d625c', 0], [0.044, R * 0.88, '#a7a7a1', 0.0006], [0.052, R * 0.84, '#8b8b86', 0.0016], [0.06, R * 0.7, '#b4b4ad', 0.003], [0.064, R * 0.3, '#93938d', 0.004]];
+    const spot = (i: number, k: number) => { const [at, r, , fall] = rings[i], a = (k / AROUND) * Math.PI * 2, rough = i > 15 ? 0.82 + 0.3 * grit(i * 13 + (k % AROUND)) : 1; return [at, Math.sin(a) * r * rough - fall, Math.cos(a) * r * rough]; };
+    const l = light([back + out * 0.15, 1.08, mid + 0.1], [0, 1, 0]);
+    for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < AROUND; k++) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]) {
+      const up = Math.sin(((k + b) / AROUND) * Math.PI * 2), hot = i + a === 14 || i + a === 15, tint = new Color(rings[i + a][2]).toArray(), speck = i + a < 6 && grit(i * 7 + k * 3) > 0.7 ? 0.72 : i + a > 15 ? 0.72 + 0.5 * grit(i * 5 + k) : 1;
+      p.push(...spot(i + a, k + b)); c.push(...tint.map((v, n) => v * (hot ? 1.5 : Math.min(1.1, 0.35 + l[n] * 0.55) * (0.72 + 0.34 * up) * speck)));
+    }
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
+    const stick = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })), under = new Mesh(new PlaneGeometry(0.19, 0.045).rotateX(-Math.PI / 2), shadow); under.position.y = -0.0078; stick.rotation.y = -Math.PI / 2; stick.add(under); cigarette.add(stick); // couchée en travers, la braise à gauche
+    for (let i = 0; i < 6; i++) { const m = new Mesh(new BoxGeometry(0.003, 0.0015, 0.004), new MeshBasicMaterial({ color: i % 2 ? '#8f8f89' : '#6d6d68' })); m.position.set((grit(i) - 0.5) * 0.04, -0.0075, 0.045 + grit(i + 9) * 0.035); m.rotation.y = i; cigarette.add(m); }
+  }
+  const TIP = 0.033, ember = new Sprite(new SpriteMaterial({ map: puff, color: '#ff6a24', transparent: true, blending: AdditiveBlending, depthWrite: false }));
+  ember.scale.setScalar(0.055); ember.position.set(out * 0.004, 0.002, TIP); cigarette.add(ember);
+  // la fumée : deux filets qui montent droit, puis s'enroulent et se défont
+  const LONG = 40, smoke = [0, 1].map((k) => {
+    const g = new BufferGeometry(), index: number[] = [];
+    g.setAttribute('position', new BufferAttribute(new Float32Array(LONG * 9), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(LONG * 12), 4));
+    for (let i = 0; i + 1 < LONG; i++) for (const e of [0, 1]) { const a = i * 3 + e; index.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
+    g.setIndex(index); const m = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide })); m.frustumCulled = false; cigarette.add(m); return { m, k };
+  });
+  const drift = (time: number, strength: number) => smoke.forEach(({ m, k }) => {
+    const at = m.geometry.attributes.position, c = m.geometry.attributes.color;
+    for (let i = 0; i < LONG; i++) {
+      const u = i / (LONG - 1), s = time * 0.9 - u * 5.2, bend = u ** 1.5, z = TIP + bend * (0.05 * Math.sin(s + k * 1.9) + 0.03 * Math.sin(s * 1.9 + k * 4)) + (k ? 0.012 : -0.006) * bend, x = out * bend * 0.03 * Math.cos(s * 0.8 + k);
+      const wide = 0.0035 + 0.03 * u ** 1.3 * (0.55 + 0.45 * Math.sin(s * 1.4 + k * 2.4)), a = strength * (k ? 0.34 : 0.55) * Math.min(1, u * 14) * (1 - u) ** 1.2 * (0.8 + 0.2 * Math.sin(s * 2.3 + k));
+      for (const e of [-1, 0, 1]) { const n = i * 3 + e + 1; at.setXYZ(n, x, 0.006 + u * 0.62, z + e * wide); c.setXYZW(n, 0.72, 0.82, 0.76, e ? 0 : a); }
+    }
+    at.needsUpdate = c.needsUpdate = true;
+  });
 
   // --- Où l'on en est ---
   let taps = 0, t = -1, v = -1, near = false, away = false, walk = 9, picked = false, told = false, over = false, dip = 0, lit = 1, burn = 1, ashore = 0, gone = -1;
@@ -141,7 +177,7 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
       if (cigarette.visible) {
         if (over) burn = Math.max(0, burn - dt / 12);
         ember.material.opacity = burn * (0.75 + (calm ? 0 : 0.25 * Math.sin(time * 1.7)));
-        smoke.forEach((s, i) => { const u = calm ? (i + 0.5) / smoke.length : (time * 0.16 + i / smoke.length) % 1; s.position.set(out * 0.03 + Math.sin(u * 7 + (calm ? 0 : time * 0.6)) * 0.035 * u, 0.02 + u * 0.75, Math.cos(u * 5 + (calm ? 0 : time * 0.4)) * 0.03 * u); s.scale.setScalar(0.025 + u * 0.13); s.material.opacity = burn * 0.5 * Math.min(1, u * 8) * (1 - u) ** 1.3; });
+drift(calm ? 2 : time, burn);
       }
       // --- La porte fermée : quelqu'un vient ---
       if (told && !over && v < 0 && free && inside(me) && !to.open && !to.goal) v = 0;

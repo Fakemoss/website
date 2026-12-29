@@ -6,6 +6,7 @@ import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import type { Altar } from './room-altar';
 import type { Visit } from './room-visit';
+import letter from '../assets/room/letter.png?url';
 import { type Finale, SPOT } from './room-finale';
 import { type Dog, buildDog } from './room-dog';
 import type { Drink } from './room-traces';
@@ -329,6 +330,18 @@ function enter(root: HTMLElement) {
   };
 
   // --- Ce qu'on a devant soi : une porte, la chasse ou l'affiche ---
+  /** Les deux mots de la porte aux chaussures : écrits au feutre sur le papier à lettres, en pixels comme lui. */
+  const written = async (sheet: HTMLCanvasElement) => {
+    const pen = sheet.getContext('2d')!, paper = new Image(), lines = sheet.nextElementSibling!.textContent!.trim().split('\n'); paper.src = letter;
+    await Promise.all([paper.decode(), document.fonts.load('30px "Gochi Hand"')]); if (signal.aborted) return;
+    const face = (size: number) => { pen.font = `${size}px "Gochi Hand"`; }; face(30);
+    const size = Math.min(38, (30 * 192) / Math.max(...lines.map((l) => pen.measureText(l).width))), step = size * 1.12;
+    face(size); pen.fillStyle = '#3a2fa0'; pen.textAlign = 'center'; pen.textBaseline = 'middle';
+    pen.translate(120, 128); pen.rotate(-0.035); lines.forEach((l, i) => pen.fillText(l, i ? 3 : -2, (i - (lines.length - 1) / 2) * step)); pen.resetTransform();
+    const ink = pen.getImageData(0, 0, 240, 360); for (let i = 3; i < ink.data.length; i += 4) ink.data[i] = ink.data[i] > 170 ? 255 : ink.data[i] > 80 ? 130 : 0; // des bords nets
+    pen.putImageData(ink, 0, 0); pen.globalCompositeOperation = 'destination-over'; pen.drawImage(paper, 0, 0);
+  };
+  root.querySelectorAll<HTMLCanvasElement>('[data-letter]').forEach((sheet) => void written(sheet).catch(() => sheet.closest('.room-slip')?.classList.add('plain')));
   /** L'affiche, ou le papier de la chaîne, s'ouvre en grand. On ne marche plus, mais le son et le temps continuent. */
   let open = '';
   const read = (which: string) => {
