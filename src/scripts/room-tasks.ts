@@ -1,18 +1,18 @@
 // Les tâches secrètes des toilettes : nettoyer la cabine taguée ou en rajouter, s'asseoir dans une autre. Rien ne les annonce, seuls de petits mots apparaissent de près.
 // Quand tout est fait, toutes les chasses partent et les portes verrouillées s'entrouvrent (`finale`).
-import { AdditiveBlending, BufferAttribute, type BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, Quaternion, RingGeometry, SRGBColorSpace, Scene, SphereGeometry, SplineCurve, Vector2, Vector3 } from 'three';
+import { BufferAttribute, type BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, Quaternion, RingGeometry, SRGBColorSpace, SphereGeometry, SplineCurve, Vector2, Vector3 } from 'three';
 import type { Bowl, Door } from './room-build';
 import { buildPig } from './room-pig';
-import { BASIN, BLOCK, ROW, TAPS } from './room-map';
+import { BASIN, TAPS } from './room-map';
 
 type V = [number, number, number];
 /** Une cabine : sa façade, son fond, vers où elle s'ouvre, son milieu et ses cloisons. */
 export interface Place { front: number; back: number; out: number; mid: number; z0: number; z1: number }
-export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder';
+export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz';
 export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'lock' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink';
 export interface Spot { word: TaskWord; x: number; z: number; act: () => void }
 export interface Body { x: number; z: number; turn: number; tilt: number }
-interface Kit { group: Group; light: (at: V, normal: V) => V; mess: Place; seat: Place; bowl: Bowl; stalls: Bowl[]; doors: Door[]; neons: Mesh<BufferGeometry, MeshBasicMaterial>[] }
+interface Kit { group: Group; light: (at: V, normal: V) => V; mess: Place; seat: Place; bowl: Bowl; stalls: Bowl[]; doors: Door[] }
 
 const soft = (u: number) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
 
@@ -81,7 +81,7 @@ const makeTag = (text: string, seed: number, shade: V) => {
   };
 };
 
-export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors, neons }: Kit) => {
+export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Kit) => {
   /** Assigné par room.ts : les bruits, la chasse, et si la vue est trouble. */
   const hooks = { noise: (_: Noise): (() => void) => () => {}, flush: (_: number) => {}, dizzy: () => false, candles: () => false, phone: () => false };
   const inside = (p: Place, me: Body) => (me.x - p.front) * p.out < 0 && me.z > p.z0 && me.z < p.z1;
@@ -212,65 +212,17 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors, neon
     drops.forEach((drop, i) => { const u = (time * 2.6 + i * 0.37) % 1, way = i * 2.4 + Math.floor(time * 2.6 + i * 0.37), far = 0.03 + u * 0.075; drop.visible = run > 0.5 && !calm; drop.position.set(Math.sin(way) * far, 0.01 + Math.sin(Math.PI * u) * (0.03 + (i % 3) * 0.014), Math.cos(way) * far); });
   };
 
-  // --- Les trois choses à faire, dans n'importe quel ordre : s'enfermer et tirer la chasse, souffler les bougies, déverrouiller le téléphone. Le compteur sous la montre les suit. ---
-  const quest = { seat: false, candles: false, phone: false };
-  // --- La fin, une seule fois : les chasses, la lumière qui vacille, les portes verrouillées qui s'entrouvrent puis claquent. À la dernière, le noir : deux néons restent, puis les autres reviennent un par un. ---
-  const ajar = doors.filter((d) => d.ajar && !d.taken), BLACK = 5.1, HOLD = 1.35, EACH = 0.3;
-  const kept = [2, 1], others = neons.map((_, i) => i).filter((i) => !kept.includes(i)), END = BLACK + HOLD + others.length * EACH + 0.8;
-  const tubes = neons.map((m) => m.material.color.clone()), shut = ajar.map((_, i) => BLACK - 0.12 - 1.9 * ((ajar.length - 1 - i) / Math.max(1, ajar.length - 1)) ** 1.3), slammed = new Set<number>();
-  // les deux néons qui restent, redessinés dans le noir, avec leur halo et un peu de lumière au sol
-  const lamps = new Scene(), glows: MeshBasicMaterial[] = [];
-  {
-    const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), pen = c.getContext('2d')!, round = pen.createRadialGradient(32, 32, 0, 32, 32, 32);
-    [[0, 1], [0.25, 0.5], [0.6, 0.12], [1, 0]].forEach(([at, k]) => round.addColorStop(at, `rgba(255,255,255,${k})`)); pen.fillStyle = round; pen.fillRect(0, 0, 64, 64);
-    const map = new CanvasTexture(c), whole = new Group(); whole.scale.z = -1; lamps.add(whole);
-    for (const i of kept) {
-      const { x, y, z } = neons[i].position, tube = new Mesh(neons[i].geometry, new MeshBasicMaterial({ color: '#eafff6', transparent: true })); tube.rotation.x = Math.PI / 2; tube.position.set(x, y, z);
-      const flat = (wide: number, long: number, high: number, color: string) => { const m = new Mesh(new PlaneGeometry(wide, long).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map, color, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide })); m.position.set(x, high, z); return m; };
-      const floor = flat(2.4, 3.6, 0.02, '#2c5a48'), ceiling = flat(2, 3, y + 0.25, '#4f8f78');
-      const halo = new Mesh(new PlaneGeometry(0.9, 0.9), new MeshBasicMaterial({ map, color: '#6fae98', transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide })); halo.position.set(x, y, z);
-      whole.add(floor, ceiling, halo, tube); for (const m of [tube, floor, ceiling, halo]) glows.push(m.material);
-    }
-  }
-  let [ready, final] = [0, -1];
-  const finale = (dt: number, me: Body, free: boolean, calm: boolean) => {
-    quest.seat = relieved; quest.candles ||= hooks.candles(); quest.phone ||= hooks.phone();
-    if (final < 0) {
-      if (!quest.seat || !quest.candles || !quest.phone) return;
-      const out = me.z < BLOCK.from - 0.2 ? me.z > 0.6 : me.x > BLOCK.right + 0.5 && me.x < ROW.left - 0.35; // dans le couloir ou à l'entrée, pour voir les portes
-      ready = free && out ? ready + dt : 0;
-      if (ready < 1.6) return;
-      final = 0; hooks.flush(0);
-    }
-    if (final > END) return;
-    final = Math.min(END + 0.01, final + dt);
-    ajar.forEach((d, i) => {
-      const k = soft((final - 0.7 - i * 0.22) / (calm ? 1.6 : 0.8)) * (1 - (calm ? soft((final - shut[i] + 0.6) / 1.2) : Math.min(1, Math.max(0, (final - shut[i]) / 0.12)) ** 2));
-      if (d.open !== k * 0.42) d.ajar!(k * 0.42);
-      if (!calm && !slammed.has(i) && final >= shut[i] + 0.1) { slammed.add(i); hooks.noise('slam'); }
-    });
-    // la part de lumière de chaque néon : 0 dans le noir
-    const power = (i: number) => {
-      if (kept.includes(i)) return 1;
-      const back = BLACK + HOLD + others.indexOf(i) * EACH;
-      return calm ? 1 - soft((final - BLACK + 1) / 1.2) + soft((final - back) / 1.2) : final < BLACK ? 1 : soft((final - back) / 0.16);
-    };
-    neons.forEach((m, i) => m.material.color.copy(tubes[i]).multiplyScalar(Math.min(1, 0.04 + 0.96 * power(i))));
-    const on = others.reduce((sum, i) => sum + Math.min(1, power(i)), 0) / Math.max(1, others.length);
-    const shake = calm || final >= BLACK ? 0 : (0.42 + 0.3 * (final / BLACK)) * Math.max(0, Math.sin(final * 7.4) * Math.sin(final * 2.9 + 1)); // moins de trois éclats par seconde
-    self.dim = 1 - shake; self.dark = Math.max(0, 1 - on);
-  };
+  // --- Les trois choses à faire : s'enfermer et tirer la chasse, déverrouiller le téléphone, dans l'ordre qu'on veut ; puis souffler les bougies, qui lancent la fin (room-finale.ts). `met` : on a déjà vu la personne de dos. ---
+  const quest = { seat: false, candles: false, phone: false, met: false };
 
   const self = {
-    hooks, dim: 1, dark: 0, lamps, glow: (k: number) => { for (const m of glows) m.opacity = k; }, sit, door, quest,
-    /** La fin est passée : tout est revenu à la normale. */
-    get over() { return final > END; },
+    hooks, sit, door, quest,
     get still() { return sit.on || peek > 0 || !!glide || !!pee.at || wash.t >= 0; },
     get pig() { return pig.since; },
     get rinsing() { return wash.t; },
     get gulping() { return wash.drink && wash.t > 0.9; },
     get pouring() { return pee.at ? pee.t : -1; },
-    get state() { return { level, dirty, letters, cared, relieved, final, locked: !!door.bolt }; },
+    get state() { return { level, dirty, letters, cared, relieved, locked: !!door.bolt }; },
     /** Enfermé : la porte ne propose « Open » qu'une fois la chasse tirée. */
     shut: (d: Door, me: Body) => d === door && inside(seat, me) && !door.goal && (!relieved || door.open > 0),
     /** Ce qu'on peut faire d'ici. */
@@ -351,7 +303,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors, neon
       }
       pig.live(dt, me, calm);
       if (pig.since > 1.5 && !met) { met = true; hooks.noise('grunt'); } // il ne grogne qu'une fois, en sortant
-      finale(dt, me, free, calm);
+      quest.seat = relieved; quest.candles ||= hooks.candles(); quest.phone ||= hooks.phone();
     }
   };
   return self;

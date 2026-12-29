@@ -4,13 +4,14 @@ import { type Altar, buildAltar } from './room-altar';
 import { GUEST } from './room-guest';
 import { type Place, buildTasks } from './room-tasks';
 import { buildKiss } from './room-kiss';
+import { buildFinale } from './room-finale';
 import { buildTraces } from './room-traces';
 import { AISLE, BASIN, BLOCK, CLUB, CURTAIN, EYE, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
-/** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée ; `ajar` l'entrouvre à la fin des tâches, sauf si elle est occupée (`taken`). `bolt` : le verrou qu'on a mis. */
-export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean; slam?: boolean }
+/** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée ; `ajar` l'entrouvre à la fin des tâches, sauf si elle est occupée (`taken`). `bolt` : le verrou qu'on a mis. `later` : elle ne s'ouvre plus tant que le reste n'est pas fait. */
+export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean; later?: boolean; slam?: boolean }
 /** Le téléphone posé près du papier : `gone` passe à vrai quand on a pris la ligne. `held` : on le prend en main ; `grip` : 0 sur l'étagère, 1 devant les yeux ; `hidden` : l'écran dessiné l'a remplacé.
  *  `view` : la hauteur des yeux, le champ, puis la taille et le décalage de l'écran dessiné, en parts de l'image. `landed` : il vient de se reposer. */
 export interface Phone { grip: number; hidden?: boolean; view?: { eye: number; fov: number; tall: number; low: number }; landed?: () => void; x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean; free?: boolean; held?: boolean }
@@ -506,10 +507,16 @@ export function buildRoom(image: HTMLImageElement) {
     const ritual = altar = buildAltar({ group, light, photo: map.image as HTMLCanvasElement, door, back: x - out * 0.76, out, mid: (door.z0 + door.z1) / 2, z0: door.z0, z1: door.z1 });
     holder.visible = false; // on ne la découvre qu'en ouvrant la porte
     moves.push((time, dt, me, calm) => {
-      if (gone) return ritual.live(time, dt, calm);
+      if (gone) {
+        // elle reste fermée jusqu'à ce que les deux autres choses soient faites
+        const wait = !!tasks && !(tasks.quest.seat && tasks.quest.phone);
+        if (door.later && !wait) tasks?.hooks.noise('lock');
+        door.later = wait;
+        return ritual.live(time, dt, calm);
+      }
       const inside = (me.x - door.x) * out < 0 && me.z > door.z0 && me.z < door.z1;
       met ||= door.open > 0.6;
-      if (met && !door.open && !inside) { gone = true; holder.visible = false; ritual.show(); walls.splice(walls.indexOf(wall), 1); return; }
+      if (met && !door.open && !inside) { gone = true; holder.visible = false; ritual.show(); if (tasks) tasks.quest.met = true; walls.splice(walls.indexOf(wall), 1); return; }
       holder.visible = door.open > 0 || inside;
       if (calm) return;
       whole.rotation.z = Math.sin(time * 0.7) * 0.007; whole.scale.y = 1 + Math.sin(time * 1.5) * 0.0025; top.rotation.x = Math.sin(time * 0.43) * 0.035; top.rotation.z = Math.sin(time * 0.31 + 1) * 0.02;
@@ -548,8 +555,7 @@ export function buildRoom(image: HTMLImageElement) {
       const [dx, dz] = [CURTAIN.x - me.x, D - me.z], off = Math.atan2(dx, dz) - me.turn;
       const looking = dz > 1.8 && dz < 7.2 && me.x > BLOCK.right && me.x < ROW.left && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.35;
       stare = looking ? stare + dt : 0;
-      const ending = tasks && !tasks.over && tasks.quest.seat && tasks.quest.candles && tasks.quest.phone; // la fin approche ou joue : l'orage attend
-      if (since > 15 && stare > 0.6 && !ending) t = 0;
+      if (since > 15 && stare > 0.6 && !tasks?.quest.candles) t = 0; // plus d'orage une fois la fin lancée
     });
   }
   // Les chaussures sous une porte verrouillée : quand on approche, elles reculent, un pas après l'autre, et reviennent quand on est loin.
@@ -626,8 +632,9 @@ export function buildRoom(image: HTMLImageElement) {
       color.needsUpdate = true;
     };
   }
-  const tasks = mess && seat ? buildTasks({ group, light, neons, mess, seat, bowl: basins.find((b) => b.z === seat!.mid)!, stalls, doors }) : undefined;
+  const tasks = mess && seat ? buildTasks({ group, light, mess, seat, bowl: basins.find((b) => b.z === seat!.mid)!, stalls, doors }) : undefined;
   group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
   if (drink) moves.push((_, dt, me, calm) => drink.live(dt, me, calm));
-  return { group, walls, doors, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  const finale = tasks && buildFinale({ neons, doors });
+  return { group, walls, doors, finale, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }
