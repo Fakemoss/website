@@ -3,12 +3,13 @@
 import Base from '../../../layouts/Base.astro';
 import '../../../styles/pixel.css';
 import image from '../../../assets/room/room.png?url';
+import buried from '../../../assets/room/buried.jpg?url';
 import { audio, getSite } from '../../../lib/content';
 const { room } = await getSite();
 const back = '/work/one-night-only/';
 ---
 <Base title="One Night Only" noindex bare>
-  <div class="rest room" data-room={JSON.stringify({ tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), words: room.words, error: room.error })}>
+  <div class="rest room" data-room={JSON.stringify({ tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, words: room.words, error: room.error })}>
     <h1 class="sr">One Night Only</h1>
     <canvas role="img" aria-label={room.alt}></canvas>
     <section class="room-reader" data-reader role="dialog" hidden>
@@ -106,6 +107,7 @@ const back = '/work/one-night-only/';
   .room-shut { min-width: 88px; min-height: 48px; color: #eef2e6; font: inherit; font-size: 26px; text-shadow: 2px 2px 0 #0b1f15; }
   .room-shut:hover { color: #fff; }
   .room.reading :is(.room-act, .room-pad, .room-hint) { visibility: hidden; }
+  .room.beyond .room-pad { filter: grayscale(1) brightness(0.75); }
   .by-touch { display: none; }
   .room-pad { position: absolute; left: calc(26px + env(safe-area-inset-left)); bottom: calc(34px + env(safe-area-inset-bottom)); width: 116px; height: 116px; pointer-events: none; opacity: 0.6; background: #eef2e6; clip-path: polygon(32px 0, 84px 0, 84px 4px, 100px 4px, 100px 16px, 112px 16px, 112px 32px, 116px 32px, 116px 84px, 112px 84px, 112px 100px, 100px 100px, 100px 112px, 84px 112px, 84px 116px, 32px 116px, 32px 112px, 16px 112px, 16px 100px, 4px 100px, 4px 84px, 0 84px, 0 32px, 4px 32px, 4px 16px, 16px 16px, 16px 4px, 32px 4px); }
   .room-pad::before { content: ''; position: absolute; inset: 4px; background: #14432c; clip-path: polygon(29px 0, 79px 0, 79px 4px, 95px 4px, 95px 13px, 104px 13px, 104px 29px, 108px 29px, 108px 79px, 104px 79px, 104px 95px, 95px 95px, 95px 104px, 79px 104px, 79px 108px, 29px 108px, 29px 104px, 13px 104px, 13px 95px, 4px 95px, 4px 79px, 0 79px, 0 29px, 4px 29px, 4px 13px, 13px 13px, 13px 4px, 29px 4px); }

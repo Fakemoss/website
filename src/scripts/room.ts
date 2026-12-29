@@ -2,11 +2,11 @@
 import { navigate } from 'astro:transitions/client';
 import { Color, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { ARRIVAL, buildBeyond } from './room-beyond';
+import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import { BLOCK, EXITS, EYE, NOTE, NOTICE, ROOM, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } }
+interface Config { beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
@@ -139,25 +139,24 @@ function enter(root: HTMLElement) {
   scene.add(mirror);
   const flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1), screen = new Scene();
   const print = new ShaderMaterial({
-    uniforms: { map: { value: small.texture }, light: { value: 1 } },
+    uniforms: { map: { value: small.texture }, light: { value: 1 }, steps: { value: 22 } },
     vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: `varying vec2 at; uniform sampler2D map; uniform float light;
+    fragmentShader: `varying vec2 at; uniform sampler2D map; uniform float light, steps;
       float bayer(vec2 p) { vec2 a = mod(p, 2.), b = mod(floor(p / 2.), 2.); return (4. * (a.x + a.y * 2. - a.x * a.y * 3. + a.y * a.x * 0.) + (b.x + b.y * 2. - b.x * b.y * 3.)) / 16.; }
       void main() {
         vec3 c = texture2D(map, at).rgb * light;
         c = pow(clamp(c, 0., 1.), vec3(1. / 2.2));
-        gl_FragColor = vec4(floor(c * 22. + bayer(gl_FragCoord.xy) * .9 + .1) / 22., 1.);
+        gl_FragColor = vec4(floor(c * steps + bayer(gl_FragCoord.xy) * .9 + .1) / steps, 1.);
       }`
   });
   screen.add(new Mesh(new PlaneGeometry(2, 2), print));
   const fit = () => {
-    const [w, h] = [innerWidth, innerHeight], k = LINES / Math.min(w, h), [a, b] = [Math.round(w * k), Math.round(h * k)];
+    const [w, h] = [innerWidth, innerHeight], k = (away ? LINES * 1.7 : LINES) / Math.min(w, h) /* plus fin dans l'autre salle : la sculpture le mérite */, [a, b] = [Math.round(w * k), Math.round(h * k)];
     renderer.setSize(a, b, false); small.setSize(a, b);
     eye.aspect = w / h; eye.fov = w > h ? 68 : 84; eye.updateProjectionMatrix();
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const beyond = buildBeyond();
   const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, live } = room); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
@@ -206,7 +205,8 @@ function enter(root: HTMLElement) {
 
   /** Repousse le corps hors des murs, et le laisse glisser le long. */
   const collide = () => {
-    for (let pass = 0; pass < 3; pass++) for (const w of away ? beyond.walls : walls) {
+    if (away) return keep(me);
+    for (let pass = 0; pass < 3; pass++) for (const w of walls) {
       const [cx, cz] = [Math.max(w.x0, Math.min(me.x, w.x1)), Math.max(w.z0, Math.min(me.z, w.z1))], [dx, dz] = [me.x - cx, me.z - cz], far = Math.hypot(dx, dz);
       if (far >= BODY) continue;
       if (far > 1e-6) { me.x = cx + (dx / far) * BODY; me.z = cz + (dz / far) * BODY; continue; }
@@ -291,19 +291,39 @@ function enter(root: HTMLElement) {
   const speed = { ahead: 0, east: 0 };
   // --- La porte secrète. Chaque coup la fait céder un peu ; dès qu'on s'arrête, elle se referme. Là-bas, le temps de la pièce s'arrête. ---
   let secret = { give: 0, jolt: 0 }, strain = 0, since = 9;
+  // L'autre pièce n'est chargée qu'au premier coup. On y reste le temps de son extrait sonore.
+  let beyond: ReturnType<typeof buildBeyond> | undefined, matter: HTMLImageElement | undefined, trailer: { audio: HTMLAudioElement; gain: GainNode } | undefined, stay = 0, coming: Promise<void> | undefined;
+  const summon = () => coming ??= (async () => {
+    const view = Object.assign(new Image(), { src: config.beyond.image });
+    if (config.beyond.audio && sound) {
+      const audio = Object.assign(new Audio(config.beyond.audio), { preload: 'auto' }), gain = sound.createGain();
+      gain.gain.value = 0; sound.createMediaElementSource(audio).connect(gain).connect(master!); trailer = { audio, gain };
+    }
+    await view.decode(); matter = view;
+  })().catch(() => { coming = undefined; });
   const pass = () => {
     passing = true; black.style.transitionDuration = '450ms'; black.classList.add('on');
-    setTimeout(() => {
+    if (away) trailer?.gain.gain.setTargetAtTime(0, sound!.currentTime, 0.15);
+    else if (trailer) { trailer.gain.gain.cancelScheduledValues(0); trailer.gain.gain.value = 0; void trailer.audio.play().catch(() => {}); } // lancé dans le geste, sinon l'iPhone refuse
+    setTimeout(async () => {
+      if (!away) { await summon(); if (matter && !beyond) beyond = buildBeyond(matter); } // construite dans le noir : rien ne saccade
       if (over || signal.aborted) return;
-      away = !away; strain = secret.give = secret.jolt = 0;
+      if (away && left <= 0) return vanish(0); // les cinq minutes sont passées pendant ce temps : retour au site
+      away = !away && !!beyond; strain = secret.give = secret.jolt = 0;
       Object.assign(me, away ? ARRIVAL : { x: SECRET.x + 0.45, z: SECRET.z, turn: Math.PI / 2 }, { tilt: 0 });
       speed.ahead = speed.east = 0; keys.clear(); push.id = gaze.id = -1; push.a = push.b = 0; place();
-      clock.hidden = away; hear(true);
-      if (away) master?.gain.setTargetAtTime(1, sound!.currentTime, 0.1); // même si l'on part dans les dernières secondes
+      hear(true); hint.classList.add('off'); root.classList.toggle('beyond', away);
+      eye.near = away ? 0.12 : 0.05; fit();
+      if (away) {
+        master?.gain.setTargetAtTime(1, sound!.currentTime, 0.1); // même si l'on part dans les dernières secondes
+        stay = trailer?.audio.duration || 60;
+        if (trailer) { trailer.audio.currentTime = 0; trailer.gain.gain.setTargetAtTime(1, sound!.currentTime, 0.05); }
+      } else trailer?.audio.pause();
       setTimeout(() => { if (over) return; passing = false; black.style.transitionDuration = '900ms'; black.classList.remove('on'); }, 250);
     }, 620);
   };
   const force = () => {
+    void summon();
     strain = Math.min(1, strain + 0.17); since = 0; secret.jolt = 1;
     act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
     crack(strain);
@@ -339,19 +359,20 @@ function enter(root: HTMLElement) {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
     if (!playing || document.hidden) return 0;
-    if (!away && !passing) left -= dt;
-    const s = Math.max(0, Math.ceil(left)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    left -= dt; // les cinq minutes continuent, même de l'autre côté
+    if (away && !passing) { stay -= dt; if (stay <= 0) pass(); }
+    const s = Math.max(0, Math.ceil(away ? stay : left)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (clock.textContent !== text) clock.textContent = text;
-    const rest = away ? 1 : Math.max(0, Math.min(1, left / FADE));
+    const rest = away ? Math.max(0, Math.min(1, stay / 2.5)) : Math.max(0, Math.min(1, left / FADE));
     print.uniforms.light.value = rest ** 1.6;
-    if (left < FADE && master) master.gain.setTargetAtTime(rest, sound!.currentTime, 0.1);
-    if (left <= 0) vanish(700);
+    if (!away && !passing && left < FADE && master) master.gain.setTargetAtTime(rest, sound!.currentTime, 0.1);
+    if (left <= 0 && !away && !passing) vanish(700);
     return dt;
   };
   document.addEventListener('visibilitychange', () => {
     last = performance.now(); keys.clear();
     if (!playing) return;
-    for (const { audio } of voices.filter(Boolean)) if (document.hidden) audio.pause(); else void audio.play().catch(() => {});
+    for (const { audio } of [...voices.filter(Boolean), ...(away && trailer ? [trailer] : [])]) if (document.hidden) audio.pause(); else void audio.play().catch(() => {});
     if (document.hidden) void sound?.suspend(); else void sound?.resume();
   }, { signal });
   const guard = setInterval(count, 500); // même si l'image est arrêtée, on sort à l'heure
@@ -365,11 +386,12 @@ function enter(root: HTMLElement) {
       swing(Math.min(dt, 0.1)); hear(); search();
       if (flush.length) { flush.time += dt; if (flush.time >= flush.length) flush.length = 0; at?.swirl(flush.length ? flush.time / flush.length : 1, flush.time); }
     }
-    eye.position.set(me.x, EYE + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
+    eye.position.set(me.x, EYE + (away ? STEP : 0) + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
     eye.rotation.set(me.tilt, -me.turn, 0);
-    if (!away) live?.(performance.now() / 1000, dt, me, calm);
+    if (away) beyond!.live(performance.now() / 1000, calm, me); else live?.(performance.now() / 1000, dt, me, calm);
     mirror.visible = me.z < BLOCK.from;
-    renderer.setRenderTarget(small); renderer.render(away ? beyond.scene : scene, eye);
+    print.uniforms.steps.value = away ? 46 : 22; // plus de nuances dans le noir
+    renderer.setRenderTarget(small); renderer.render(away ? beyond!.scene : scene, eye);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
   };
 
@@ -388,11 +410,11 @@ function enter(root: HTMLElement) {
   signal.addEventListener('abort', () => {
     cancelAnimationFrame(frame); clearInterval(guard);
     document.exitPointerLock?.();
-    for (const { audio } of voices.filter(Boolean)) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    for (const { audio } of [...voices.filter(Boolean), ...(trailer ? [trailer] : [])]) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
     void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, flush, tries, facing: () => facing?.word, away: () => away, strain: () => strain, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, flush, tries, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 

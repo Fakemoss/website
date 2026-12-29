@@ -1,5 +1,5 @@
 // Construit les toilettes à partir du plan (room-map.ts) : murs, cabines, urinoirs, tuyaux, et leur lumière calculée une fois.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, Vector2, Vector3, BoxGeometry } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector2, Vector3, BoxGeometry } from 'three';
 import { GUEST } from './room-guest';
 import { AISLE, BASIN, BLOCK, EXITS, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB } from './room-map';
 
@@ -347,6 +347,19 @@ export function buildRoom(image: HTMLImageElement) {
     const [r, g, b] = light([SECRET.x + 0.3, 1.1, SECRET.z], [1, 0, 0]), warm = '#ffd9a0', w = SECRET.width;
     const face = new PlaneGeometry(w, 2.06).translate(w / 2, 1.05, 0).rotateY(-Math.PI / 2), leaf = new Mesh(face, new MeshBasicMaterial({ map: texture('door'), color: new Color(r, g, b), side: DoubleSide }));
     leaf.position.set(SECRET.x - 0.012, 0, SECRET.z - w / 2);
+    // « BURIED HERE », un petit tag au marqueur noir juste au-dessus de la poignée : capitales penchées, deux coulures
+    {
+      const board = Object.assign(document.createElement('canvas'), { width: 160, height: 104 }), pen = board.getContext('2d')!;
+      const letters: Record<string, string> = { B: '2,0 2,28|-2,1 12,4 11,10 3,13 14,18 12,26 -1,28', U: '0,0 2,24 8,28 13,22 14,-3', R: '2,31 2,0|-2,1 13,4 11,12 2,15 16,31', I: '4,-2 3,30', E: '14,-1 2,2 3,27 16,25|2,14 12,12', D: '1,-1 3,28|-3,0 13,8 14,19 0,29', H: '1,0 2,30|14,-3 13,31|-1,16 17,12' };
+      const lines: number[][][] = [], write = (word: string, x: number, y: number) => [...word].forEach((letter, i) => letters[letter].split('|').forEach((line) => lines.push(line.split(' ').map((dot) => { const [a, b] = dot.split(',').map(Number); return [x + i * 21 - (letter === 'I' ? -3 : 0) + a - b * 0.18, y + (i % 2) * 2 - i * 1.4 + b]; }))));
+      write('BURIED', 20, 17); write('HERE', 44, 55);
+      pen.lineCap = 'square'; pen.lineJoin = 'bevel';
+      pen.strokeStyle = '#000000'; pen.lineWidth = 5.5;
+      for (const line of lines) { pen.beginPath(); line.forEach(([x, y], i) => (i ? pen.lineTo(x, y) : pen.moveTo(x, y))); pen.stroke(); }
+      pen.lineWidth = 2; for (const [x, y, long] of [[18, 44, 24], [106, 80, 16]]) { pen.beginPath(); pen.moveTo(x, y); pen.lineTo(x, y + long); pen.stroke(); }
+      const words = new Mesh(new PlaneGeometry(0.29, 0.188).rotateY(-Math.PI / 2), new MeshBasicMaterial({ map: Object.assign(new CanvasTexture(board), { colorSpace: SRGBColorSpace }), transparent: true, depthWrite: false, side: DoubleSide }));
+      words.position.set(0.006, 1.245, w * 0.78); leaf.add(words);
+    }
     // ce qu'on voit par l'ouverture : le fond, le montant, le linteau et le sol, éclairés de l'intérieur
     const glow = new MeshBasicMaterial({ color: '#000000', side: DoubleSide }), half = new MeshBasicMaterial({ color: '#000000', side: DoubleSide, vertexColors: true }), ray = new MeshBasicMaterial({ color: warm }), sill = new Mesh(new PlaneGeometry(w * 0.94, 0.03).rotateY(Math.PI / 2), ray);
     const inside = (g: PlaneGeometry, m: MeshBasicMaterial, x: number, y: number, z: number) => { const at = g.attributes.position, far = [...Array(at.count)].flatMap((_, i) => { const k = Math.max(0, 0.5 - at.getX(i) / 0.52); return [0.3 + 0.7 * k, 0.24 + 0.76 * k, 0.14 + 0.78 * k]; }); // plus clair vers le fond
@@ -360,6 +373,20 @@ export function buildRoom(image: HTMLImageElement) {
     const spill = new Mesh(new PlaneGeometry(0.9, w).rotateX(-Math.PI / 2), new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false }));
     spill.geometry.setAttribute('color', new BufferAttribute(new Float32Array([0, 1, 0, 1].flatMap((_, i) => (i % 2 ? [0, 0, 0] : [0.9, 0.66, 0.36]))), 3));
     spill.position.set(SECRET.x + 0.46, 0.012, SECRET.z); group.add(leaf, sill, spill);
+    // un peu de brume passe sous la porte, rampe sur le carrelage et se défait ; davantage quand on force
+    const cloud = Object.assign(document.createElement('canvas'), { width: 48, height: 48 }), ink = cloud.getContext('2d')!;
+    for (let i = 0; i < 26; i++) { const [a, d, r] = [i * 2.4, 2 + (i % 7) * 1.7, 6 + (i % 5) * 1.7], [x, y] = [24 + Math.cos(a) * d, 24 + Math.sin(a) * d * 0.8], soft = ink.createRadialGradient(x, y, 0, x, y, r); soft.addColorStop(0, 'rgba(255,255,255,0.13)'); soft.addColorStop(1, 'rgba(255,255,255,0)'); ink.fillStyle = soft; ink.fillRect(0, 0, 48, 48); }
+    const mist = new CanvasTexture(cloud), breath = [...Array(18)].map((_, i) => { const puff = new Sprite(new SpriteMaterial({ map: mist, color: '#e6f3ef', transparent: true, opacity: 0, depthWrite: false })); puff.renderOrder = 5; group.add(puff); return { puff, side: ((i * 0.618) % 1) - 0.5, way: ((i * 0.382) % 1) - 0.5, tall: i % 2 === 1 }; });
+    let thick = 0;
+    moves.push((time, dt, _, calm) => {
+      thick += (Math.min(1, secret.give + Math.abs(secret.jolt)) - thick) * Math.min(1, dt * 1.5);
+      breath.forEach(({ puff, side, way, tall }, i) => {
+        const age = ((calm ? 4 : time) / 8 + i / breath.length) % 1, out = 1 - (1 - age) ** 2, size = 0.22 + out * (tall ? 0.5 : 0.75); // vite dehors, puis presque immobile
+        puff.scale.set(size * (tall ? 1.4 : 1.7), size * (tall ? 0.8 : 0.6), 1);
+        puff.position.set(SECRET.x + 0.06 + out * (tall ? 0.22 : 1.15), puff.scale.y * 0.42 + (tall ? age * 0.42 : 0), SECRET.z + side * w * 0.9 + way * out * 0.9 + Math.sin(age * 5 + i) * 0.05);
+        puff.material.opacity = Math.min(1, age * 6) * (1 - age) ** 1.3 * (tall ? 0.27 : 0.6) * (1 + thick * 0.9);
+      });
+    });
     moves.push((time, _, __, calm) => {
       const { give, jolt } = secret;
       leaf.rotation.y = -Math.min(0.68, give * 0.36) + (calm ? 0 : jolt * 0.035 * Math.sin(time * 46));
