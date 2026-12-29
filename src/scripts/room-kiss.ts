@@ -44,8 +44,9 @@ export const buildKiss = ({ group, light, x, z, out }: Kit) => {
     mesh = new Mesh(g, new MeshBasicMaterial({ map, vertexColors: true, side: DoubleSide })); group.add(mesh);
   };
   const ready = dress();
-  const live = (time: number, calm: boolean) => {
-    if (!mesh?.morphTargetInfluences || calm) return;
+  const live = (time: number, calm: boolean, seen: boolean) => {
+    if (mesh) mesh.visible = seen; // porte fermée, rien à dessiner
+    if (!mesh?.morphTargetInfluences || calm || !seen) return;
     mesh.morphTargetInfluences[0] = Math.sin(time * 0.62) * 0.7 + Math.sin(time * 0.27 + 1) * 0.3; // les têtes tournent un peu
     mesh.morphTargetInfluences[1] = Math.sin(time * 1.35) * 0.4 + Math.sin(time * 0.41) * 0.3; // ils respirent, se rapprochent
     mesh.morphTargetInfluences[2] = stroke(time * 0.55); // la main monte du cou à la joue, s'attarde, redescend
