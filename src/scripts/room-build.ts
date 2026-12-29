@@ -1,5 +1,5 @@
 // Construit les toilettes à partir du plan (room-map.ts) : murs, cabines, urinoirs, tuyaux, et leur lumière calculée une fois.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, Quaternion, RepeatWrapping, SRGBColorSpace, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector2, Vector3, BoxGeometry } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, Quaternion, RepeatWrapping, SRGBColorSpace, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector2, Vector3, BoxGeometry } from 'three';
 import { type Altar, buildAltar } from './room-altar';
 import { GUEST } from './room-guest';
 import { type Place, buildTasks } from './room-tasks';
@@ -514,27 +514,40 @@ export function buildRoom(image: HTMLImageElement) {
       whole.rotation.z = Math.sin(time * 0.7) * 0.007; whole.scale.y = 1 + Math.sin(time * 1.5) * 0.0025; top.rotation.x = Math.sin(time * 0.43) * 0.035; top.rotation.z = Math.sin(time * 0.31 + 1) * 0.02;
     });
   }
-  // Une fois par visite, quand on regarde le rideau depuis le couloir, une ombre à cornes passe derrière.
+  // Une fois par visite, quand on regarde le rideau depuis le couloir : un orage dehors. Le rideau s'éclaire par à-coups et l'ombre à cornes y apparaît, le temps d'un éclair.
   {
-    const map = texture('horned'), shade = new Mesh(new PlaneGeometry(CURTAIN.width, 2.2), new MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
-    Object.assign(map, { wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping });
-    shade.position.set(CURTAIN.x, 1.1, D - 0.045); shade.rotation.y = Math.PI; shade.visible = false; group.add(shade);
-    let [since, stare, pass, done] = [0, 0, 0, false];
+    const curtain = (y: number, material: MeshBasicMaterial) => {
+      const m = new Mesh(new PlaneGeometry(CURTAIN.width, 2.2), material);
+      m.position.set(CURTAIN.x, 1.1, D - y); m.rotation.y = Math.PI; m.visible = false; group.add(m); return m;
+    };
+    const lit = curtain(0.04, new MeshBasicMaterial({ map: texture('curtain'), color: new Color(4.2, 6.5, 2.6), transparent: true, depthWrite: false, blending: AdditiveBlending }));
+    const shade = curtain(0.045, new MeshBasicMaterial({ map: texture('horned'), transparent: true, depthWrite: false })); shade.renderOrder = lit.renderOrder + 1;
+    // la lueur qui passe sous le rideau, sur le sol
+    const floor = new PlaneGeometry(CURTAIN.width * 1.5, 1.5, 6, 6).rotateX(-Math.PI / 2), at = floor.attributes.position, glow: number[] = [];
+    for (let i = 0; i < at.count; i++) { const k = Math.max(0, 1 - Math.abs(at.getX(i)) / (CURTAIN.width * 0.75)) * Math.max(0, 0.5 + at.getZ(i) / 1.5) ** 1.8; glow.push(0.62 * k, 0.56 * k, 0.85 * k); }
+    floor.setAttribute('color', new BufferAttribute(new Float32Array(glow), 3));
+    const spill = new Mesh(floor, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending })); spill.position.set(CURTAIN.x, 0.012, D - 0.78); spill.visible = false; group.add(spill);
+    // chaque éclair : quand, sa force, sa durée, et si l'ombre est là ; trois au plus, espacés, pour ne pas clignoter vite
+    const BOLTS = [[0, 0.45, 0.16, 0], [0.55, 1, 0.6, 1], [1.5, 0.65, 0.35, 0.9]];
+    let [since, stare, t, rumbled] = [0, 0, -1, false];
     moves.push((_, dt, me, calm) => {
-      if (done) return;
-      if (shade.visible) {
-        pass += dt / 4.2;
-        if (pass >= 1) { done = true; shade.visible = false; return; }
-        // il traverse d'un pas lourd ; animations réduites : l'ombre monte et s'efface sur place
-        map.offset.set(calm ? 0 : 1.08 - pass * 2.16, calm ? 0 : -Math.abs(Math.sin(pass * Math.PI * 4)) * 0.012);
-        shade.material.opacity = calm ? Math.sin(pass * Math.PI) : 1;
+      if (t > 4) return;
+      if (t >= 0) {
+        t += dt;
+        let [light, mors] = [0, 0];
+        if (calm) light = mors = Math.sin(Math.PI * Math.min(1, t / 3)) * 0.7; // animations réduites : une seule lueur, lente
+        else for (const [from, force, long, there] of BOLTS) { const u = t - from; if (u < 0) continue; const k = force * Math.min(1, u / 0.04) * Math.exp(-Math.max(0, u - long * 0.45) / (long * 0.4)); light = Math.max(light, k); mors = Math.max(mors, Math.min(1, k * 1.5) * there); }
+        if (light < 0.01) light = mors = 0;
+        lit.visible = spill.visible = light > 0; shade.visible = mors > 0.02;
+        lit.material.opacity = light; spill.material.opacity = light; shade.material.opacity = mors;
+        if (!rumbled && t > 1) { rumbled = true; tasks?.hooks.noise('thunder'); }
         return;
       }
       if (since || me.z > START.z + 0.5) since += dt;
       const [dx, dz] = [CURTAIN.x - me.x, D - me.z], off = Math.atan2(dx, dz) - me.turn;
       const looking = dz > 1.8 && dz < 7.2 && me.x > BLOCK.right && me.x < ROW.left && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.35;
       stare = looking ? stare + dt : 0;
-      if (since > 15 && stare > 0.6) shade.visible = true;
+      if (since > 15 && stare > 0.6) t = 0;
     });
   }
   // Les chaussures sous une porte verrouillée : quand on approche, elles reculent, un pas après l'autre, et reviennent quand on est loin.
