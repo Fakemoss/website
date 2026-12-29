@@ -3,9 +3,9 @@ import { navigate } from 'astro:transitions/client';
 import { Color, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { buildRoom, type Bowl, type Door } from './room-build';
-import { BLOCK, EXITS, EYE, NOTICE, ROOM, SPEAKERS, START, levels } from './room-map';
+import { BLOCK, EXITS, EYE, NOTE, NOTICE, ROOM, SPEAKERS, START, levels } from './room-map';
 
-interface Config { tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string; read: string } }
+interface Config { tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string; read: string; note: string } }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
@@ -19,7 +19,7 @@ function enter(root: HTMLElement) {
   const $ = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!;
   const stop = new AbortController(), { signal } = stop;
   const [canvas, gate, clock, leave, hint, pad, stick, black] = [root.querySelector('canvas')!, $('gate'), $('clock'), $('leave'), $('hint'), $('pad'), $('stick'), $('black')];
-  const [act, reader, sheet] = [$<HTMLButtonElement>('act'), $('reader'), $('sheet')];
+  const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowl: Bowl | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined;
   let playing = false, over = false, reading = false, left = config.minutes * 60;
@@ -212,16 +212,16 @@ function enter(root: HTMLElement) {
   };
 
   // --- Ce qu'on a devant soi : une porte, la chasse ou l'affiche ---
-  /** L'affiche s'ouvre en grand. On ne marche plus, mais le son et le temps continuent. */
-  const read = () => {
+  /** L'affiche, ou le papier de la chaîne, s'ouvre en grand. On ne marche plus, mais le son et le temps continuent. */
+  const read = (which: string) => {
     reading = true; reader.hidden = false; root.classList.add('reading');
     keys.clear(); push.id = gaze.id = -1; push.a = push.b = 0; place();
     document.exitPointerLock?.();
-    sheet.scrollTop = 0; sheet.focus({ preventScroll: true });
+    for (const s of sheets) { s.hidden = s.dataset.sheet !== which; if (!s.hidden) { s.scrollTop = 0; s.focus({ preventScroll: true }); } }
   };
   const shut = () => { reading = false; reader.hidden = true; root.classList.remove('reading'); };
   reader.addEventListener('click', (e) => {
-    if (sheet.contains(e.target as Node)) return;
+    if (sheets.some((s) => s.contains(e.target as Node))) return;
     shut();
     if (matchMedia('(pointer: fine)').matches) lock();
   }, { signal });
@@ -242,6 +242,7 @@ function enter(root: HTMLElement) {
     }
     if (bowl && !flush.length && (me.x - bowl.front) * bowl.out < 0 && me.z > bowl.z0 && me.z < bowl.z1) aim(bowl.x - bowl.out * 0.3, bowl.z, { word: 'flush' });
     if (me.z < NOTICE.z) aim(NOTICE.x, NOTICE.z, { word: 'read' });
+    if (me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' });
     const now = facing as Thing | undefined, word = now ? config.words[now.word] : '';
     act.classList.toggle('on', !!word);
     if (word && act.textContent !== word) { act.textContent = word; act.classList.toggle('dim', now!.word === 'locked'); }
@@ -249,7 +250,7 @@ function enter(root: HTMLElement) {
   const touch = () => {
     if (!playing || reading || !facing) return;
     if (facing.word === 'flush') pull();
-    else if (facing.word === 'read') read();
+    else if (facing.word === 'read' || facing.word === 'note') read(facing.word);
     else if (facing.door?.turn) facing.door.goal = facing.door.goal ? 0 : 1;
     else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
       const n = (tries.get(facing.door!) ?? 0) + 1;

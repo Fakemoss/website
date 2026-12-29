@@ -11,14 +11,20 @@ const back = '/work/one-night-only/';
   <div class="rest room" data-room={JSON.stringify({ tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), words: room.words, error: room.error })}>
     <h1 class="sr">One Night Only</h1>
     <canvas role="img" aria-label={room.alt}></canvas>
-    <section class="room-reader" data-reader role="dialog" aria-label={room.notice.title} hidden>
-      <div class="room-scroll" data-sheet tabindex="-1"><div class="room-sheet">
+    <section class="room-reader" data-reader role="dialog" hidden>
+      <div class="room-scroll" data-sheet="read" role="document" aria-label={room.notice.title} tabindex="-1" hidden><div class="room-sheet">
         <i></i><i></i><i></i><i></i>
         <h2>{room.notice.title.split(' ').map((w) => <span>{w}</span>)}</h2>
         <p class="room-by">{room.notice.by.split(' ').map((w) => <span>{w}</span>)}</p>
         <p>{room.notice.lines.map((l) => <>{l}<br /></>)}</p>
         {room.notice.text.map((t) => <p>{t}</p>)}
         <p>{room.notice.note}</p>
+      </div></div>
+      <div class="room-scroll" data-sheet="note" role="document" aria-label={room.note.title} tabindex="-1" hidden><div class="room-sheet room-note">
+        <h2>{room.note.title}</h2>
+        <p class="room-by">{room.note.by}</p>
+        {room.note.text.map((t) => <p>{t}</p>)}
+        <p><small>{room.note.note}</small></p>
       </div></div>
       <button class="room-shut" type="button" data-shut>{room.words.close}</button>
     </section>
@@ -85,6 +91,18 @@ const back = '/work/one-night-only/';
   .room-sheet h2, .room-sheet .room-by { display: flex; justify-content: space-between; margin: 0; }
   .room-sheet h2 { font-size: clamp(30px, 9.4vw, 50px); font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
   .room-sheet .room-by { margin-bottom: 0.5em; font-size: clamp(17px, 5.2vw, 27px); font-style: italic; font-weight: 500; }
+  /* Le papier accroché à la chaîne : plus petit, plié en trois, un trou en haut. */
+  .room-scroll:has(.room-note) { width: min(440px, 100%); }
+  .room-sheet.room-note { padding-top: 62px; color: #23231f; font-size: 17px;
+    mask: radial-gradient(circle 9px at 50% 26px, transparent 8.5px, #000 9px);
+    background:
+      linear-gradient(transparent calc(33% - 14px), rgb(60 64 50 / 0.13) calc(33% - 1px), rgb(255 255 255 / 0.5) 33%, transparent calc(33% + 12px)),
+      linear-gradient(transparent calc(67% - 12px), rgb(255 255 255 / 0.5) calc(67% - 1px), rgb(60 64 50 / 0.13) 67%, transparent calc(67% + 14px)),
+      radial-gradient(110px 80px at 4% 100%, rgb(150 140 84 / 0.05) 82%, rgb(140 126 70 / 0.24) 95%, transparent),
+      linear-gradient(80deg, rgb(70 90 70 / 0.1), transparent 25% 72%, rgb(70 90 70 / 0.12)), #ebe9dc; }
+  .room-sheet.room-note h2 { justify-content: center; margin-bottom: 6px; color: #c4161c; font-size: clamp(64px, 21vw, 92px); font-weight: 800; line-height: 1; }
+  .room-sheet.room-note .room-by { justify-content: center; margin-bottom: 1.3em; font-size: clamp(14px, 4.3vw, 21px); font-weight: 600; text-align: center; }
+  .room-note small { font-size: 14px; }
   .room-shut { min-width: 88px; min-height: 48px; color: #eef2e6; font: inherit; font-size: 26px; text-shadow: 2px 2px 0 #0b1f15; }
   .room-shut:hover { color: #fff; }
   .room.reading :is(.room-act, .room-pad, .room-hint) { visibility: hidden; }
