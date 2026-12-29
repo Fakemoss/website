@@ -1,6 +1,6 @@
 // One Night Only : marcher dans les toilettes. Quatre pistes, une par enceinte, et cinq minutes avant de disparaître.
 import { navigate } from 'astro:transitions/client';
-import { Color, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget, WebGLRenderer, Vector2 } from 'three';
+import { Color, Mesh, MeshBasicMaterial, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget, WebGLRenderer, Vector2 } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
@@ -209,6 +209,8 @@ function enter(root: HTMLElement) {
       }`
   });
   screen.add(new Mesh(new PlaneGeometry(2, 2), print));
+  const shade = new Scene(), night = new Mesh(new PlaneGeometry(2, 2), new MeshBasicMaterial({ color: '#000000', transparent: true, depthTest: false, depthWrite: false }));
+  shade.add(night);
   const fit = () => {
     const [w, h] = [innerWidth, innerHeight], k = (away ? LINES * 1.7 : LINES) / Math.min(w, h) /* plus fin dans l'autre salle : la sculpture le mérite */, [a, b] = [Math.round(w * k), Math.round(h * k)];
     renderer.setSize(a, b, false); small.setSize(a, b);
@@ -216,7 +218,7 @@ function enter(root: HTMLElement) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink } = room); if (tasks) Object.assign(tasks.hooks, { noise, flush: everywhere, dizzy: () => daze > 1 }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; if (phone) phone.landed = () => noise('tap'); scene.add(room.group); });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink } = room); if (tasks) Object.assign(tasks.hooks, { noise, flush: everywhere, dizzy: () => daze > 1, candles: () => altar?.lit === 0, phone: () => !!hand?.open }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; if (phone) phone.landed = () => noise('tap'); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
   const keys = new Set<string>(), KEYS = { ahead: ['KeyW', 'ArrowUp'], behind: ['KeyS', 'ArrowDown'], west: ['KeyA'], east: ['KeyD'], turnWest: ['ArrowLeft'], turnEast: ['ArrowRight'] };
@@ -462,6 +464,16 @@ function enter(root: HTMLElement) {
   let last = 0;
   /** Où l'on en est de la visite, ramené aux 59 secondes de l'extrait. */
   const age = () => 59 * (1 - Math.max(0, stay) / (trailer?.audio.duration || 60));
+  // --- Sous la montre : trois objets, un par chose à faire. Rien avant la première ; ils s'effacent après la fin. ---
+  const items = $('items'), said = items.querySelector('span')!, drawn = [...items.querySelectorAll('svg')];
+  const tally = () => {
+    if (!tasks) return;
+    const { seat, candles, phone: opened } = tasks.quest, all = [seat, candles, opened], n = all.filter(Boolean).length;
+    items.classList.toggle('on', n > 0 && !tasks.over && !away && !reading);
+    all.forEach((is, i) => drawn[i].classList.toggle('on', is));
+    const text = n && !tasks.over ? `${n} / 3` : '';
+    if (said.textContent !== text) said.textContent = text;
+  };
   const count = () => {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
@@ -473,6 +485,7 @@ function enter(root: HTMLElement) {
     if (clock.textContent !== text) clock.textContent = text;
     const rest = away ? beyond!.dusk(age()) : Math.max(0, Math.min(1, left / FADE));
     print.uniforms.light.value = (rest * glow * (away ? 1 : (tasks?.dim ?? 1))) ** 1.6;
+    tally();
     if (!away && !passing && left < FADE && master) master.gain.setTargetAtTime(rest, sound!.currentTime, 0.1);
     if (left <= 0 && !away && !passing) vanish(700);
     return dt;
@@ -517,6 +530,10 @@ function enter(root: HTMLElement) {
       print.uniforms.drift.value.set(calm ? 0 : Math.sin(now * 0.55) * 3 * haze, calm ? 0 : Math.sin(now * 0.37 + 1) * 1.1 * haze);
     }
     renderer.setRenderTarget(small); renderer.render(away ? beyond!.scene : scene, eye);
+    if (!away && tasks?.dark) { // le noir de la fin : la salle s'éteint, et les deux néons qui restent sont redessinés par-dessus
+      night.material.opacity = tasks.dark * 0.965; tasks.glow(tasks.dark);
+      renderer.autoClear = false; renderer.render(shade, flat); renderer.render(tasks.lamps, eye); renderer.autoClear = true;
+    }
     hand?.live(Math.min(dt, 0.1), phone!.grip >= 1); hand?.render(renderer, small.width, small.height);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
   };
@@ -526,7 +543,7 @@ function enter(root: HTMLElement) {
     if (playing || over) return;
     listen(); hear(true);
     gate.inert = true; gate.classList.add('gone'); setTimeout(() => { gate.hidden = true; }, 650);
-    for (const el of [clock, leave, hint, act]) el.hidden = false;
+    for (const el of [clock, leave, hint, act, items]) el.hidden = false;
     pad.hidden = !matchMedia('(any-pointer: coarse)').matches;
     if (matchMedia('(pointer: fine)').matches) lock();
     last = performance.now(); playing = true;

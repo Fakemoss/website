@@ -157,6 +157,8 @@ export const buildPhone = ({ words, video: src, keys: board, calm, sound, out, d
   return {
     get held() { return held; },
     get state() { return state; },
+    /** Le bon code a été tapé. */
+    get open() { return open; },
     /** La vidéo joue : l'installation baisse un peu. */
     get loud() { return held && state === 'play'; },
     get film() { return film; },

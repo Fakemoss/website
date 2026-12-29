@@ -300,9 +300,10 @@ export function buildRoom(image: HTMLImageElement) {
     group.add(Object.assign(new Mesh(g, new MeshBasicMaterial({ map, vertexColors: true, side: DoubleSide, color: name === 'notice' ? new Color(1.35, 1.62, 1.55) : 0xffffff, transparent: ['tag', 'notice', 'phone', 'line'].includes(name) })), { name }));
   }
   // --- Les néons eux-mêmes ---
+  const neons: Mesh<CylinderGeometry, MeshBasicMaterial>[] = [];
   for (const { at, color } of LIGHTS.slice(0, 8)) {
     const g = new CylinderGeometry(0.045, 0.045, 1.25, 6), mesh = new Mesh(g, new MeshBasicMaterial({ color: new Color(1.5 * color[0], 1.5 * color[1], 1.5 * color[2]) }));
-    mesh.rotation.x = Math.PI / 2; mesh.position.set(at[0], at[1] + 0.06, at[2]); group.add(mesh);
+    mesh.rotation.x = Math.PI / 2; mesh.position.set(at[0], at[1] + 0.06, at[2]); group.add(mesh); neons.push(mesh);
   }
   // --- Les portes qui s'ouvrent : leur lumière est calculée fermée et ouverte, puis mélangée en tournant ---
   const paint = new MeshBasicMaterial({ map: texture('door'), vertexColors: true, side: DoubleSide });
@@ -547,7 +548,8 @@ export function buildRoom(image: HTMLImageElement) {
       const [dx, dz] = [CURTAIN.x - me.x, D - me.z], off = Math.atan2(dx, dz) - me.turn;
       const looking = dz > 1.8 && dz < 7.2 && me.x > BLOCK.right && me.x < ROW.left && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.35;
       stare = looking ? stare + dt : 0;
-      if (since > 15 && stare > 0.6) t = 0;
+      const ending = tasks && !tasks.over && tasks.quest.seat && tasks.quest.candles && tasks.quest.phone; // la fin approche ou joue : l'orage attend
+      if (since > 15 && stare > 0.6 && !ending) t = 0;
     });
   }
   // Les chaussures sous une porte verrouillée : quand on approche, elles reculent, un pas après l'autre, et reviennent quand on est loin.
@@ -624,7 +626,7 @@ export function buildRoom(image: HTMLImageElement) {
       color.needsUpdate = true;
     };
   }
-  const tasks = mess && seat ? buildTasks({ group, light, mess, seat, bowl: basins.find((b) => b.z === seat!.mid)!, stalls, doors }) : undefined;
+  const tasks = mess && seat ? buildTasks({ group, light, neons, mess, seat, bowl: basins.find((b) => b.z === seat!.mid)!, stalls, doors }) : undefined;
   group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
   if (drink) moves.push((_, dt, me, calm) => drink.live(dt, me, calm));
   return { group, walls, doors, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
