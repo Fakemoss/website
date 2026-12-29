@@ -5,7 +5,7 @@ import {
   MirroredRepeatWrapping, NearestFilter, Path, PlaneGeometry, SRGBColorSpace, Scene, ShaderMaterial, Shape, ShapeGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector2, Vector3
 } from 'three';
 import { buildGlass } from './room-glass';
-import { buildStatue } from './room-statue';
+import { HAZE, buildStatue } from './room-statue';
 
 type V = [number, number, number];
 type P = [number, number];
@@ -183,9 +183,9 @@ export function buildBeyond(image: CanvasImageSource) {
   }
   // l'eau du bassin : ronds autour du filet d'eau, mousse qui dérive, reflet du puits bleu, tache jaune
   const tide = new ShaderMaterial({
-    transparent: true, side: DoubleSide, uniforms: { time: { value: 0 }, drop: { value: new Vector2(STATUE.x - 0.36, STATUE.z) } },
+    transparent: true, side: DoubleSide, uniforms: { ...HAZE, time: { value: 0 }, drop: { value: new Vector2(STATUE.x - 0.36, STATUE.z) } },
     vertexShader: 'varying vec2 at; void main() { at = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec2 at; uniform float time; uniform vec2 drop;
+    fragmentShader: `varying vec2 at; uniform float time, thick; uniform vec3 tone; uniform vec2 drop;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       float cloud(vec2 p) { return noise(p) * .55 + noise(p * 2.1 + 7.) * .3 + noise(p * 4.3 + 3.) * .15; }
@@ -202,7 +202,8 @@ export function buildBeyond(image: CanvasImageSource) {
         c += vec3(.5, .62, .8) * max(0., ring) * (.2 + .35 * exp(-r));
         c += vec3(.3, .5, .68) * exp(-dot(at - vec2(.1, 12.), at - vec2(.1, 12.)) * 2.6) * (.55 + .45 * noise(at * 9. + time));
         c += vec3(.2, .18, .008) * smoothstep(.5, .62, cloud(at * 3.1 + 4.)) * exp(-dot(at - vec2(-.45, 11.35), at - vec2(-.45, 11.35)) * 3.);
-        gl_FragColor = vec4(c, .8 + .2 * foam);
+        float veil = 1. - exp(-pow(distance(vec2(at.x, -at.y), cameraPosition.xz) * max(0., thick - .062), 2.)); // la fumée, en plus de la brume déjà peinte
+        gl_FragColor = vec4(mix(c, tone, veil), mix(.8 + .2 * foam, 1., veil));
       }`
   });
   const pool = new Mesh(shape(BASIN).translate(0, WATER, 0), tide); pool.renderOrder = 4; wet.add(pool);
@@ -257,11 +258,30 @@ export function buildBeyond(image: CanvasImageSource) {
     s.scale.set(low ? chance(4, 6.5) : 5, low ? chance(1.1, 1.9) : 3, 1); s.renderOrder = 9; scene.add(s);
     return { s, x: chance(-4, 4), y: low ? chance(0.45, 1) : chance(2.4, 3.4), z: low ? chance(3, 15.5) : chance(9.5, 15), pace: chance(0.05, 0.13), at: chance(0, 9), thick: low ? 0.3 : 0.3 };
   });
-  const live = (time: number, calm: boolean, me: { x: number; z: number }) => {
-    const t = calm ? 3 : time;
+  // --- La fumée, qui monte du sol avec le temps : des nappes autour de soi, qu'on traverse en marchant ---
+  const cloud = sheet(64, 64, (c) => { for (let i = 0; i < 90; i++) { const k = i / 90, r = 4 + 7 * Math.sin(k * 3.1) + chance(0, 3), a = k * 7 + (i % 3) * 2.1 + chance(-0.3, 0.3), d = Math.min(30 - r, k * 21 + chance(0, 3)), [x, y] = [32 + Math.cos(a) * d, 32 + Math.sin(a) * d * 0.8], g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(255,255,255,0.15)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); } });
+  const SPAN = 7, smoke = [...Array(30)].map((_, i) => {
+    const s = new Sprite(new SpriteMaterial({ map: cloud, color: ['#8496a8', '#4a5866', '#64768a'][i % 3], transparent: true, opacity: 0, depthWrite: false, depthTest: false, fog: false })), size = chance(1.5, 3);
+    s.scale.set(size * 1.35, size, 1); s.material.rotation = chance(0, 6.3); s.renderOrder = 10; s.visible = false; scene.add(s);
+    return { s, spin: chance(-0.05, 0.05), roll: s.material.rotation, x: ((i % 6) + chance(0.2, 0.8)) * SPAN / 6, z: (Math.floor(i / 6) + chance(0.2, 0.8)) * SPAN / 5, y: chance(0.1, 2.5), at: ((i * 11) % 30) / 30, way: chance(0, 6.3) };
+  });
+  const haze = scene.fog as FogExp2, [blue, night, grey] = [haze.color.clone(), (scene.background as Color).clone(), new Color('#5d6e7e')];
+  const soft = (from: number, to: number, x: number) => { const u = Math.min(1, Math.max(0, (x - from) / (to - from))); return u * u * (3 - 2 * u); };
+  /** `age` : secondes passées dans la salle, sur 59. Discrète jusqu'à 29, elle épaissit de 30 à 50 ; ensuite l'image va au noir (`dusk`). */
+  const live = (time: number, calm: boolean, me: { x: number; z: number }, age: number) => {
+    const t = calm ? 3 : time, thick = 0.16 * soft(2, 29, age) + 0.84 * soft(28, 51, age);
+    haze.density = 0.062 + 0.02 * soft(2, 29, age) + 0.23 * soft(28, 51, age);
+    haze.color.copy(blue).lerp(grey, thick * 0.5); (scene.background as Color).copy(night).lerp(haze.color, thick);
+    HAZE.thick.value = haze.density; HAZE.tone.value.setRGB(0.035, 0.056, 0.083).lerp(haze.color, thick);
+    for (const p of smoke) {
+      const wrap = (v: number, center: number) => ((((v - center) % SPAN) + SPAN * 1.5) % SPAN) - SPAN / 2, dx = wrap(p.x + t * 0.13 + Math.sin(t * 0.11 + p.way) * 0.5, me.x), dz = wrap(p.z + t * 0.07 + Math.cos(t * 0.09 + p.way) * 0.5, me.z), far = Math.hypot(dx, dz);
+      const here = Math.min(1, Math.max(0, (thick * 1.5 - p.at * 0.5) * 1.1)) * Math.min(1, Math.max(0, (far - 0.35) / 0.9)) * Math.min(1, Math.max(0, (SPAN / 2 - Math.max(Math.abs(dx), Math.abs(dz))) / 0.8));
+      p.s.visible = here > 0.01; p.s.material.opacity = here * 0.85; p.s.material.rotation = p.roll + t * p.spin;
+      p.s.position.set(me.x + dx, 0.3 + p.y * (0.25 + 0.75 * thick) + Math.sin(t * 0.25 + p.way) * 0.1, -(me.z + dz));
+    }
     for (const move of moves) move(time, calm);
     ray.opacity = 0.46 + 0.05 * Math.sin(t * 0.7) + 0.03 * Math.sin(t * 1.9);
     for (const v of veils) { const x = v.x + Math.sin(t * v.pace + v.at) * 2.2, z = v.z + Math.cos(t * v.pace * 0.7 + v.at) * 1.2, far = Math.hypot(x - me.x, z - me.z); v.s.position.set(x, v.y + Math.sin(t * 0.2 + v.at) * 0.12, -z); v.s.material.opacity = v.thick * Math.min(1, Math.max(0, (far - 1.2) / 2.5)); }
   };
-  return { scene, live };
+  return { scene, live, dusk: (age: number) => 1 - soft(50, 59, age) ** 1.5 };
 }
