@@ -3,6 +3,7 @@ import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Circl
 import { type Altar, buildAltar } from './room-altar';
 import { GUEST } from './room-guest';
 import { type Place, buildTasks } from './room-tasks';
+import { buildTraces } from './room-traces';
 import { AISLE, BASIN, BLOCK, CLUB, CURTAIN, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
@@ -444,6 +445,7 @@ export function buildRoom(image: HTMLImageElement) {
     moves.push((time, _, __, calm) => { if (!calm) { hang.rotation.y = Math.sin(time * 0.8) * 0.16 + Math.sin(time * 0.37) * 0.1; hang.rotation.z = Math.sin(time * 1.1) * 0.025; } });
   }
   // La personne de dos : elle respire et change à peine d'appui. On ne la croise qu'une fois : la porte refermée, elle est partie.
+  if (ROW.traces >= 0) buildTraces({ group, light, front: ROW.left, back: ROW.right, out: -1, mid: ROW.from + ((ROW.to - ROW.from) / ROW.cabins) * (ROW.traces + 0.5) });
   let altar: Altar | undefined;
   if (guest) {
     const { x, z, out, wall } = guest, map = texture('guest'), whole = new Group(), top = new Group();
