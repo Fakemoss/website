@@ -25,9 +25,13 @@ function enter(root: HTMLElement) {
   const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined;
-  let playing = false, over = false, reading = false, away = false, passing = false, left = config.minutes * 60;
+  let playing = false, over = false, reading = false, asking = false, away = false, passing = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
+
+  // --- Les menus : le curseur suit la souris, le doigt et les flèches ---
+  const pick = (all: HTMLButtonElement[], which: HTMLButtonElement) => { for (const b of all) b.classList.toggle('on', b === which); };
+  const other = (all: HTMLButtonElement[]) => all.find((b) => b !== document.activeElement && !b.disabled && !b.hidden)?.focus({ preventScroll: true });
 
   // --- Partir ---
   const back = () => {
@@ -194,6 +198,11 @@ function enter(root: HTMLElement) {
   const keys = new Set<string>(), KEYS = { ahead: ['KeyW', 'ArrowUp'], behind: ['KeyS', 'ArrowDown'], west: ['KeyA'], east: ['KeyD'], turnWest: ['ArrowLeft'], turnEast: ['ArrowRight'] };
   const held = (names: string[]) => (names.some((n) => keys.has(n)) ? 1 : 0);
   addEventListener('keydown', (e) => {
+    if (asking) { // les flèches changent de choix, Échap fait rester
+      if (e.key === 'Escape') { e.preventDefault(); remain(); }
+      else if (['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(e.code)) { e.preventDefault(); if (!e.repeat) other(ways); }
+      return;
+    }
     if (reading) {
       // les flèches font défiler l'affiche
       if (e.key === 'Escape' || (!e.repeat && ['KeyE', 'Enter'].includes(e.code))) { e.preventDefault(); shut(); }
@@ -273,6 +282,16 @@ function enter(root: HTMLElement) {
     for (const s of sheets) { s.hidden = s.dataset.sheet !== which; if (!s.hidden) { s.scrollTop = 0; s.focus({ preventScroll: true }); } }
   };
   const shut = () => { reading = false; reader.hidden = true; root.classList.remove('reading'); };
+  /** À la porte du club : on demande avant de laisser partir. On recule d'un pas pendant la question. */
+  const ask = $('ask'), ways = [...ask.querySelectorAll('button')];
+  const wonder = () => {
+    asking = reading = true; ask.hidden = false; root.classList.add('reading');
+    keys.clear(); push.id = gaze.id = -1; push.a = push.b = speed.ahead = speed.east = 0; place();
+    document.exitPointerLock?.(); ways[0].focus({ preventScroll: true }); pick(ways, ways[0]);
+  };
+  const remain = () => { asking = false; ask.hidden = true; shut(); if (matchMedia('(pointer: fine)').matches) lock(); };
+  ways[0].addEventListener('click', remain, { signal });
+  ways[1].addEventListener('click', () => { asking = false; ask.hidden = true; vanish(700); }, { signal });
   reader.addEventListener('click', (e) => {
     if (sheets.some((s) => s.contains(e.target as Node))) return;
     shut();
@@ -389,7 +408,7 @@ function enter(root: HTMLElement) {
     me.step += gone;
     // passer une porte vers l'extérieur, c'est partir
     const outward = c * speed.ahead - s * speed.east;
-    if (!away && Math.abs(me.x - CLUB.x) < CLUB.width / 2 && outward < -0.3 && me.z < BODY + 0.05) vanish(700);
+    if (!away && Math.abs(me.x - CLUB.x) < CLUB.width / 2 && outward < -0.3 && me.z < BODY + 0.05) wonder();
     if (gone > 0.004) hint.classList.add('off');
   };
 
@@ -433,7 +452,8 @@ function enter(root: HTMLElement) {
       glow = Math.min(1, glow + dt * 0.6);
       const step = Math.min(dt, 0.1), moving = Math.hypot(push.a, push.b) > 0.35 || Object.values(KEYS).slice(0, 4).some(held) || held(['ArrowUp', 'ArrowDown']) > 0;
       if (!away) tasks?.live(step, me, moving, !reading && !passing, calm);
-      if (!passing && !tasks?.still && !altar?.still) walk(step);
+      if (asking) me.z += (BODY + 0.4 - me.z) * (1 - Math.exp(-step * 4));
+      else if (!passing && !tasks?.still && !altar?.still) walk(step);
       yieldTo(Math.min(dt, 0.1));
       swing(Math.min(dt, 0.1)); hear(); search();
       for (const r of [...running]) { r.time += dt; const over = r.time >= r.length; if (over) running.splice(running.indexOf(r), 1); if (r.time > 0) r.bowl.swirl(over ? 1 : r.time / r.length, r.time); }
@@ -457,15 +477,13 @@ function enter(root: HTMLElement) {
     if (matchMedia('(pointer: fine)').matches) lock();
     last = performance.now(); playing = true;
   }, { signal });
-  // le curseur suit la souris, le doigt et les flèches
   const choices = [yes, root.querySelector<HTMLButtonElement>('[data-no]')!];
-  const pick = (which: HTMLButtonElement) => { for (const b of choices) b.classList.toggle('on', b === which); };
-  for (const b of choices) { b.addEventListener('focus', () => pick(b), { signal }); b.addEventListener('pointerenter', () => { if (!b.disabled) b.focus({ preventScroll: true }); }, { signal }); }
+  for (const all of [choices, ways]) for (const b of all) { b.addEventListener('focus', () => pick(all, b), { signal }); b.addEventListener('pointerenter', () => { if (!b.disabled) b.focus({ preventScroll: true }); }, { signal }); }
   gate.addEventListener('keydown', (e) => {
     if (!['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(e.code)) return;
-    e.preventDefault(); choices.find((b) => b !== document.activeElement && !b.disabled && !b.hidden)?.focus({ preventScroll: true });
+    e.preventDefault(); other(choices);
   }, { signal });
-  void ready.then(() => { if (signal.aborted) return; yes.disabled = false; yes.focus({ preventScroll: true }); pick(yes); draw(); });
+  void ready.then(() => { if (signal.aborted) return; yes.disabled = false; yes.focus({ preventScroll: true }); pick(choices, yes); draw(); });
 
   signal.addEventListener('abort', () => {
     cancelAnimationFrame(frame); clearInterval(guard);

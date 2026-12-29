@@ -42,6 +42,13 @@ const back = '/work/one-night-only/';
       </div>
       <p class="room-advice" data-text>{room.text}</p>
     </section>
+    <section class="room-ask" data-ask role="dialog" aria-modal="true" aria-label={room.exit.text} hidden>
+      <p>{room.exit.text}</p>
+      <div class="room-menu">
+        <button type="button" data-stay>{room.exit.no}</button>
+        <button type="button" data-exit>{room.exit.yes}</button>
+      </div>
+    </section>
     <div class="room-black" data-black></div>
     <noscript><p><a href={back}>One Night Only</a></p></noscript>
     <script>
@@ -126,7 +133,11 @@ const back = '/work/one-night-only/';
   @keyframes room-nudge { 50% { transform: translateX(4px); } }
   @media (min-width: 900px) and (min-height: 600px) { .room-gate { padding: 36px 44px; } .room-menu button { font-size: 44px; min-height: 54px; } .room-advice { font-size: 25px; } }
   @media (max-height: 480px) { .room-gate { --s: min(22vw, 25vh); } .room-menu button { min-height: 44px; font-size: 30px; } .room-advice { max-width: none; margin-top: 6px !important; } }
-  @media (prefers-reduced-motion: reduce) { .room-gate, .room-menu button.on::before { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .room-gate, .room-ask, .room-menu button.on::before { animation: none; } }
+  /* À la porte du club : partir ou rester. */
+  .room-ask { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; color: #eef2e6; text-shadow: 2px 2px 0 #0b1f15; background: rgb(14 12 12 / 0.5); animation: room-rise 0.3s both; }
+  .room-ask p { max-width: 9em; margin: 0; font-size: clamp(40px, 11vw, 60px); line-height: 0.95; text-align: center; text-wrap: balance; }
+  .room-ask .room-menu { margin: 0; }
   .room-black { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.7s; }
   .room-black.on { opacity: 1; pointer-events: auto; }
   @media (any-pointer: coarse) and (hover: none) { .by-touch { display: inline; } .by-mouse { display: none; } .room-hint { bottom: calc(168px + env(safe-area-inset-bottom)); } }
