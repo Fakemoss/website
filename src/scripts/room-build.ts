@@ -117,6 +117,7 @@ export function buildRoom(image: HTMLImageElement) {
   box('brick', STUB.left, STUB.right, 0, LOW, STUB.z - STUB.thick / 2, STUB.z + STUB.thick / 2, { solid: true });
 
   // --- Une cabine : façade vers (nx), porte, cuvette au fond ---
+  let visited = 0; // les cabines où l'on entre, dans l'ordre : le papier n'est jamais posé au même endroit
   const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean, taken: boolean, stood: boolean, sprayed: boolean) => {
     const nx = Math.sign(front - back), mid = (z0 + z1) / 2, w = z1 - z0 - 0.18, wall = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const;
     const [f0, f1] = wall(front, front - nx * 0.06), [i0, i1] = wall(front, back);
@@ -136,20 +137,29 @@ export function buildRoom(image: HTMLImageElement) {
       box('plain', ...wall(from, from + nx * 0.05), 0.3, 0.46, mid - 0.16, mid + 0.16, { tint: WHITE, shade: false });
       panel('plain', from + nx * 0.005, mid, nx, 0, 0.24, taken ? 1.02 : 0.82, taken ? 1.18 : 0.98, '#c9cec8');
       walls.push({ ...(([x0, x1]) => ({ x0, x1 }))(wall(back, from + nx * 0.46)), z0: mid - 0.2, z1: mid + 0.2 });
+      // la brosse, par terre à côté de la cuvette
+      const bx = from + nx * 0.13, bz = z0 + 0.16;
+      shape('plain', new CylinderGeometry(0.055, 0.048, 0.15, 9, 1), move(bx, 0.075, bz), WHITE); pipe([bx, 0.14, bz], [bx, 0.43, bz], 0.011, WHITE);
+      /** Un rouleau de papier, debout ou couché ; `y` est ce sur quoi il est posé. */
+      const roll = (x: number, y: number, z: number, lying = 0) => shape('plain', new CylinderGeometry(0.055, 0.055, 0.1, 10, 1), lying ? new Matrix4().makeTranslation(x, y + 0.055, z).multiply(new Matrix4().makeRotationY(lying)).multiply(new Matrix4().makeRotationX(Math.PI / 2)) : move(x, y + 0.05, z), '#f2f1ea');
       if (taken) {
         const x = back + nx * 0.76, wall = { x0: x - 0.17, x1: x + 0.17, z0: mid - 0.27, z1: mid + 0.25 };
         guest = { x, z: mid - 0.02, out: nx, wall }; walls.push(wall);
         // le couvercle relevé et le rouleau posé par terre
         shape('plain', new CylinderGeometry(0.19, 0.19, 0.02, 12, 1), new Matrix4().makeTranslation(back + nx * 0.06, 0.68, mid).multiply(new Matrix4().makeRotationZ(Math.PI / 2 - nx * 0.12)).multiply(new Matrix4().makeScale(1.25, 1, 1)), WHITE);
-        shape('plain', new CylinderGeometry(0.05, 0.05, 0.11, 9, 1), move(back + nx * 0.75, 0.056, z1 - 0.13), '#f2f1ea');
+        roll(back + nx * 0.75, 0, z1 - 0.13);
         return;
       }
       if (flush) bowl = { x: at, z: mid, z0, z1, out: nx, front, swirl: () => {} };
-      // sur l'étagère : la poubelle, la brosse, le papier ; au mur, le distributeur
+      // sur l'étagère : la poubelle ; au mur, le distributeur, une fois à gauche, une fois à droite
       box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
-      shape('plain', new CylinderGeometry(0.045, 0.045, 0.12, 8, 1), move(back + nx * 0.1, 1.11, z0 + 0.2), WHITE); pipe([back + nx * 0.1, 1.15, z0 + 0.2], [back + nx * 0.1, 1.42, z0 + 0.2], 0.01, WHITE);
-      shape('plain', new CylinderGeometry(0.055, 0.055, 0.1, 9, 1), move(back + nx * 0.1, 1.1, mid), '#f2f1ea');
-      shape('plain', new CylinderGeometry(0.12, 0.12, 0.1, 12, 1), new Matrix4().makeTranslation(back + nx * 0.62, 0.95, z0 + 0.08).multiply(new Matrix4().makeRotationX(Math.PI / 2)), '#cfd6d2');
+      const shelf = back + nx * 0.1, turn = visited++ % 5;
+      if (turn === 0) roll(shelf, 1.05, z0 + 0.24);
+      else if (turn === 1) roll(back + nx * 0.5, 0, z1 - 0.15, 0.5); // tombé par terre
+      else if (turn === 2) { roll(shelf, 1.05, mid - 0.06); roll(shelf, 1.15, mid - 0.055); } // deux, empilés
+      else if (turn === 3) roll(shelf, 1.05, mid + 0.03, 1.2); // couché
+      else roll(back + nx * 0.36, 0, z1 - 0.14); // debout, par terre
+      shape('plain', new CylinderGeometry(0.12, 0.12, 0.1, 12, 1), new Matrix4().makeTranslation(back + nx * 0.62, 0.95, turn % 2 ? z1 - 0.08 : z0 + 0.08).multiply(new Matrix4().makeRotationX(Math.PI / 2)), '#cfd6d2');
     } else {
       if (stood) feet = { x: front - nx * 0.13, z: mid, out: nx };
       panel('door', front - nx * 0.025, mid, nx, 0, w, GAP, LOW - 0.12);
