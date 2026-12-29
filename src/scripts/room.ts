@@ -101,17 +101,17 @@ function enter(root: HTMLElement) {
     bowls.filter((b) => !b.taken).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z)).forEach((b, i) => pull(b, i * 0.2));
     doors.filter((d) => d.ajar && !d.taken).slice(0, 3).forEach((d, i) => pull({ x: d.x - d.out * 0.8, z: d.mid, z0: d.z0, z1: d.z1, out: d.out, front: d.x, swirl: () => {} }, 0.5 + i * 0.45));
   };
-  /** Trois petits coups, de l'autre côté d'une porte verrouillée. Le son est fabriqué ici : un bois creux, frappé du doigt. */
-  const knock = (door: Door) => {
+  /** Des coups sur une porte verrouillée : [quand, force]. Le son est fabriqué ici : un bois creux, frappé du doigt. `near` : de notre côté, plus sec et plus clair. */
+  const knock = (door: Door, hits: [number, number][], after = 0, near = false) => {
     if (!sound || !master) return;
-    const rate = sound.sampleRate, buffer = sound.createBuffer(1, rate * 1.7, rate), data = buffer.getChannelData(0);
-    for (const [at, force] of [[0, 0.8], [0.47, 0.68], [0.98, 1]]) for (let i = 0; i < rate * 0.3; i++) {
-      const t = i / rate, thud = Math.sin(2 * Math.PI * (128 * t + 1.1 * (1 - Math.exp(-t * 70)))) * Math.exp(-t * 26) + 0.45 * Math.sin(2 * Math.PI * 331 * t) * Math.exp(-t * 48) + 0.3 * (Math.random() * 2 - 1) * Math.exp(-t * 320);
+    const rate = sound.sampleRate, buffer = sound.createBuffer(1, rate * (hits[hits.length - 1][0] + 0.72), rate), data = buffer.getChannelData(0), [low, high, dry, skin] = near ? [152, 410, 38, 0.42] : [128, 331, 26, 0.3];
+    for (const [at, force] of hits) for (let i = 0; i < rate * 0.3; i++) {
+      const t = i / rate, thud = Math.sin(2 * Math.PI * (low * t + 1.1 * (1 - Math.exp(-t * 70)))) * Math.exp(-t * dry) + 0.45 * Math.sin(2 * Math.PI * high * t) * Math.exp(-t * 48) + skin * (Math.random() * 2 - 1) * Math.exp(-t * 320);
       data[Math.round(at * rate) + i] += thud * force * 0.62;
     }
     const source = sound.createBufferSource(), side = sound.createStereoPanner(), [dx, dz] = [door.x - me.x, door.mid - me.z];
     source.buffer = buffer; side.pan.value = Math.sin(Math.atan2(dx, dz) - me.turn) * 0.6;
-    source.connect(side).connect(master); source.start(sound.currentTime + 1.2);
+    source.connect(side).connect(master); source.start(sound.currentTime + after);
   };
   /** La porte qu'on force : à peine un appui sourd et un frottement de bois, très bas. Fabriqué ici aussi. */
   const nudge = (tight: number) => {
@@ -405,7 +405,8 @@ function enter(root: HTMLElement) {
     else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
       const n = (tries.get(facing.door!) ?? 0) + 1;
       tries.set(facing.door!, n);
-      if (n === 3) knock(facing.door!); // on n'a de réponse qu'une fois par porte
+      if (!facing.door!.wait) knock(facing.door!, [[0, 0.5 + Math.random() * 0.08]], 0, true); // on toque
+      if (n === 3) knock(facing.door!, [[0, 0.8], [0.47, 0.68], [0.98, 1]], 1.2); // on n'a de réponse qu'une fois par porte
     }
   };
   act.addEventListener('click', () => { act.blur(); touch(); }, { signal });
