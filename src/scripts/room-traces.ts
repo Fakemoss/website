@@ -1,5 +1,5 @@
-// Ce qui reste de la nuit, par terre dans une cabine (`traces` dans room-map.ts) : quelques préservatifs et leurs emballages déchirés. Rien à y faire, on les trouve.
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Euler, Group, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, Quaternion, RingGeometry, SRGBColorSpace, SplineCurve, TorusGeometry, Vector2, Vector3 } from 'three';
+// Ce qui reste de la nuit, par terre dans une cabine (`traces` dans room-map.ts) : quelques préservatifs et leurs emballages déchirés, un espresso martini oublié sur l'étagère. Rien à y faire, on les trouve.
+import { BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, DoubleSide, Euler, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, Quaternion, RingGeometry, SRGBColorSpace, SplineCurve, TorusGeometry, Vector2, Vector3 } from 'three';
 
 type V = [number, number, number];
 interface Kit { group: Group; light: (at: V, normal: V) => V; front: number; back: number; out: number; mid: number }
@@ -67,4 +67,28 @@ export const buildTraces = ({ group, light, front, back, out, mid }: Kit) => {
     group.add(new Mesh(lay(lie(0.09, 0, 0, turn), () => new Color('#ffffff'), 0.35), foils[i % 3]));
     if (i % 2 === 0) group.add(new Mesh(lay(lie(0.049, Math.cos(turn) * 0.074, Math.sin(turn) * 0.074, turn + 1), () => new Color('#22242a')), scrap)); // le coin arraché
   });
+
+  // --- L'espresso martini, encore plein : un verre en V, le café noir, la mousse et ses trois grains ---
+  {
+    const x = back + out * 0.105, z = mid - 0.27, y = 1.051, turned = (line: [number, number][], tint: (up: number) => Color, lift: number, m: MeshBasicMaterial) => {
+      const g = new LatheGeometry(line.map(([wide, up]) => new Vector2(wide, up)), 14).translate(x, y, z), mesh = new Mesh(lay(g, (i) => tint(g.attributes.position.getY(i) - y), lift), m); group.add(mesh); return mesh;
+    };
+    const solid = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }), clear = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.34, side: DoubleSide, depthWrite: false }), shine = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, side: DoubleSide });
+    const GLASS = new Color('#dcebe4'), [COFFEE, CREMA] = [new Color('#2a1208'), new Color('#c08a4c')], pale = () => GLASS;
+    turned([[0.006, 0.076], [0.031, 0.114], [0.0475, 0.139]], () => COFFEE, 0.3, solid);
+    turned([[0.0475, 0.139], [0.0535, 0.148]], () => CREMA, 0.3, solid);
+    turned([[0.0035, 0.004], [0.003, 0.045], [0.0045, 0.074]], pale, 0.2, shine); // la tige
+    turned([[0.036, 0.002], [0.012, 0.004], [0.003, 0.008]], pale, 0.1, clear);
+    group.add(new Mesh(lay(new TorusGeometry(0.036, 0.0016, 4, 18).rotateX(Math.PI / 2).translate(x, y + 0.002, z), pale, 0.2), shine));
+    turned([[0.0525, 0.148], [0.0615, 0.162]], pale, 0.2, clear).renderOrder = 2;
+    group.add(new Mesh(lay(new TorusGeometry(0.062, 0.0014, 4, 20).rotateX(Math.PI / 2).translate(x, y + 0.162, z), pale, 0.35), shine));
+    const board = Object.assign(document.createElement('canvas'), { width: 32, height: 32 }), pen = board.getContext('2d')!;
+    const spots = (color: string, list: number[][]) => { pen.fillStyle = color; for (const [a, b, w, h] of list) pen.fillRect(a, b, w, h); };
+    pen.fillStyle = '#ecd9b4'; pen.fillRect(0, 0, 32, 32);
+    spots('#f7ebd0', [[6, 5, 9, 3], [18, 9, 8, 2], [5, 17, 5, 4], [19, 22, 7, 2]]);
+    spots('#cfae7a', [[9, 11, 1, 1], [23, 14, 1, 1], [7, 23, 2, 1], [14, 27, 1, 1], [22, 26, 1, 1], [26, 18, 1, 1], [12, 5, 1, 1], [20, 4, 1, 1], [4, 13, 1, 1]]);
+    spots('#2b130a', [[13, 7, 6, 6], [7, 16, 6, 6], [18, 17, 6, 6]]); spots('#7d4a2a', [[14, 10, 4, 1], [8, 19, 4, 1], [19, 20, 4, 1]]);
+    const foam = new MeshBasicMaterial({ map: Object.assign(new CanvasTexture(board), { magFilter: NearestFilter, colorSpace: SRGBColorSpace }), vertexColors: true });
+    group.add(new Mesh(lay(new CircleGeometry(0.0535, 18).rotateX(-Math.PI / 2).rotateY((-out * Math.PI) / 2).translate(x, y + 0.1485, z), () => new Color('#ffffff'), 0.4), foam));
+  }
 };

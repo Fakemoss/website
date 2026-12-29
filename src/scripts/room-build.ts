@@ -162,9 +162,10 @@ export function buildRoom(image: HTMLImageElement) {
       // sur l'étagère : la poubelle ; au mur, le distributeur
       box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
       const shelf = back + nx * 0.1, turn = plain ? 0 : visited++ % 5;
+      if (plain) glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25] }); // une bière oubliée
       if (turn === 0) roll(back + nx * 0.5, 0, z1 - 0.15, 0.5); // tombé par terre
       else if (turn === 1) { roll(shelf, 1.05, z0 + 0.17); phone = { x: back + nx * 0.115, z: mid - 0.015, z0, z1, out: nx, front, gone: false }; }
-      else if (turn === 2) { roll(shelf, 1.05, mid - 0.06); roll(shelf, 1.15, mid - 0.055); glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25] }); } // deux, empilés
+      else if (turn === 2) { roll(shelf, 1.05, mid - 0.06); roll(shelf, 1.15, mid - 0.055); } // deux, empilés
       else if (turn === 3) { if (!sprayed) roll(shelf, 1.05, mid + 0.03, 1.2); } // couché ; dans la cabine à saccager, il est à part (room-tasks.ts)
       else roll(back + nx * 0.36, 0, z1 - 0.14); // debout, par terre
       shape('plain', new CylinderGeometry(0.12, 0.12, 0.1, 12, 1), new Matrix4().makeTranslation(back + nx * 0.62, 0.95, z0 + 0.08).multiply(new Matrix4().makeRotationX(Math.PI / 2)), '#cfd6d2');
