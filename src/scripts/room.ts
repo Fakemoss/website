@@ -370,7 +370,7 @@ function enter(root: HTMLElement) {
     else if (facing.word === 'take') phone!.gone = true;
     else if (facing.word === 'pick') pickUp();
     else if (facing.word === 'read' || facing.word === 'note') read(facing.word);
-    else if (facing.door?.turn) facing.door.goal = facing.door.goal ? 0 : facing.door.slam ? 2 / 3 : 1; // celle du baiser ne s'ouvre qu'aux deux tiers
+    else if (facing.door?.turn) facing.door.goal = facing.door.goal ? 0 : facing.door.slam ? 3 / 4 : 1; // celle du baiser ne s'ouvre qu'aux trois quarts
     else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
       const n = (tries.get(facing.door!) ?? 0) + 1;
       tries.set(facing.door!, n);
