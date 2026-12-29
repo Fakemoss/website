@@ -330,7 +330,7 @@ export function buildRoom(image: HTMLImageElement) {
     turn(door.open);
   }
   // --- Ceux qu'on croise. `live` est appelé à chaque image avec la place du visiteur ---
-  const moves: ((time: number, dt: number, me: { x: number; z: number; turn: number }, calm: boolean) => void)[] = [];
+  const moves: ((time: number, dt: number, me: { x: number; z: number; turn: number; tilt: number }, calm: boolean) => void)[] = [];
   // La porte secrète : un filet de lumière dessous, qui respire. Forcée, elle s'entrouvre et la lumière passe.
   const secret = { give: 0, jolt: 0 };
   {
@@ -452,7 +452,7 @@ export function buildRoom(image: HTMLImageElement) {
     moves.push((time, _, __, calm) => { if (!calm) { hang.rotation.y = Math.sin(time * 0.8) * 0.16 + Math.sin(time * 0.37) * 0.1; hang.rotation.z = Math.sin(time * 1.1) * 0.025; } });
   }
   // La personne de dos : elle respire et change à peine d'appui. On ne la croise qu'une fois : la porte refermée, elle est partie.
-  if (ROW.traces >= 0) buildTraces({ group, light, front: ROW.left, back: ROW.right, out: -1, mid: ROW.from + ((ROW.to - ROW.from) / ROW.cabins) * (ROW.traces + 0.5) });
+  const drink = ROW.traces < 0 ? undefined : buildTraces({ group, light, front: ROW.left, back: ROW.right, out: -1, mid: ROW.from + ((ROW.to - ROW.from) / ROW.cabins) * (ROW.traces + 0.5) });
   // Dans la cabine ordinaire, le code du téléphone, gravé à la clé sur la cloison.
   if (ROW.plain >= 0) {
     const board = Object.assign(document.createElement('canvas'), { width: 64, height: 32 }), pen = board.getContext('2d')!, step = (ROW.to - ROW.from) / ROW.cabins, z = ROW.from + step * ROW.plain + 0.032;
@@ -593,5 +593,6 @@ export function buildRoom(image: HTMLImageElement) {
   }
   const tasks = mess && seat ? buildTasks({ group, light, mess, seat, bowl: basins.find((b) => b.z === seat!.mid)!, stalls, doors }) : undefined;
   group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
-  return { group, walls, doors, bowls: [...basins, ...stalls], tasks, altar, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  if (drink) moves.push((_, dt, me, calm) => drink.live(dt, me, calm));
+  return { group, walls, doors, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }

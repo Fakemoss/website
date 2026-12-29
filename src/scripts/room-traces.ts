@@ -1,5 +1,7 @@
-// Ce qui reste de la nuit, par terre dans une cabine (`traces` dans room-map.ts) : quelques préservatifs et leurs emballages déchirés, un espresso martini oublié sur l'étagère. Rien à y faire, on les trouve.
+// Ce qui reste de la nuit, par terre dans une cabine (`traces` dans room-map.ts) : quelques préservatifs et leurs emballages déchirés, un espresso martini oublié sur l'étagère. On les trouve ; seul le verre se boit (« Drink »).
 import { BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, DoubleSide, Euler, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, Quaternion, RingGeometry, SRGBColorSpace, SplineCurve, TorusGeometry, Vector2, Vector3 } from 'three';
+import { EYE } from './room-map';
+import type { Body, Noise, Spot } from './room-tasks';
 
 type V = [number, number, number];
 interface Kit { group: Group; light: (at: V, normal: V) => V; front: number; back: number; out: number; mid: number }
@@ -68,27 +70,65 @@ export const buildTraces = ({ group, light, front, back, out, mid }: Kit) => {
     if (i % 2 === 0) group.add(new Mesh(lay(lie(0.049, Math.cos(turn) * 0.074, Math.sin(turn) * 0.074, turn + 1), () => new Color('#22242a')), scrap)); // le coin arraché
   });
 
-  // --- L'espresso martini, encore plein : un verre en V, le café noir, la mousse et ses trois grains ---
-  {
-    const x = back + out * 0.105, z = mid - 0.27, y = 1.051, turned = (line: [number, number][], tint: (up: number) => Color, lift: number, m: MeshBasicMaterial) => {
-      const g = new LatheGeometry(line.map(([wide, up]) => new Vector2(wide, up)), 14).translate(x, y, z), mesh = new Mesh(lay(g, (i) => tint(g.attributes.position.getY(i) - y), lift), m); group.add(mesh); return mesh;
-    };
-    const solid = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }), clear = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.34, side: DoubleSide, depthWrite: false }), shine = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, side: DoubleSide });
-    const GLASS = new Color('#dcebe4'), [COFFEE, CREMA] = [new Color('#2a1208'), new Color('#c08a4c')], pale = () => GLASS;
-    turned([[0.006, 0.076], [0.031, 0.114], [0.0475, 0.139]], () => COFFEE, 0.3, solid);
-    turned([[0.0475, 0.139], [0.0535, 0.148]], () => CREMA, 0.3, solid);
-    turned([[0.0035, 0.004], [0.003, 0.045], [0.0045, 0.074]], pale, 0.2, shine); // la tige
-    turned([[0.036, 0.002], [0.012, 0.004], [0.003, 0.008]], pale, 0.1, clear);
-    group.add(new Mesh(lay(new TorusGeometry(0.036, 0.0016, 4, 18).rotateX(Math.PI / 2).translate(x, y + 0.002, z), pale, 0.2), shine));
-    turned([[0.0525, 0.148], [0.0615, 0.162]], pale, 0.2, clear).renderOrder = 2;
-    group.add(new Mesh(lay(new TorusGeometry(0.062, 0.0014, 4, 20).rotateX(Math.PI / 2).translate(x, y + 0.162, z), pale, 0.35), shine));
-    const board = Object.assign(document.createElement('canvas'), { width: 32, height: 32 }), pen = board.getContext('2d')!;
-    const spots = (color: string, list: number[][]) => { pen.fillStyle = color; for (const [a, b, w, h] of list) pen.fillRect(a, b, w, h); };
-    pen.fillStyle = '#ecd9b4'; pen.fillRect(0, 0, 32, 32);
-    spots('#f7ebd0', [[6, 5, 9, 3], [18, 9, 8, 2], [5, 17, 5, 4], [19, 22, 7, 2]]);
-    spots('#cfae7a', [[9, 11, 1, 1], [23, 14, 1, 1], [7, 23, 2, 1], [14, 27, 1, 1], [22, 26, 1, 1], [26, 18, 1, 1], [12, 5, 1, 1], [20, 4, 1, 1], [4, 13, 1, 1]]);
-    spots('#2b130a', [[13, 7, 6, 6], [7, 16, 6, 6], [18, 17, 6, 6]]); spots('#7d4a2a', [[14, 10, 4, 1], [8, 19, 4, 1], [19, 20, 4, 1]]);
-    const foam = new MeshBasicMaterial({ map: Object.assign(new CanvasTexture(board), { magFilter: NearestFilter, colorSpace: SRGBColorSpace }), vertexColors: true });
-    group.add(new Mesh(lay(new CircleGeometry(0.0535, 18).rotateX(-Math.PI / 2).rotateY((-out * Math.PI) / 2).translate(x, y + 0.1485, z), () => new Color('#ffffff'), 0.4), foam));
+  // --- L'espresso martini : un verre en V, le café noir, la mousse et ses trois grains. Trois gorgées et il est vide ---
+  const x = back + out * 0.105, z = mid - 0.27, y = 1.051, FOOT = 0.076, GULPS = [1, 0.78, 0.5, 0], LIFT = 0.6, SIP = 0.95;
+  const glass = new Group(), drink = new Group(); glass.position.set(x, y, z); drink.position.y = FOOT; glass.add(drink); group.add(glass);
+  /** Éclairé là où il est posé, puis ramené à son pied pour pouvoir le prendre en main. */
+  const put = (g: BufferGeometry, tint: Color, lift: number, m: MeshBasicMaterial, into: Group = glass) => {
+    lay(g.translate(x, y, z), () => tint, lift).translate(-x, into === drink ? -y - FOOT : -y, -z);
+    const mesh = new Mesh(g, m); into.add(mesh); return mesh;
+  };
+  const turned = (line: [number, number][]) => new LatheGeometry(line.map(([wide, up]) => new Vector2(wide, up)), 14), ring = (wide: number, thin: number, up: number) => new TorusGeometry(wide, thin, 4, 20).rotateX(Math.PI / 2).translate(0, up, 0);
+  const solid = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }), pane = (opacity: number, depthWrite: boolean) => new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity, side: DoubleSide, depthWrite });
+  const GLASS = new Color('#dcebe4'), clear = pane(0.34, false), shine = pane(0.75, true);
+  put(turned([[0.0035, 0.004], [0.003, 0.045], [0.0045, 0.074]]), GLASS, 0.2, shine); // la tige
+  put(turned([[0.036, 0.002], [0.012, 0.004], [0.003, 0.008]]), GLASS, 0.1, clear);
+  put(ring(0.036, 0.0016, 0.002), GLASS, 0.2, shine);
+  put(turned([[0.0525, 0.148], [0.0615, 0.162]]), GLASS, 0.2, clear).renderOrder = 2;
+  put(ring(0.0615, 0.0014, 0.162), GLASS, 0.35, shine);
+  const stained = put(turned([[0.005, 0.075], [0.0535, 0.1485]]), new Color('#e2d2b4'), 0.2, pane(0.13, false)); stained.renderOrder = 2; stained.visible = false; // la trace de mousse, dès la première gorgée
+  put(turned([[0.006, FOOT], [0.031, 0.114], [0.0475, 0.139]]), new Color('#2a1208'), 0.3, solid, drink);
+  put(turned([[0.0475, 0.139], [0.0535, 0.148]]), new Color('#c08a4c'), 0.3, solid, drink);
+  const board = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), pen = board.getContext('2d')!; pen.scale(2, 2);
+  const dabs = (color: string, list: number[][]) => { pen.fillStyle = color; for (const [a, b, w, h] of list) pen.fillRect(a, b, w, h); };
+  dabs('#ecd9b4', [[0, 0, 32, 32]]);
+  dabs('#f7ebd0', [[6, 5, 9, 3], [18, 9, 8, 2], [5, 17, 5, 4], [19, 22, 7, 2]]);
+  dabs('#cfae7a', [[9, 11, 1, 1], [23, 14, 1, 1], [7, 23, 2, 1], [14, 27, 1, 1], [22, 26, 1, 1], [26, 18, 1, 1], [12, 5, 1, 1], [20, 4, 1, 1], [4, 13, 1, 1]]);
+  for (const [a, b, turn] of [[16, 10.5, -0.2], [10.5, 18.5, 0.35], [20.5, 19.5, -0.6]]) { // un grain : ovale, bombé, fendu au milieu
+    const bean = (color: string, w: number, h: number, dy = 0) => { pen.fillStyle = color; pen.beginPath(); pen.ellipse(0, dy, w, h, 0, 0, Math.PI * 2); pen.fill(); };
+    pen.save(); pen.translate(a, b); pen.rotate(turn); bean('#b98f58', 4.1, 3.1, 0.6); bean('#2b130a', 3.9, 2.8); bean('#4a2413', 2.7, 1, -1.3); bean('#8f5b34', 3.3, 0.35, 0.1); pen.restore();
   }
+  put(new CircleGeometry(0.0535, 18).rotateX(-Math.PI / 2).rotateY((-out * Math.PI) / 2).translate(0, 0.1485, 0), new Color('#ffffff'), 0.4, new MeshBasicMaterial({ map: Object.assign(new CanvasTexture(board), { magFilter: NearestFilter, colorSpace: SRGBColorSpace }), vertexColors: true }), drink);
+  // les grains, restés au fond du verre vide
+  const dregs = put(turned([[0, 0.079], [0.009, 0.081], [0.011, 0.086]]), new Color('#2b130a'), 0.3, solid); dregs.visible = false;
+
+  let gulps = 0, t = -1, heard = false;
+  const home = new Vector3(x, y, z), up = new Vector3(0, 1, 0), mouth = new Vector3(), lean = new Vector3(), ease = (k: number) => k * k * (3 - 2 * k);
+  const self = {
+    noise: ((_: Noise) => {}) as (what: Noise) => void,
+    get gulps() { return gulps; },
+    /** Une gorgée : on ne marche pas, et aucun mot ne s'affiche. */
+    get busy() { return t >= 0; },
+    spots: (me: Body): Spot[] => t >= 0 || gulps >= GULPS.length - 1 || (me.x - front) * out > 0 || Math.abs(me.z - mid) > 0.45 ? [] : [{ word: 'drink', x, z, act: () => { t = 0; heard = false; } }],
+    live: (dt: number, me: Body, calm: boolean) => {
+      if (t < 0) return;
+      t += dt;
+      const sip = Math.max(0, Math.min(1, (t - LIFT) / SIP)), near = ease(Math.max(0, Math.min(1, t < LIFT + SIP ? t / LIFT : 1 - (t - LIFT - SIP) / LIFT)));
+      if (t >= LIFT && !heard) { heard = true; self.noise('sip'); }
+      if (sip > 0) stained.visible = true;
+      const level = GULPS[gulps] + (GULPS[gulps + 1] - GULPS[gulps]) * sip;
+      drink.scale.setScalar(Math.max(0.001, level)); drink.visible = level > 0.02; dregs.visible = !drink.visible;
+      if (!calm) { // du bord de l'étagère à la bouche, et retour
+        const [ahead, side] = [Math.sin(me.turn), Math.cos(me.turn)];
+        mouth.set(me.x + ahead * 0.21, EYE - 0.24 + Math.max(-0.12, me.tilt * 0.16), me.z + side * 0.21);
+        glass.position.lerpVectors(home, mouth, near); glass.position.y += Math.sin(near * Math.PI) * 0.05;
+        const tip = near * (0.12 + 0.75 * Math.sin(Math.PI * Math.min(1, sip * 1.02)) * (0.75 + gulps * 0.2));
+        glass.quaternion.setFromUnitVectors(up, lean.set(-ahead * Math.sin(tip), Math.cos(tip), -side * Math.sin(tip)));
+      }
+      if (t < LIFT * 2 + SIP) return;
+      t = -1; gulps++; glass.position.copy(home); glass.quaternion.identity(); self.noise('clink');
+    }
+  };
+  return self;
 };
+export type Drink = ReturnType<typeof buildTraces>;
