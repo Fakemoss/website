@@ -19,6 +19,8 @@ export const BASIN = { x: 1.55, z: 1.75, radius: 0.62 };
 export const EXITS = [{ x: 5.1, width: 1.05, out: -1 }, { x: 4.85, width: 1.15, out: 1 }];
 /** L'affiche à lire, face à l'entrée, au bout de la rangée de droite : milieu, largeur, bas et haut. */
 export const NOTICE = { x: 6.66, z: ROW.from - 0.04, width: 0.66, low: 1.12, high: 1.96 };
+/** Le papier plié qui pend au bout de la chaîne, à droite de la porte au portrait : milieu, bas, haut. */
+export const NOTE = { x: 1.78, z: AISLE.to - 0.075, width: 0.19, low: 1.13, high: 1.375 };
 /** Muret et pilier entre le lavabo et les urinoirs. */
 export const STUB = { left: 0, right: 0.55, z: 3.45, thick: 0.18 };
 

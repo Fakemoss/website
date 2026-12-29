@@ -1,7 +1,7 @@
 // Construit les toilettes à partir du plan (room-map.ts) : murs, cabines, urinoirs, tuyaux, et leur lumière calculée une fois.
 import { BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
 import { GUEST } from './room-guest';
-import { AISLE, BASIN, BLOCK, EXITS, GAP, LOW, NOTICE, ROOM, ROW, SPEAKERS, START, STUB } from './room-map';
+import { AISLE, BASIN, BLOCK, EXITS, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SPEAKERS, START, STUB } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
@@ -14,7 +14,7 @@ interface Solid extends Wall { y0: number; y1: number }
 /** Morceaux de l'image des textures : x, y, largeur, hauteur, puis taille en mètres quand le motif se répète. */
 const TEXTURES = {
   brick: [0, 0, 128, 128, 1.7], door: [128, 0, 64, 128], portrait: [192, 0, 64, 128], curtain: [256, 0, 64, 128], club: [320, 0, 64, 128], care: [384, 0, 64, 96], poster: [448, 0, 64, 86],
-  ceiling: [0, 128, 128, 128, 2.4], duct: [128, 128, 64, 32, 0.6], mesh: [192, 128, 32, 32, 0.12], steel: [224, 128, 32, 32, 0.8], plain: [256, 128, 32, 32, 1], glass: [288, 128, 32, 32], plan: [320, 128, 32, 32], drain: [352, 128, 32, 32], floor: [0, 256, 256, 256, 4.6], guest: [256, 224, 104, 268], tag: [0, 512, 300, 172], horned: [360, 160, 112, 214], acab: [304, 520, 200, 120], notice: [0, 688, 132, 168]
+  ceiling: [0, 128, 128, 128, 2.4], duct: [128, 128, 64, 32, 0.6], mesh: [192, 128, 32, 32, 0.12], steel: [224, 128, 32, 32, 0.8], plain: [256, 128, 32, 32, 1], glass: [288, 128, 32, 32], plan: [320, 128, 32, 32], drain: [352, 128, 32, 32], floor: [0, 256, 256, 256, 4.6], guest: [256, 224, 104, 268], tag: [0, 512, 300, 172], horned: [360, 160, 112, 214], acab: [304, 520, 200, 120], notice: [0, 688, 132, 168], note: [140, 688, 76, 98]
 } as const;
 type Texture = keyof typeof TEXTURES;
 
@@ -307,6 +307,14 @@ export function buildRoom(image: HTMLImageElement) {
   }
   // --- Ceux qu'on croise. `live` est appelé à chaque image avec la place du visiteur ---
   const moves: ((time: number, dt: number, me: { x: number; z: number; turn: number }, calm: boolean) => void)[] = [];
+  // Le papier au bout de la chaîne : il tourne à peine, comme dans un courant d'air.
+  {
+    const tall = NOTE.high - NOTE.low, map = texture('note'), hang = new Group();
+    const leaf = (z: number, tilt: number, tint: Color) => { const m = new Mesh(new PlaneGeometry(NOTE.width, tall).translate(0, -tall / 2, 0), new MeshBasicMaterial({ map, color: tint, side: DoubleSide, transparent: true, alphaTest: 0.4 })); m.position.z = z; m.rotation.set(tilt, Math.PI, 0); hang.add(m); };
+    leaf(0.006, 0.05, new Color(0.42, 0.52, 0.44)); leaf(-0.006, 0, new Color(0.86, 0.98, 0.88)); // plié : l'arrière, dans l'ombre, puis l'avant
+    hang.position.set(NOTE.x, NOTE.high, NOTE.z); group.add(hang);
+    moves.push((time, _, __, calm) => { if (!calm) { hang.rotation.y = Math.sin(time * 0.8) * 0.16 + Math.sin(time * 0.37) * 0.1; hang.rotation.z = Math.sin(time * 1.1) * 0.025; } });
+  }
   // La personne de dos : elle respire et change à peine d'appui. On ne la croise qu'une fois : la porte refermée, elle est partie.
   if (guest) {
     const { x, z, out, wall } = guest, map = texture('guest'), whole = new Group(), top = new Group();

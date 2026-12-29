@@ -484,7 +484,19 @@
     "hintTouch": "Left thumb to walk, right thumb to look. Tap the words.",
     "error": "This device can't open the room.",
     "alt": "Green toilets seen in first person, with urinals, cubicles and four speakers",
-    "words": { "open": "Open", "close": "Close", "locked": "Locked", "flush": "Flush", "read": "Read" },
+    "words": { "open": "Open", "close": "Close", "locked": "Locked", "flush": "Flush", "read": "Read", "note": "Open" },
+    "note": {
+      "title": "U=U",
+      "by": "Undetectable = Untransmittable",
+      "text": [
+        "A person living with HIV who stays on treatment, with an undetectable viral load, does not pass HIV on through sex. The World Health Organization calls it zero risk.",
+        "In one study, couples had sex without condoms about 76,000 times. The partner on treatment passed HIV on zero times.",
+        "You can’t get HIV from a toilet seat, a touch, a hug or a shared glass.",
+        "PrEP protects you before. PEP can protect you after, if you start it within 72 hours.",
+        "Testing is how you know."
+      ],
+      "note": "U=U is about HIV and sex. It does not cover other STIs."
+    },
     "notice": {
       "title": "“One night only”",
       "by": "Emil Cañita & Pierre Bayet",
