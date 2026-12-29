@@ -484,7 +484,7 @@
     "hintTouch": "Left thumb to walk, right thumb to look. Tap the words.",
     "error": "This device can't open the room.",
     "alt": "Green toilets seen in first person, with urinals, cubicles and four speakers",
-    "words": { "open": "Open", "close": "Close", "locked": "Locked", "flush": "Flush", "read": "Read", "note": "Open", "take": "Take" },
+    "words": { "open": "Open", "close": "Close", "locked": "Locked", "flush": "Flush", "read": "Read", "note": "Open", "take": "Take", "force": "Force", "again": "Again", "harder": "Harder", "almost": "Almost" },
     "note": {
       "title": "U=U",
       "by": "Undetectable = Untransmittable",
@@ -513,6 +513,7 @@
     },
     "minutes": 5,
     "flush": "One Night Only - Flush.mp3",
+    "beyond": "Buried - Trailer.mp3",
     "tracks": ["One Night Only - Room 1.mp3", "One Night Only - Room 2.mp3", "One Night Only - Room 3.mp3", "One Night Only - Room 4.mp3"]
   },
   "warning": {
