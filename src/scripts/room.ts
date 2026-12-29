@@ -356,6 +356,8 @@ function enter(root: HTMLElement) {
 
   // --- Le temps ---
   let last = 0;
+  /** Où l'on en est de la visite, ramené aux 59 secondes de l'extrait. */
+  const age = () => 59 * (1 - Math.max(0, stay) / (trailer?.audio.duration || 60));
   const count = () => {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
@@ -364,7 +366,7 @@ function enter(root: HTMLElement) {
     if (away && !passing) { stay -= dt; if (stay <= 0) pass(); }
     const s = Math.max(0, Math.ceil(away ? stay : left)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (clock.textContent !== text) clock.textContent = text;
-    const rest = away ? Math.max(0, Math.min(1, stay / 2.5)) : Math.max(0, Math.min(1, left / FADE));
+    const rest = away ? beyond!.dusk(age()) : Math.max(0, Math.min(1, left / FADE));
     print.uniforms.light.value = rest ** 1.6;
     if (!away && !passing && left < FADE && master) master.gain.setTargetAtTime(rest, sound!.currentTime, 0.1);
     if (left <= 0 && !away && !passing) vanish(700);
@@ -389,7 +391,7 @@ function enter(root: HTMLElement) {
     }
     eye.position.set(me.x, EYE + (away ? STEP : 0) + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
     eye.rotation.set(me.tilt, -me.turn, 0);
-    if (away) beyond!.live(performance.now() / 1000, calm, me); else live?.(performance.now() / 1000, dt, me, calm);
+    if (away) beyond!.live(performance.now() / 1000, calm, me, age()); else live?.(performance.now() / 1000, dt, me, calm);
     mirror.visible = me.z < BLOCK.from;
     print.uniforms.steps.value = away ? 46 : 22; // plus de nuances dans le noir
     renderer.setRenderTarget(small); renderer.render(away ? beyond!.scene : scene, eye);

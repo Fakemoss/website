@@ -257,11 +257,29 @@ export function buildBeyond(image: CanvasImageSource) {
     s.scale.set(low ? chance(4, 6.5) : 5, low ? chance(1.1, 1.9) : 3, 1); s.renderOrder = 9; scene.add(s);
     return { s, x: chance(-4, 4), y: low ? chance(0.45, 1) : chance(2.4, 3.4), z: low ? chance(3, 15.5) : chance(9.5, 15), pace: chance(0.05, 0.13), at: chance(0, 9), thick: low ? 0.3 : 0.3 };
   });
-  const live = (time: number, calm: boolean, me: { x: number; z: number }) => {
-    const t = calm ? 3 : time;
+  // --- La fumée, qui monte du sol avec le temps : des nappes autour de soi, qu'on traverse en marchant ---
+  const cloud = sheet(64, 64, (c) => { for (let i = 0; i < 90; i++) { const k = i / 90, r = 4 + 7 * Math.sin(k * 3.1) + chance(0, 3), a = k * 7 + (i % 3) * 2.1 + chance(-0.3, 0.3), d = Math.min(30 - r, k * 21 + chance(0, 3)), [x, y] = [32 + Math.cos(a) * d, 32 + Math.sin(a) * d * 0.8], g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(255,255,255,0.15)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); } });
+  const SPAN = 7, smoke = [...Array(26)].map((_, i) => {
+    const s = new Sprite(new SpriteMaterial({ map: cloud, color: ['#8496a8', '#4a5866', '#64768a'][i % 3], transparent: true, opacity: 0, depthWrite: false, depthTest: false, fog: false })), size = chance(1.5, 3);
+    s.scale.set(size * 1.35, size, 1); s.material.rotation = chance(0, 6.3); s.renderOrder = 10; s.visible = false; scene.add(s);
+    return { s, spin: chance(-0.05, 0.05), roll: s.material.rotation, x: chance(0, SPAN), z: chance(0, SPAN), y: chance(0.1, 2.5), at: i / 26, pace: chance(0.1, 0.24), way: chance(0, 6.3) };
+  });
+  const haze = scene.fog as FogExp2, [blue, night, grey] = [haze.color.clone(), (scene.background as Color).clone(), new Color('#5d6e7e')];
+  const soft = (from: number, to: number, x: number) => { const u = Math.min(1, Math.max(0, (x - from) / (to - from))); return u * u * (3 - 2 * u); };
+  /** `age` : secondes passées dans la salle, sur 59. Discrète jusqu'à 29, elle épaissit de 30 à 50 ; ensuite l'image va au noir (`dusk`). */
+  const live = (time: number, calm: boolean, me: { x: number; z: number }, age: number) => {
+    const t = calm ? 3 : time, thick = 0.16 * soft(2, 29, age) + 0.84 * soft(28, 51, age);
+    haze.density = 0.062 + 0.02 * soft(2, 29, age) + 0.2 * soft(28, 51, age);
+    haze.color.copy(blue).lerp(grey, thick * 0.5); (scene.background as Color).copy(night).lerp(haze.color, thick);
+    for (const p of smoke) {
+      const wrap = (v: number, center: number) => ((((v - center) % SPAN) + SPAN * 1.5) % SPAN) - SPAN / 2, dx = wrap(p.x + Math.cos(p.way) * t * p.pace, me.x), dz = wrap(p.z + Math.sin(p.way) * t * p.pace, me.z), far = Math.hypot(dx, dz);
+      const here = Math.min(1, Math.max(0, (thick * 1.5 - p.at * 0.5) * 1.1)) * Math.min(1, Math.max(0, (far - 0.35) / 0.9)) * Math.min(1, Math.max(0, (SPAN / 2 - Math.max(Math.abs(dx), Math.abs(dz))) / 0.8));
+      p.s.visible = here > 0.01; p.s.material.opacity = here * 0.85; p.s.material.rotation = p.roll + t * p.spin;
+      p.s.position.set(me.x + dx, 0.3 + p.y * (0.25 + 0.75 * thick) + Math.sin(t * 0.25 + p.way) * 0.1, -(me.z + dz));
+    }
     for (const move of moves) move(time, calm);
     ray.opacity = 0.46 + 0.05 * Math.sin(t * 0.7) + 0.03 * Math.sin(t * 1.9);
     for (const v of veils) { const x = v.x + Math.sin(t * v.pace + v.at) * 2.2, z = v.z + Math.cos(t * v.pace * 0.7 + v.at) * 1.2, far = Math.hypot(x - me.x, z - me.z); v.s.position.set(x, v.y + Math.sin(t * 0.2 + v.at) * 0.12, -z); v.s.material.opacity = v.thick * Math.min(1, Math.max(0, (far - 1.2) / 2.5)); }
   };
-  return { scene, live };
+  return { scene, live, dusk: (age: number) => 1 - soft(50, 59, age) ** 1.5 };
 }
