@@ -301,6 +301,12 @@ function enter(root: HTMLElement) {
     }
     await view.decode(); matter = view;
   })().catch(() => { coming = undefined; });
+  /** Fait jouer ce qui s'entend ici, et met le reste en pause. */
+  const sing = () => {
+    const play = (audio: HTMLAudioElement) => void audio.play().catch(() => addEventListener('pointerdown', sing, { once: true, signal }));
+    for (const { audio } of voices.filter(Boolean)) if (document.hidden || away || over) audio.pause(); else play(audio);
+    if (trailer && away) { if (document.hidden || over) trailer.audio.pause(); else play(trailer.audio); }
+  };
   const pass = () => {
     passing = true; black.style.transitionDuration = '450ms'; black.classList.add('on');
     if (away) trailer?.gain.gain.setTargetAtTime(0, sound!.currentTime, 0.15);
@@ -308,7 +314,6 @@ function enter(root: HTMLElement) {
     setTimeout(async () => {
       if (!away) { await summon(); if (matter && !beyond) beyond = buildBeyond(matter); } // construite dans le noir : rien ne saccade
       if (over || signal.aborted) return;
-      if (away && left <= 0) return vanish(0); // les cinq minutes sont passées pendant ce temps : retour au site
       away = !away && !!beyond; strain = secret.give = secret.jolt = 0;
       Object.assign(me, away ? ARRIVAL : { x: SECRET.x + 0.45, z: SECRET.z, turn: Math.PI / 2 }, { tilt: 0 });
       speed.ahead = speed.east = 0; keys.clear(); push.id = gaze.id = -1; push.a = push.b = 0; place();
@@ -319,6 +324,7 @@ function enter(root: HTMLElement) {
         stay = trailer?.audio.duration || 60;
         if (trailer) { trailer.audio.currentTime = 0; trailer.gain.gain.setTargetAtTime(1, sound!.currentTime, 0.05); }
       } else trailer?.audio.pause();
+      sing(); // la musique des toilettes s'arrête, et reprend là où elle en était
       setTimeout(() => { if (over) return; passing = false; black.style.transitionDuration = '900ms'; black.classList.remove('on'); }, 250);
     }, 620);
   };
@@ -359,7 +365,7 @@ function enter(root: HTMLElement) {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
     if (!playing || document.hidden) return 0;
-    left -= dt; // les cinq minutes continuent, même de l'autre côté
+    if (!away && !passing) left -= dt; // les cinq minutes attendent pendant la visite
     if (away && !passing) { stay -= dt; if (stay <= 0) pass(); }
     const s = Math.max(0, Math.ceil(away ? stay : left)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (clock.textContent !== text) clock.textContent = text;
@@ -372,7 +378,7 @@ function enter(root: HTMLElement) {
   document.addEventListener('visibilitychange', () => {
     last = performance.now(); keys.clear();
     if (!playing) return;
-    for (const { audio } of [...voices.filter(Boolean), ...(away && trailer ? [trailer] : [])]) if (document.hidden) audio.pause(); else void audio.play().catch(() => {});
+    sing();
     if (document.hidden) void sound?.suspend(); else void sound?.resume();
   }, { signal });
   const guard = setInterval(count, 500); // même si l'image est arrêtée, on sort à l'heure
