@@ -1,18 +1,19 @@
 // Construit les toilettes à partir du plan (room-map.ts) : murs, cabines, urinoirs, tuyaux, et leur lumière calculée une fois.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector2, Vector3, BoxGeometry } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, ClampToEdgeWrapping, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, Quaternion, RepeatWrapping, SRGBColorSpace, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector2, Vector3, BoxGeometry } from 'three';
 import { type Altar, buildAltar } from './room-altar';
 import { GUEST } from './room-guest';
 import { type Place, buildTasks } from './room-tasks';
 import { buildKiss } from './room-kiss';
 import { buildTraces } from './room-traces';
-import { AISLE, BASIN, BLOCK, CLUB, CURTAIN, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
+import { AISLE, BASIN, BLOCK, CLUB, CURTAIN, EYE, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
 /** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée ; `ajar` l'entrouvre à la fin des tâches, sauf si elle est occupée (`taken`). `bolt` : le verrou qu'on a mis. */
 export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean; slam?: boolean }
-/** Le téléphone posé près du papier : `gone` passe à vrai quand on a pris la ligne. */
-export interface Phone { x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean; free?: boolean; held?: boolean }
+/** Le téléphone posé près du papier : `gone` passe à vrai quand on a pris la ligne. `held` : on le prend en main ; `grip` : 0 sur l'étagère, 1 devant les yeux ; `hidden` : l'écran dessiné l'a remplacé.
+ *  `view` : la hauteur des yeux, le champ, puis la taille et le décalage de l'écran dessiné, en parts de l'image. `landed` : il vient de se reposer. */
+export interface Phone { grip: number; hidden?: boolean; view?: { eye: number; fov: number; tall: number; low: number }; landed?: () => void; x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean; free?: boolean; held?: boolean }
 /** Une cuvette ou un urinoir dont la chasse marche. `brief` : elle ne coule que quelques secondes. `shy` : elle ne dit pas encore qu'on peut la tirer. `stain` : teinte l'eau, de 0 à 1. `taken` : quelqu'un y est, elle ne coule plus. */
 export interface Bowl { taken?: boolean; brief?: boolean; shy?: boolean; x: number; z: number; z0: number; z1: number; out: number; front: number; stain?: (much: number) => void; swirl: (progress: number, time: number) => void }
 interface Solid extends Wall { y0: number; y1: number }
@@ -166,7 +167,7 @@ export function buildRoom(image: HTMLImageElement) {
       if (kiss) walls.push({ x0: Math.min(front, back), x1: Math.max(front, back), z0, z1 }); // il n'y a plus de place
       if (plain) glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25] }); // une bière oubliée
       if (turn === 0) roll(back + nx * 0.5, 0, z1 - 0.15, 0.5); // tombé par terre
-      else if (turn === 1) { roll(shelf, 1.05, z0 + 0.17); phone = { x: back + nx * 0.115, z: mid - 0.015, z0, z1, out: nx, front, gone: false }; }
+      else if (turn === 1) { roll(shelf, 1.05, z0 + 0.17); phone = { x: back + nx * 0.115, z: mid - 0.015, z0, z1, out: nx, front, gone: false, grip: 0 }; }
       else if (turn === 2) { roll(shelf, 1.05, mid - 0.06); roll(shelf, 1.15, mid - 0.055); } // deux, empilés
       else if (turn === 3) { if (!sprayed) roll(shelf, 1.05, mid + 0.03, 1.2); } // couché ; dans la cabine à saccager, il est à part (room-tasks.ts)
       else roll(back + nx * 0.36, 0, z1 - 0.14); // debout, par terre
@@ -437,10 +438,26 @@ export function buildRoom(image: HTMLImageElement) {
     for (const [up, k] of [[0.0125, 0.62], [0.0165, 0.95]] as const) { const m = solid(new CylinderGeometry(0.0105, 0.0105, 0.125, 8, 1).rotateZ(Math.PI / 2), '#e9e6da', k); m.position.y = up; ticket.add(m); }
     ticket.position.set(0.082, 0.012, -0.045); ticket.rotation.y = -0.3; whole.add(ticket);
     whole.position.set(p.x, y, p.z); whole.rotation.y = (p.out * Math.PI) / 2 + 0.16; group.add(whole);
-    const body = whole.children.filter((m) => m !== line && m !== ticket);
-    moves.push((_, dt, __, calm) => {
-      for (const m of body) m.visible = !p.held; // en main, il n'est plus sur l'étagère
-      ticket.position.y = p.held ? -0.002 : 0.012;
+    // en main : il quitte l'étagère, se redresse et vient se placer là où l'écran sera dessiné ; le retour est le même chemin
+    const device = new Group(), body = whole.children.filter((m) => m !== line && m !== ticket) as Mesh<BufferGeometry, MeshBasicMaterial>[], shades = body.map((m) => m.material.color.clone()), bright = [new Color('#1b8fa6'), new Color(1, 1, 1)];
+    device.add(...body); device.position.copy(whole.position); device.quaternion.copy(whole.quaternion); group.add(device);
+    const home = device.position.clone(), flat0 = device.quaternion.clone(), hand = new Vector3(), upright = new Quaternion(), basis = new Matrix4(), [ahead, over, across] = [new Vector3(), new Vector3(), new Vector3()];
+    moves.push((_, dt, me, calm) => {
+      const before = p.grip;
+      p.grip = calm ? (p.held ? 1 : 0) : Math.max(0, Math.min(1, p.grip + (p.held ? 1 : -1) * Math.min(dt, 0.1) / 0.85));
+      if (before && !p.grip) p.landed?.();
+      device.visible = !p.hidden;
+      if (before || p.grip) {
+        const k = p.grip * p.grip * (3 - 2 * p.grip), turn = Math.max(0, Math.min(1, (p.grip - 0.08) / 0.8)), v = p.view ?? { eye: EYE, fov: 68, tall: 0.8, low: 0 }, half = Math.tan((v.fov * Math.PI) / 360), far = long / (2 * half * v.tall), glass = far + 0.0145; // l'écran, pas le dos, à la bonne distance
+        const [s, c, st, ct] = [Math.sin(me.turn), Math.cos(me.turn), Math.sin(me.tilt), Math.cos(me.tilt)];
+        ahead.set(s * ct, st, c * ct); over.set(-s * st, ct, -c * st); across.crossVectors(over, ahead).negate();
+        upright.setFromRotationMatrix(basis.makeBasis(over, ahead.clone().negate(), across));
+        hand.set(me.x, v.eye, me.z).addScaledVector(ahead, glass).addScaledVector(over, -v.low * 2 * half * far);
+        device.position.lerpVectors(home, hand, k); device.position.y += Math.sin(Math.PI * k) * 0.05;
+        device.quaternion.slerpQuaternions(flat0, upright, turn * turn * (3 - 2 * turn));
+        body.forEach((m, i) => m.material.color.lerpColors(shades[i], bright[i], k));
+      }
+      ticket.position.y = p.grip ? -0.002 : 0.012;
       if (!p.gone || !line.visible) return;
       line.scale.x = calm ? 0 : Math.max(0, line.scale.x - dt / 1.1); line.visible = line.scale.x > 0.02; p.free = !line.visible;
     });
