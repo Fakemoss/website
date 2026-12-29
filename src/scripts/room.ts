@@ -129,8 +129,12 @@ function enter(root: HTMLElement) {
     spray: [0.95, 0.07, (t, hiss, low) => (hiss - low) * Math.min(1, t * 30) * Math.min(1, (0.95 - t) * 9)],
     plop: [0.5, 0.3, (t, _, low) => Math.sin(2 * Math.PI * (230 * t + 620 * t * t)) * Math.exp(-t * 19) * Math.min(1, t * 200) + (t > 0.09 ? low * 1.2 * Math.exp(-(t - 0.09) * 16) : 0)],
     scrub: [0.75, 0.12, (t, hiss, low) => ((hiss - low) * 0.5 + low * 0.9) * Math.abs(Math.sin(t * 17)) * Math.min(1, t * 25) * Math.min(1, (0.75 - t) * 9)],
+    slam: [0.8, 0.18, (t, hiss, low) => { // le battant contre le cadre, la cloison qui tremble, le loquet
+      const u = t - 0.045;
+      return (Math.sin(2 * Math.PI * (92 * t + 0.9 * (1 - Math.exp(-t * 60)))) * Math.exp(-t * 15) + 0.35 * Math.sin(2 * Math.PI * 214 * t) * Math.exp(-t * 30) + low * 1.6 * Math.exp(-t * 24)) * Math.min(1, t * 500) + (u < 0 ? 0 : (Math.sin(2 * Math.PI * 1050 * u) * 0.14 + hiss * 0.12) * Math.exp(-u * 95)) + low * 0.5 * Math.abs(Math.sin(t * 60)) * Math.exp(-t * 9);
+    }],
     lock: [0.2, 0.2, (t, hiss) => [0, 0.075].reduce((sum, at) => { const u = t - at; return u < 0 ? sum : sum + (Math.sin(2 * Math.PI * 1150 * u) * 0.4 + hiss * 0.5) * Math.exp(-u * 150); }, 0)],
-    pee: [6.4, 0.13, (t, hiss, low) => { // le temps de s'approcher, puis le filet dans l'eau
+    pee: [6.4, 0.085, (t, hiss, low) => { // le temps de s'approcher, puis le filet dans l'eau
       const u = t - 0.95, force = u < 0 || u > 5.4 ? 0 : u < 3.9 ? Math.min(1, u / 0.35) * (1 - 0.3 * Math.min(1, Math.max(0, (u - 2.6) / 1.3))) : 0.55 * Math.max(0, Math.sin((u - 3.9) * 4.19)) * (1 - (u - 3.9) / 1.9);
       return force * ((hiss - low) * 0.3 * (0.7 + 0.3 * Math.sin(u * 47 + Math.sin(u * 13) * 3)) + low * 1.5 + 0.16 * Math.sin(2 * Math.PI * (520 + 170 * Math.sin(u * 23) + 110 * Math.sin(u * 61)) * u * 0.02 + Math.sin(u * 310) * 5));
     }],
@@ -279,11 +283,13 @@ function enter(root: HTMLElement) {
   /** Les portes tournent et poussent doucement le corps. S'il est coincé, elles attendent. */
   const swing = (dt: number) => {
     for (const d of doors) {
+      if (d.slam && d.open === 1) d.goal = 0; // on la referme de l'intérieur, à chaque fois
       if (!d.turn || d.open === d.goal) continue;
-      const [was, x, z] = [d.open, me.x, me.z], step = (dt / SWING) * (0.35 + 1.3 * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, d.open))));
+      const [was, x, z] = [d.open, me.x, me.z], step = (dt / SWING) * (0.35 + 1.3 * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, d.open)))) * (d.slam && !d.goal ? 1.5 : 1);
       d.open = d.goal > was ? Math.min(d.goal, was + step) : Math.max(d.goal, was - step);
       for (let i = 0; i < 4; i++) { bump(); collide(); }
-      if (edge(d).far < BODY - 0.03) { d.open = was; me.x = x; me.z = z; } else d.turn(d.open);
+      if (edge(d).far < BODY - 0.03) { d.open = was; me.x = d.slam ? x + d.out * dt * 2.5 : x; me.z = z; } else d.turn(d.open); // celle-là repousse
+      if (d.slam && was && !d.open) noise('slam');
     }
   };
 
@@ -337,9 +343,9 @@ function enter(root: HTMLElement) {
     };
     if (!away && me.x > SECRET.x && me.z > SECRET.z - 0.8 && !passing) aim(SECRET.x, SECRET.z, { word: strain < 0.08 ? 'force' : strain < 0.42 ? 'again' : strain < 0.72 ? 'harder' : 'almost' });
     if (!away) for (const d of doors) {
-      if (tasks?.shut(d, me) || (!d.turn && !d.taken)) continue; // une porte verrouillée ne dit rien, sauf s'il y a quelqu'un
+      if (tasks?.shut(d, me) || (!d.turn && !d.taken) || (d.slam && d.open)) continue; // une porte verrouillée ne dit rien, sauf s'il y a quelqu'un
       if ((me.x - d.x) * d.out < 0 && (!d.turn || me.z < d.z0 || me.z > d.z1)) continue; // pas à travers les cloisons
-      const found = { word: !d.turn ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
+      const found = { word: !d.turn || d.wait ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
       aim(d.x, d.mid, found);
       if (d.turn) aim(d.x + (d.out * Math.sin(a) * d.width) / 2, d.z + (d.along * Math.cos(a) * d.width) / 2, found);
     }

@@ -3,13 +3,14 @@ import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Circl
 import { type Altar, buildAltar } from './room-altar';
 import { GUEST } from './room-guest';
 import { type Place, buildTasks } from './room-tasks';
+import { buildKiss } from './room-kiss';
 import { buildTraces } from './room-traces';
 import { AISLE, BASIN, BLOCK, CLUB, CURTAIN, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
 /** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée ; `ajar` l'entrouvre à la fin des tâches, sauf si elle est occupée (`taken`). `bolt` : le verrou qu'on a mis. */
-export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean }
+export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean; slam?: boolean }
 /** Le téléphone posé près du papier : `gone` passe à vrai quand on a pris la ligne. */
 export interface Phone { x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean; free?: boolean; held?: boolean }
 /** Une cuvette ou un urinoir dont la chasse marche. `brief` : elle ne coule que quelques secondes. `shy` : elle ne dit pas encore qu'on peut la tirer. `stain` : teinte l'eau, de 0 à 1. */
@@ -125,7 +126,7 @@ export function buildRoom(image: HTMLImageElement) {
 
   // --- Une cabine : façade vers (nx), porte, cuvette au fond ---
   let visited = 0; // les cabines où l'on entre, dans l'ordre : le papier n'est jamais posé au même endroit
-  const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean, taken: boolean, stood: boolean, sprayed: boolean, sat: boolean, plain: boolean) => {
+  const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean, taken: boolean, stood: boolean, sprayed: boolean, sat: boolean, plain: boolean, kiss: boolean) => {
     const nx = Math.sign(front - back), mid = (z0 + z1) / 2, w = z1 - z0 - 0.18, wall = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const;
     const [f0, f1] = wall(front, front - nx * 0.06), [i0, i1] = wall(front, back);
     for (const z of [z0, z1 - 0.09]) box('plain', f0, f1, 0, LOW, z, z + 0.09, { tint: GREEN, solid: true });
@@ -161,7 +162,8 @@ export function buildRoom(image: HTMLImageElement) {
       if (flush || sat) basins.push({ x: at, z: mid, z0, z1, out: nx, front, swirl: () => {} });
       // sur l'étagère : la poubelle ; au mur, le distributeur
       box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
-      const shelf = back + nx * 0.1, turn = plain ? 0 : visited++ % 5;
+      const shelf = back + nx * 0.1, turn = plain || kiss ? 0 : visited++ % 5;
+      if (kiss) walls.push({ x0: Math.min(front, back), x1: Math.max(front, back), z0, z1 }); // il n'y a plus de place
       if (plain) glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25] }); // une bière oubliée
       if (turn === 0) roll(back + nx * 0.5, 0, z1 - 0.15, 0.5); // tombé par terre
       else if (turn === 1) { roll(shelf, 1.05, z0 + 0.17); phone = { x: back + nx * 0.115, z: mid - 0.015, z0, z1, out: nx, front, gone: false }; }
@@ -175,10 +177,10 @@ export function buildRoom(image: HTMLImageElement) {
       walls.push({ x0: i0, x1: i1, z0, z1 });
     }
   };
-  const cabins = (front: number, back: number, from: number, to: number, count: number, { free, open, flush, guest: taken, feet: stood, acab: sprayed, sit: sat, plain: ordinary = -1 }: { free: number[]; open: number[]; flush: number; guest: number; feet: number; acab: number; sit: number; plain?: number }, hinge: 'near' | 'far') => {
+  const cabins = (front: number, back: number, from: number, to: number, count: number, { free, open, flush, guest: taken, feet: stood, acab: sprayed, sit: sat, plain: ordinary = -1, kiss: lovers = -1 }: { free: number[]; open: number[]; flush: number; guest: number; feet: number; acab: number; sit: number; plain?: number; kiss?: number }, hinge: 'near' | 'far') => {
     const step = (to - from) / count, [x0, x1] = [Math.min(front, back), Math.max(front, back)];
     for (let i = 0; i <= count; i++) box('plain', x0, x1, i === 0 || i === count ? 0 : GAP, LOW, from + i * step - 0.025, from + i * step + 0.025, { tint: GREEN, solid: true });
-    for (let i = 0; i < count; i++) cabin(front, back, from + i * step, from + (i + 1) * step, free.includes(i), open.includes(i), i === 0 ? hinge : 'far', i === flush, i === taken, i === stood, i === sprayed, i === sat, i === ordinary); // sur le dessin, seule la première porte s'ouvre vers l'entrée
+    for (let i = 0; i < count; i++) cabin(front, back, from + i * step, from + (i + 1) * step, free.includes(i), open.includes(i), i === 0 ? hinge : 'far', i === flush, i === taken, i === stood, i === sprayed, i === sat, i === ordinary, i === lovers); // sur le dessin, seule la première porte s'ouvre vers l'entrée
   };
   cabins(BLOCK.right, BLOCK.left + 0.1, BLOCK.from + 0.05, BLOCK.to, BLOCK.cabins, BLOCK, 'near');
   cabins(ROW.left, ROW.right, ROW.from, ROW.to, ROW.cabins, ROW, 'far');
@@ -453,6 +455,7 @@ export function buildRoom(image: HTMLImageElement) {
   }
   // La personne de dos : elle respire et change à peine d'appui. On ne la croise qu'une fois : la porte refermée, elle est partie.
   const drink = ROW.traces < 0 ? undefined : buildTraces({ group, light, front: ROW.left, back: ROW.right, out: -1, mid: ROW.from + ((ROW.to - ROW.from) / ROW.cabins) * (ROW.traces + 0.5) });
+  if (ROW.kiss >= 0) { const kiss = buildKiss({ group, light, x: ROW.left + 0.52, z: ROW.from + ((ROW.to - ROW.from) / ROW.cabins) * (ROW.kiss + 0.5), out: -1 }), door = doors.find((d) => d.turn && Math.abs(d.x - ROW.left) < 0.1 && d.z0 < kiss.z && d.z1 > kiss.z); if (door) { door.wait = door.slam = true; void kiss.ready.then(() => { door.wait = false; }, () => {}); } moves.push((time, _, __, calm) => kiss.live(time, calm, !door || door.open > 0)); } // verrouillée tant qu'ils ne sont pas là
   // Dans la cabine ordinaire, le code du téléphone, gravé à la clé sur la cloison.
   if (ROW.plain >= 0) {
     const board = Object.assign(document.createElement('canvas'), { width: 64, height: 32 }), pen = board.getContext('2d')!, step = (ROW.to - ROW.from) / ROW.cabins, z = ROW.from + step * ROW.plain + 0.032;
