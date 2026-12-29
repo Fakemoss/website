@@ -37,7 +37,6 @@ export const buildTraces = ({ group, light, front, back, out, mid }: Kit) => {
   };
   dropped([[0.74, -0.34], [0.82, -0.28], [0.79, -0.19], [0.87, -0.11]]);
   dropped([[1.02, 0.25], [0.92, 0.26], [0.87, 0.34], [0.74, 0.33]]);
-  dropped([[0.3, 0.3], [0.38, 0.33], [0.45, 0.29], [0.56, 0.35]]);
   // un dernier, resté pendu au bord de l'étagère
   {
     const edge = back + out * 0.2, z = mid - 0.18, line = [new Vector3(edge - out * 0.045, 1.052, z), new Vector3(edge - out * 0.02, 1.054, z)];
@@ -46,7 +45,7 @@ export const buildTraces = ({ group, light, front, back, out, mid }: Kit) => {
   }
 
   // --- Encore roulés : un petit anneau, la pointe au milieu ---
-  for (const [ahead, side, lean] of [[0.62, -0.05, 0.1], [0.7, 0.13, -0.16], [0.52, -0.27, 0.05], [0.3, 0.06, 0.12], [0.94, -0.31, -0.1]]) {
+  for (const [ahead, side, lean] of [[0.64, 0.06, 0.1], [0.5, -0.27, 0.05], [0.96, -0.3, -0.1]]) {
     const { x, z } = at(ahead, side), place = new Matrix4().compose(new Vector3(x, 0.009, z), new Quaternion().setFromEuler(new Euler(-Math.PI / 2 + lean, 0, side * 9)), new Vector3(1, 1, 1));
     group.add(new Mesh(lay(new TorusGeometry(0.0275, 0.0068, 6, 14).applyMatrix4(place), () => LATEX), latex));
     group.add(new Mesh(lay(new RingGeometry(0, 0.024, 12).applyMatrix4(place), () => LATEX.clone().multiplyScalar(0.4), 0.1), film));
@@ -63,7 +62,7 @@ export const buildTraces = ({ group, light, front, back, out, mid }: Kit) => {
     return new MeshBasicMaterial({ map: Object.assign(new CanvasTexture(board), { magFilter: NearestFilter, colorSpace: SRGBColorSpace }), vertexColors: true, alphaTest: 0.5, side: DoubleSide });
   };
   const foils = [0, 1, 2].map(foil), scrap = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
-  [[0.68, -0.21, 0.5], [0.79, 0.19, 2.1], [0.44, -0.12, 3.7], [0.47, 0.22, 5.2], [0.2, -0.24, 1.2], [-0.2, 0.16, 4.3]].forEach(([ahead, side, turn], i) => {
+  [[0.7, -0.17, 0.5], [0.46, 0.24, 5.2], [-0.2, 0.16, 4.3]].forEach(([ahead, side, turn], i) => {
     const { x, z } = at(ahead, side), lie = (size: number, dx: number, dz: number, spin: number) => new PlaneGeometry(size, size * (size < 0.05 ? 0.35 : 1)).applyMatrix4(new Matrix4().makeRotationY(spin).multiply(new Matrix4().makeRotationX(-Math.PI / 2 + (i % 2 ? 0.07 : -0.05)))).translate(x + dx, 0.009 + (i % 3) * 0.002, z + dz);
     group.add(new Mesh(lay(lie(0.09, 0, 0, turn), () => new Color('#ffffff'), 0.35), foils[i % 3]));
     if (i % 2 === 0) group.add(new Mesh(lay(lie(0.049, Math.cos(turn) * 0.074, Math.sin(turn) * 0.074, turn + 1), () => new Color('#22242a')), scrap)); // le coin arraché
