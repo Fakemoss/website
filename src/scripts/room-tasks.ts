@@ -81,8 +81,8 @@ const makeTag = (text: string, seed: number, shade: V) => {
 };
 
 export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Kit) => {
-  /** Assigné par room.ts : les bruits, et la chasse. */
-  const hooks = { noise: (_: Noise): (() => void) => () => {}, flush: (_: number) => {} };
+  /** Assigné par room.ts : les bruits, la chasse, et si la vue est trouble. */
+  const hooks = { noise: (_: Noise): (() => void) => () => {}, flush: (_: number) => {}, dizzy: () => false };
   const inside = (p: Place, me: Body) => (me.x - p.front) * p.out < 0 && me.z > p.z0 && me.z < p.z1;
 
   // --- 1. La cabine taguée, en désordre à l'arrivée. On range le sol, on tague la cloison ou on la frotte ; une fois propre, on peut tout resalir ---
@@ -182,18 +182,23 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
     streamAt.needsUpdate = streamColor.needsUpdate = true;
   };
 
-  // --- Au lavabo : le robinet le plus proche coule, l'eau ride le fond et éclabousse un peu. S'éloigner le ferme ---
-  const WASH = 4.8, wash = { t: -1, hush: () => {} }, tap = new Group(), lit = light([BASIN.x, 1.1, BASIN.z], [0, 1, 0]);
+  // --- Au lavabo : le robinet le plus proche coule, l'eau ride le fond et éclabousse un peu. S'éloigner le ferme. Quand la vue est trouble, on se penche pour y boire ---
+  const WASH = 4.8, wash = { t: -1, hush: () => {}, drink: false, sips: 0, x: 0, z: 0 }, tap = new Group(), lit = light([BASIN.x, 1.1, BASIN.z], [0, 1, 0]);
   const wet = (r: number, g: number, b: number, opacity: number) => new MeshBasicMaterial({ color: new Color(r * (0.45 + lit[0] * 0.55), g * (0.45 + lit[1] * 0.55), b * (0.45 + lit[2] * 0.55)), transparent: true, opacity, side: DoubleSide, depthWrite: false });
   const jet = new Mesh(new CylinderGeometry(0.009, 0.013, 0.25, 7, 1, true).translate(0, -0.125, 0), wet(0.72, 0.95, 0.98, 0.8)), core = new Mesh(new CylinderGeometry(0.004, 0.005, 0.25, 5, 1, true).translate(0, -0.125, 0), wet(1, 1.1, 1.1, 1));
   const puddle = new Mesh(new RingGeometry(0, 0.13, 14).rotateX(-Math.PI / 2), wet(0.45, 0.72, 0.76, 0.5)), rings = [0, 1, 2].map(() => new Mesh(new RingGeometry(0.84, 1, 16).rotateX(-Math.PI / 2), wet(0.85, 1.05, 1.05, 0.7)));
   const drops = [...Array(7)].map(() => new Mesh(new SphereGeometry(0.006, 4, 3), wet(0.9, 1.08, 1.1, 0.95)));
   jet.position.y = core.position.y = 0.245; puddle.position.y = 0.004; tap.add(puddle, ...rings, jet, core, ...drops); tap.visible = false; group.add(tap);
-  const dry = () => { if (wash.t < 0) return; wash.t = -1; tap.visible = false; wash.hush(); };
-  const rinse = (dt: number, calm: boolean) => {
+  const dry = (me: Body) => {
+    if (wash.t < 0) return;
+    wash.t = -1; tap.visible = false; wash.hush();
+    if (wash.drink) { wash.drink = false; go(me, { x: wash.x, z: wash.z, turn: me.turn, tilt: -0.12 }, 0); } // on se redresse
+  };
+  const rinse = (dt: number, me: Body, calm: boolean) => {
     if (wash.t < 0) return;
     if (!glide) wash.t += dt;
-    if (wash.t > WASH) return dry();
+    if (wash.t > WASH) return dry(me);
+    if (wash.drink && wash.sips < 3 && wash.t > 0.35 + wash.sips * 1.2) { wash.sips++; hooks.noise('sip'); }
     const t = wash.t, run = soft(t / 0.25) * (1 - soft((t - WASH + 0.7) / 0.25)), left = 1 - soft((t - WASH + 0.5) / 0.5), time = calm ? 0.4 : t;
     tap.visible = t > 0;
     jet.scale.set(run * (1 + (calm ? 0 : 0.14 * Math.sin(t * 39))), Math.max(0.01, soft(t / 0.16)), run); core.scale.copy(jet.scale); core.position.x = calm ? 0 : Math.sin(t * 27) * 0.002;
@@ -224,6 +229,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
     hooks, dim: 1, sit, door,
     get still() { return sit.on || !!glide || !!pee.at || wash.t >= 0; },
     get rinsing() { return wash.t; },
+    get gulping() { return wash.drink && wash.t > 0.9; },
     get pouring() { return pee.at ? pee.t : -1; },
     get state() { return { level, dirty, letters, cared, relieved, final, locked: !!door.bolt }; },
     /** Enfermé : la porte ne propose « Open » qu'une fois la chasse tirée. */
@@ -250,10 +256,11 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
         Object.assign(pee, { at: u, t: 0, hush: hooks.noise('pee') });
         go(me, { x: u.x + u.out * 0.4, z: u.z, turn: (-u.out * Math.PI) / 2, tilt: -0.55 }, 0);
       } });
-      if (Math.hypot(me.x - BASIN.x, me.z - BASIN.z) < 1.2) found.push({ word: 'wash', x: BASIN.x, z: BASIN.z, act: () => {
+      if (Math.hypot(me.x - BASIN.x, me.z - BASIN.z) < 1.2) found.push({ word: hooks.dizzy() ? 'drink' : 'wash', x: BASIN.x, z: BASIN.z, act: () => {
         const near = TAPS.map((a) => ({ x: BASIN.x + Math.sin(a) * 0.32, z: BASIN.z + Math.cos(a) * 0.32 })).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0], far = Math.hypot(near.x - me.x, near.z - me.z);
-        tap.position.set(near.x, 0.795, near.z); wash.t = 0; wash.hush = hooks.noise('wash');
-        go(me, { x: me.x, z: me.z, turn: Math.atan2(near.x - me.x, near.z - me.z), tilt: -Math.atan2(0.62, far) }, 0);
+        tap.position.set(near.x, 0.795, near.z); Object.assign(wash, { t: 0, hush: hooks.noise('wash'), drink: hooks.dizzy(), sips: 0, x: me.x, z: me.z });
+        const close = wash.drink ? Math.max(0, 1 - 0.44 / far) : 0, reach = far * (1 - close);
+        go(me, { x: me.x + (near.x - me.x) * close, z: me.z + (near.z - me.z) * close, turn: Math.atan2(near.x - me.x, near.z - me.z), tilt: -Math.atan2(wash.drink ? 0.2 : 0.62, reach) }, wash.drink ? 0.42 : 0);
       } });
       return found;
     },
@@ -287,8 +294,8 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
         if (glide.t >= 1) { const { then } = glide; glide = undefined; then?.(); }
       } else if (sit.on && moving) rise(me, me.turn);
       else if (pee.at && moving) done();
-      else if (moving) dry();
-      rinse(dt, calm);
+      else if (moving) dry(me);
+      rinse(dt, me, calm);
       pour(dt, me, calm);
       sit.tense *= Math.exp(-dt * 4);
       if (sit.plop >= 0) { sit.plop += dt; if (sit.plop > 0.9) { sit.plop = -1; sit.rest = 0.7; hooks.noise('plop'); bowl.stain!(1); } }
