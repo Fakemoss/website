@@ -151,7 +151,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
   bowl.shy = true;
   const chair = { x: seat.back + seat.out * 0.5, z: seat.mid }, foot = { x: seat.back + seat.out * 0.96, z: seat.mid };
   const sit = { on: false, low: 0, pushes: 0, wiped: false, plop: -1, tense: 0, rest: 0 };
-  let glide: { from: Body; to: Body; t: number; low: [number, number] } | undefined, relieved = false;
+  let glide: { from: Body; to: Body; t: number; low: [number, number]; quick?: number; then?: () => void } | undefined, relieved = false;
   const go = (me: Body, to: Body, low: number) => { to.turn += Math.PI * 2 * Math.round((me.turn - to.turn) / (Math.PI * 2)); glide = { from: { x: me.x, z: me.z, turn: me.turn, tilt: me.tilt }, to, t: 0, low: [sit.low, low] }; };
   const rise = (me: Body, turn: number, tilt = 0) => { sit.on = false; go(me, { ...foot, turn, tilt }, 0); };
 
@@ -235,7 +235,12 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
       const found: Spot[] = [];
       if (inside(mess, me)) {
         if (me.tilt < -0.36) { if (hold <= 0) found.push({ word: floor(), x: me.x, z: me.z, act: stir }); } // on regarde par terre
-        else if (!extra.busy) found.push({ word: letters === 4 ? 'scrub' : 'spray', x: back + out * 0.82, z: mess.z1, act: mark });
+        else if (!extra.busy) found.push({ word: letters === 4 ? 'scrub' : 'spray', x: back + out * 0.82, z: mess.z1, act: () => {
+          // on se place d'abord face à la cloison : on voit toujours la peinture arriver
+          const spot = { x: back + out * 0.92, z: mess.z1 - 0.68, turn: 0.15, tilt: 0 };
+          if (Math.hypot(me.x - spot.x, me.z - spot.z) < 0.08 && Math.abs(Math.sin((me.turn - spot.turn) / 2)) < 0.06 && Math.abs(me.tilt) < 0.15) return mark();
+          go(me, spot, 0); Object.assign(glide!, { quick: 0.55, then: mark });
+        } });
       }
       if (inside(seat, me)) {
         if (!door.open && !door.goal && !door.bolt && !relieved) found.push({ word: 'lock', x: door.x, z: door.mid, act: () => { hooks.noise('lock'); door.bolt = true; } });
@@ -275,11 +280,11 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
       cared ||= !extra.busy && (letters === 4 || (level === 0 && !letters)); // un tag de plus, ou tout rangé
       // assis, puis debout
       if (glide) {
-        glide.t += dt / (calm ? 0.01 : 0.95);
+        glide.t += dt / (calm ? 0.01 : glide.quick ?? 0.95);
         const k = soft(glide.t), { from, to } = glide;
         for (const key of ['x', 'z', 'turn', 'tilt'] as const) me[key] = from[key] + (to[key] - from[key]) * k;
         sit.low = glide.low[0] + (glide.low[1] - glide.low[0]) * k;
-        if (glide.t >= 1) glide = undefined;
+        if (glide.t >= 1) { const { then } = glide; glide = undefined; then?.(); }
       } else if (sit.on && moving) rise(me, me.turn);
       else if (pee.at && moving) done();
       else if (moving) dry();
