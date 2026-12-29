@@ -94,7 +94,7 @@ function enter(root: HTMLElement) {
   const wets: Running[] = []; // celles qu'on entend encore : le réservoir se remplit après l'eau
   /** Toutes les chasses à la fois, l'une après l'autre, même derrière les portes verrouillées. */
   const everywhere = () => {
-    [...bowls].sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z)).forEach((b, i) => pull(b, i * 0.2));
+    bowls.filter((b) => !b.taken).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z)).forEach((b, i) => pull(b, i * 0.2));
     doors.filter((d) => d.ajar && !d.taken).slice(0, 3).forEach((d, i) => pull({ x: d.x - d.out * 0.8, z: d.mid, z0: d.z0, z1: d.z1, out: d.out, front: d.x, swirl: () => {} }, 0.5 + i * 0.45));
   };
   /** Trois petits coups, de l'autre côté d'une porte verrouillée. Le son est fabriqué ici : un bois creux, frappé du doigt. */
@@ -140,6 +140,11 @@ function enter(root: HTMLElement) {
     }],
     blow: [0.95, 0.06, (t, hiss, low) => Math.min(1, t * 9) * Math.max(0, 1 - t / 0.95) ** 1.4 * (low * 2.2 + (hiss - low) * 0.16)],
     sip: [1.15, 0.09, (t, hiss, low) => { const u = t - 0.72; return (hiss - low) * 0.5 * Math.min(1, t * 8) * Math.max(0, 1 - t / 0.6) * (0.55 + 0.45 * Math.sin(t * 95 + Math.sin(t * 31) * 3)) + (u < 0 ? 0 : (Math.sin(2 * Math.PI * (150 * u + 330 * u * u)) * 0.9 + low * 0.8) * Math.min(1, u * 90) * Math.exp(-u * 15)); }],
+    grunt: [1.25, 0.13, (t, hiss, low) => [[0, 0.34, 82], [0.52, 0.55, 70]].reduce((sum, [at, long, tone]) => { // deux grognements dans le groin
+      const u = t - at; if (u < 0 || u > long) return sum;
+      const f = tone * u - 14 * u * u, saw = 2 * (f - Math.floor(f + 0.5)), snort = 0.45 + 0.55 * Math.abs(Math.sin(2 * Math.PI * 13 * u));
+      return sum + (0.5 * Math.sin(2 * Math.PI * f) + 0.28 * saw + 0.22 * Math.sin(2 * Math.PI * 4.1 * f) + low * 1.1 + (hiss - low) * 0.09) * snort * Math.min(1, u * 28) * Math.min(1, (long - u) * 9);
+    }, 0)],
     clink: [0.35, 0.035, (t) => (Math.sin(2 * Math.PI * 2350 * t) + 0.5 * Math.sin(2 * Math.PI * 3870 * t)) * Math.exp(-t * 26)],
     wash: [5.6, 0.12, (t, hiss, low) => { const u = t - 0.95; return u < 0 || u > 4.4 ? 0 : Math.min(1, u * 6) * Math.min(1, (4.4 - u) * 5) * ((hiss - low) * 0.42 + low * (1.3 + 0.7 * Math.sin(u * 19 + Math.sin(u * 7) * 2))); }],
     push: [0.5, 0.16, (t, _, low) => low * 2.2 * Math.sin(Math.PI * Math.min(1, t / 0.5)) + 0.25 * Math.sin(2 * Math.PI * 74 * t) * Math.exp(-t * 14)]

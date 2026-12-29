@@ -13,8 +13,8 @@ type V = [number, number, number];
 export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean; slam?: boolean }
 /** Le téléphone posé près du papier : `gone` passe à vrai quand on a pris la ligne. */
 export interface Phone { x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean; free?: boolean; held?: boolean }
-/** Une cuvette ou un urinoir dont la chasse marche. `brief` : elle ne coule que quelques secondes. `shy` : elle ne dit pas encore qu'on peut la tirer. `stain` : teinte l'eau, de 0 à 1. */
-export interface Bowl { brief?: boolean; shy?: boolean; x: number; z: number; z0: number; z1: number; out: number; front: number; stain?: (much: number) => void; swirl: (progress: number, time: number) => void }
+/** Une cuvette ou un urinoir dont la chasse marche. `brief` : elle ne coule que quelques secondes. `shy` : elle ne dit pas encore qu'on peut la tirer. `stain` : teinte l'eau, de 0 à 1. `taken` : quelqu'un y est, elle ne coule plus. */
+export interface Bowl { taken?: boolean; brief?: boolean; shy?: boolean; x: number; z: number; z0: number; z1: number; out: number; front: number; stain?: (much: number) => void; swirl: (progress: number, time: number) => void }
 interface Solid extends Wall { y0: number; y1: number }
 
 /** Morceaux de l'image des textures : x, y, largeur, hauteur, puis taille en mètres quand le motif se répète. */
