@@ -154,7 +154,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
   const go = (me: Body, to: Body, low: number) => { to.turn += Math.PI * 2 * Math.round((me.turn - to.turn) / (Math.PI * 2)); glide = { from: { x: me.x, z: me.z, turn: me.turn, tilt: me.tilt }, to, t: 0, low: [sit.low, low] }; };
   const rise = (me: Body, turn: number, tilt = 0) => { sit.on = false; go(me, { ...foot, turn, tilt }, 0); };
 
-  // --- Aux urinoirs : un filet, vu d'en haut, qui faiblit puis s'arrête par à-coups. On ne voit que lui. S'éloigner l'arrête ---
+  // --- Aux urinoirs de gauche (les autres sont adossés aux cabines) : un filet, vu d'en haut, qui faiblit puis s'arrête par à-coups. On ne voit que lui. S'éloigner l'arrête ---
   const PEE = 5.4, BITS = 22, pee = { at: undefined as Bowl | undefined, t: 0, from: new Vector3(), hush: () => {} };
   const streamAt = new BufferAttribute(new Float32Array(BITS * 18), 3), streamColor = new BufferAttribute(new Float32Array(BITS * 18), 3), stream = new Mesh(new PlaneGeometry(), new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88, side: DoubleSide }));
   stream.geometry.deleteAttribute('uv'); stream.geometry.deleteAttribute('normal'); stream.geometry.setIndex(null); stream.geometry.setAttribute('position', streamAt); stream.geometry.setAttribute('color', streamColor);
@@ -216,7 +216,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
         if (!door.open && !door.goal) found.push({ word: door.bolt ? 'unlock' : 'lock', x: door.x, z: door.mid, act: () => { hooks.noise('lock'); if (door.bolt) { door.bolt = false; door.goal = 1; } else door.bolt = true; } });
         if (door.bolt && !sit.wiped) found.push({ word: 'sit', x: seat.back + seat.out * 0.3, z: seat.mid, act: () => { sit.on = true; go(me, { ...chair, turn: (seat.out * Math.PI) / 2, tilt: -0.06 }, 0.58); } });
       }
-      for (const u of stalls) if (u.shy && (me.x - u.front) * u.out < 0 && me.z > u.z0 && me.z < u.z1) found.push({ word: 'pee', x: u.x - u.out * 0.1, z: u.z, act: () => {
+      for (const u of stalls) if (u.out > 0 && u.shy && (me.x - u.front) * u.out < 0 && (me.x - u.x) * u.out > 0 && me.z > u.z0 && me.z < u.z1) found.push({ word: 'pee', x: u.x - u.out * 0.1, z: u.z, act: () => {
         Object.assign(pee, { at: u, t: 0, hush: hooks.noise('pee') });
         go(me, { x: u.x + u.out * 0.4, z: u.z, turn: (-u.out * Math.PI) / 2, tilt: -0.55 }, 0);
       } });
