@@ -5,7 +5,7 @@ import {
   MirroredRepeatWrapping, NearestFilter, Path, PlaneGeometry, SRGBColorSpace, Scene, ShaderMaterial, Shape, ShapeGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector2, Vector3
 } from 'three';
 import { buildGlass } from './room-glass';
-import { buildStatue } from './room-statue';
+import { HAZE, buildStatue } from './room-statue';
 
 type V = [number, number, number];
 type P = [number, number];
@@ -183,9 +183,9 @@ export function buildBeyond(image: CanvasImageSource) {
   }
   // l'eau du bassin : ronds autour du filet d'eau, mousse qui dérive, reflet du puits bleu, tache jaune
   const tide = new ShaderMaterial({
-    transparent: true, side: DoubleSide, uniforms: { time: { value: 0 }, drop: { value: new Vector2(STATUE.x - 0.36, STATUE.z) } },
+    transparent: true, side: DoubleSide, uniforms: { ...HAZE, time: { value: 0 }, drop: { value: new Vector2(STATUE.x - 0.36, STATUE.z) } },
     vertexShader: 'varying vec2 at; void main() { at = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec2 at; uniform float time; uniform vec2 drop;
+    fragmentShader: `varying vec2 at; uniform float time, thick; uniform vec3 tone; uniform vec2 drop;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       float cloud(vec2 p) { return noise(p) * .55 + noise(p * 2.1 + 7.) * .3 + noise(p * 4.3 + 3.) * .15; }
@@ -202,7 +202,8 @@ export function buildBeyond(image: CanvasImageSource) {
         c += vec3(.5, .62, .8) * max(0., ring) * (.2 + .35 * exp(-r));
         c += vec3(.3, .5, .68) * exp(-dot(at - vec2(.1, 12.), at - vec2(.1, 12.)) * 2.6) * (.55 + .45 * noise(at * 9. + time));
         c += vec3(.2, .18, .008) * smoothstep(.5, .62, cloud(at * 3.1 + 4.)) * exp(-dot(at - vec2(-.45, 11.35), at - vec2(-.45, 11.35)) * 3.);
-        gl_FragColor = vec4(c, .8 + .2 * foam);
+        float veil = 1. - exp(-pow(distance(vec2(at.x, -at.y), cameraPosition.xz) * max(0., thick - .062), 2.)); // la fumée, en plus de la brume déjà peinte
+        gl_FragColor = vec4(mix(c, tone, veil), mix(.8 + .2 * foam, 1., veil));
       }`
   });
   const pool = new Mesh(shape(BASIN).translate(0, WATER, 0), tide); pool.renderOrder = 4; wet.add(pool);
@@ -271,6 +272,7 @@ export function buildBeyond(image: CanvasImageSource) {
     const t = calm ? 3 : time, thick = 0.16 * soft(2, 29, age) + 0.84 * soft(28, 51, age);
     haze.density = 0.062 + 0.02 * soft(2, 29, age) + 0.23 * soft(28, 51, age);
     haze.color.copy(blue).lerp(grey, thick * 0.5); (scene.background as Color).copy(night).lerp(haze.color, thick);
+    HAZE.thick.value = haze.density; HAZE.tone.value.setRGB(0.035, 0.056, 0.083).lerp(haze.color, thick);
     for (const p of smoke) {
       const wrap = (v: number, center: number) => ((((v - center) % SPAN) + SPAN * 1.5) % SPAN) - SPAN / 2, dx = wrap(p.x + t * 0.13 + Math.sin(t * 0.11 + p.way) * 0.5, me.x), dz = wrap(p.z + t * 0.07 + Math.cos(t * 0.09 + p.way) * 0.5, me.z), far = Math.hypot(dx, dz);
       const here = Math.min(1, Math.max(0, (thick * 1.5 - p.at * 0.5) * 1.1)) * Math.min(1, Math.max(0, (far - 0.35) / 0.9)) * Math.min(1, Math.max(0, (SPAN / 2 - Math.max(Math.abs(dx), Math.abs(dz))) / 0.8));

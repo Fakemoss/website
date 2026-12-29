@@ -79,8 +79,10 @@ export const skin = (form: Form, from: V, to: V, step: number) => {
 const shape = (p: number[], normal: number[], index: number[]) => { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3)); g.setIndex(index); return g; };
 
 /** Vernis noir : il ne vit que de ce qu'il reflète, le puits bleu en haut, les néons en bas. Calculé dans le repère de la sculpture, donc juste aussi dans l'eau. */
+/** La brume de la salle, partagée par la sculpture et l'eau : sa densité et sa couleur changent avec la fumée. */
+export const HAZE = { thick: { value: 0.062 }, tone: { value: new Color(0.035, 0.056, 0.083) } };
 const varnish = (color: string, gloss: number, grain: number, silver = 0) => new ShaderMaterial({
-  side: DoubleSide, uniforms: { base: { value: new Color(color) }, gloss: { value: gloss }, grain: { value: grain }, silver: { value: silver } },
+  side: DoubleSide, uniforms: { base: { value: new Color(color) }, gloss: { value: gloss }, grain: { value: grain }, silver: { value: silver }, ...HAZE },
   vertexShader: `varying vec3 at, n, look; varying float far;
     void main() {
       mat4 m = modelMatrix; vec4 p = vec4(position, 1.); vec3 q = normal;
@@ -89,7 +91,7 @@ const varnish = (color: string, gloss: number, grain: number, silver = 0) => new
       #endif
       at = p.xyz; n = q; look = transpose(mat3(m)) * (cameraPosition - m[3].xyz) - at; far = length(look); gl_Position = projectionMatrix * viewMatrix * m * p;
     }`,
-  fragmentShader: `varying vec3 at, n, look; varying float far; uniform vec3 base; uniform float gloss, grain, silver;
+  fragmentShader: `varying vec3 at, n, look; varying float far; uniform vec3 base, tone; uniform float thick, gloss, grain, silver;
     float hash(vec3 p) { return fract(sin(dot(p, vec3(41.3, 289.1, 97.7))) * 43758.5); }
     float noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
     vec3 room(vec3 r) {
@@ -109,7 +111,7 @@ const varnish = (color: string, gloss: number, grain: number, silver = 0) => new
       c += room(reflect(-look1, N)) * gloss * (.42 + edge) * mix(1., smoothstep(.3, .55, lump * .6 + fine * .4), .55);
       c += silver * (vec3(.5, .62, .6) * step(.7, fine) * (.15 + up * .35) - base * .5 * smoothstep(.6, .75, lump));
       c = mix(c, vec3(.17, .23, .3), .5 * smoothstep(1.9, 3.9, at.y));
-      gl_FragColor = vec4(mix(c, vec3(.035, .056, .083), 1. - exp(-pow(far * .062, 2.))), 1.);
+      gl_FragColor = vec4(mix(c, tone, 1. - exp(-pow(far * thick, 2.))), 1.);
     }`
 });
 
