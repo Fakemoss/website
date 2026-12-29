@@ -5,7 +5,7 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import type { Altar } from './room-altar';
-import { type Finale, SPOT } from './room-finale';
+import { type Finale, SHAPE, SPOT } from './room-finale';
 import { type Dog, buildDog } from './room-dog';
 import { type Hands, buildHands } from './room-hands';
 import type { Drink } from './room-traces';
@@ -242,7 +242,7 @@ function enter(root: HTMLElement) {
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
   const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale } = room); if (finale) Object.assign(finale, { noise, flush: everywhere });
-    void buildHands(doors, SPOT.z).then(async (h) => { const d = buildDog(SPOT.close, 4.95); await Promise.all([renderer.compileAsync(h.night, eye), renderer.compileAsync(d.night, eye)]); hands = h; dog = d; finale!.ready = true; }).catch(() => {}); // sans elles, la fin saute ce passage
+    void Promise.all([buildHands(doors, SPOT.z), buildDog(SPOT.close, 4.95, SHAPE)]).then(async ([h, d]) => { await Promise.all([renderer.compileAsync(h.night, eye), renderer.compileAsync(d.night, eye)]); hands = h; dog = d; finale!.ready = true; }).catch(() => {}); // sans elles, la fin saute ce passage
     if (tasks) Object.assign(tasks.hooks, { noise, flush: everywhere, dizzy: () => daze > 1, candles: () => altar?.lit === 0, phone: () => !!hand?.open }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; if (phone) phone.landed = () => noise('tap'); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---

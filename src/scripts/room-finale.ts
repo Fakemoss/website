@@ -1,6 +1,6 @@
 // La fin de la pièce, une seule fois, quand la dernière bougie s'éteint. On ne marche plus : c'est la salle qui nous emporte.
 // Tiré en arrière hors de la cabine, puis tout le long du couloir, pendant que la lumière saute et que les portes claquent sans arrêt ; le noir avance depuis le fond ; le silence ; les mains (room-hands.ts) ; puis les néons reviennent un par un.
-import { OUT, RUN } from './room-dog';
+import { type Body as Shape, WHEN } from './room-dog';
 import type { Mesh, MeshBasicMaterial, BufferGeometry } from 'three';
 import type { Door } from './room-build';
 import type { Noise } from './room-tasks';
@@ -13,13 +13,15 @@ const soft = (u: number) => { const k = Math.min(1, Math.max(0, u)); return k * 
 const PULL = 0.75, DRAG = 1.3, FAR = 5.5;
 /** Le noir qui avance : quand, et jusqu'où. Après le dernier, plus rien, jusqu'à `BACK`. */
 const DARK: [number, number][] = [[4.95, 6.3], [5.45, 3.4], [5.9, 0]];
-/** Avec les yeux derrière le rideau, ou les mains seules. */
-const EYES = true;
+/** Ce qui nous saute dessus : le chien en pleine lumière, son ombre puis les mains, ses yeux puis les mains, ou les mains seules. */
+export const ENDING: 'dog' | 'shadow' | 'eyes' | 'hands' = 'dog' as 'dog' | 'shadow' | 'eyes' | 'hands';
+export const SHAPE: Shape = ENDING === 'dog' ? 'full' : ENDING === 'shadow' ? 'shadow' : 'none';
+const { out: OUT, run: RUN } = WHEN[SHAPE], CURTAINS = ENDING !== 'hands', HOLD = ENDING !== 'dog';
 /** Le faux calme : quand il commence, quand le rideau crève, quand on nous attrape. */
-const HUSH = 8.6, BURST = HUSH + 0.72, CATCH = EYES ? BURST + RUN : HUSH + 1.55;
-/** Dans le silence, trois fois un peu de lumière : quand, combien de temps, combien. Les mains partout ; plus rien, tout est calme ; puis elles nous tiennent. */
-const LOOK: [number, number, number][] = [[6.9, 0.8, 0.2], [HUSH, EYES ? 0.72 + OUT : 1.3, 0.32], [CATCH - 0.02, 1.25, 0.32]];
-const BACK = CATCH + 2.7, EACH = 0.17, END = BACK + 2.2;
+const HUSH = 8.6, BURST = HUSH + 0.72, CATCH = CURTAINS ? BURST + RUN : HUSH + 1.55;
+/** Dans le silence, un peu de lumière : quand, combien de temps, combien. Les mains partout ; plus rien, tout est calme ; puis elles nous tiennent. */
+const LOOK: [number, number, number][] = [[6.9, 0.8, 0.2], [HUSH, CURTAINS ? 0.72 + OUT : 1.3, 0.32], [CATCH - 0.02, HOLD ? 1.25 : 0, 0.32]];
+const BACK = CATCH + (HOLD ? 2.7 : 1.7), EACH = 0.17, END = BACK + 2.2;
 /** D'où l'on voit ça : au milieu des portes, à hauteur d'homme. */
 export const SPOT = { z: 2.75, tilt: -0.2, close: 4.3 };
 /** Les sauts de lumière : quand, ce qui reste, combien de temps. Jamais plus de trois par seconde (épilepsie) : garder cet écart. */
@@ -68,13 +70,13 @@ export const buildFinale = ({ neons, doors }: Kit) => {
       me.x = start.x + (VIEW.x - start.x) * pull; me.z = start.z + (VIEW.z - start.z) * drag + 0;
       me.turn = start.turn * (1 - pull); me.tilt = (start.tilt * (1 - pull) + VIEW.tilt * drag) * (1 - rest); self.lift = VIEW.lift * drag * (1 - rest);
       if (t > 6.3) { // dans le noir, on nous a reposé au milieu des portes
-        const h = Math.max(0, t - CATCH), down = t < BACK - 0.3 && self.ready ? soft((h - 0.35) / 0.7) : 0;
+        const h = Math.max(0, t - CATCH), down = HOLD && t < BACK - 0.3 && self.ready ? soft((h - 0.35) / 0.7) : 0;
         me.z = t > HUSH - 0.4 && t < BACK - 0.3 && self.ready ? SPOT.close : SPOT.z; me.tilt = SPOT.tilt * (1 - rest) - 0.3 * down + (t > HUSH - 0.4 && t < BACK ? 0.06 + 0.12 * soft((t - CATCH + 0.4) / 0.4) : 0); self.lift = -0.6 * down;
       }
       self.wide = 16 * soft((t - PULL) / 0.6) * (1 - soft((t - DRAG) / (FAR - DRAG))) + (t > 6.3 ? 0 : 10 * drag); // le couloir s'étire
       let jolt = 0; for (const at of [PULL, ...DARK.map(([a]) => a)]) if (t >= at) jolt = Math.max(jolt, Math.exp(-(t - at) * 7));
       const tremble = t > DRAG && t < DARK[2][0] ? 0.25 : 0;
-      const fight = look(2) ? 1 : 0, rush = EYES && t > BURST && t < CATCH ? 0.12 + 0.6 * soft((t - BURST - OUT) / (RUN - OUT)) : 0;
+      const fight = look(2) ? 1 : 0, rush = CURTAINS && t > BURST && t < CATCH ? 0.12 + 0.6 * soft((t - CATCH + 1) / 1) : 0;
       self.roll = Math.max(jolt, tremble, rush * 0.6, fight * 0.7) * 0.045 * Math.sin(t * 41) + fight * 0.42 * soft((t - CATCH - 0.35) / 0.8); me.tilt += Math.max(jolt, tremble, rush, fight * 0.8) * 0.03 * Math.sin(t * 53);
       // --- Les portes : elles s'ouvrent et claquent, encore et encore, jusqu'à ce que le noir les atteigne ---
       moving.forEach((d, i) => {
@@ -98,10 +100,10 @@ export const buildFinale = ({ neons, doors }: Kit) => {
       if (self.lit) neons[1].material.color.copy(tubes[1]);
       self.dark = 1 - neons.reduce((sum, _, i) => sum + power(i), 0) / neons.length - self.lit;
       const on = (i: number) => (self.ready && look(i) ? t - LOOK[i][0] : -1);
-      self.held = on(2); self.seen = self.held >= 0 ? 1 + self.held : on(0); self.run = EYES && self.ready && t > BURST && t < CATCH + 1.3 ? t - BURST : -1;
+      self.held = on(2); self.seen = self.held >= 0 ? 1 + self.held : on(0); self.run = CURTAINS && self.ready && t > BURST && t < CATCH + 1.3 ? t - BURST : -1;
       if (self.ready) {
-        once('crowd', LOOK[0][0], () => { self.noise('buzz'); self.noise('crawl'); }); once('hold', CATCH - 0.02, () => { self.noise('grab'); self.noise('crawl'); self.noise('boom'); }); once('hush', HUSH, () => self.noise('buzz'));
-        if (EYES) { once('burst', BURST, () => { self.noise('rip'); }); once('dark', BURST + OUT, () => self.noise('buzz')); once('chase', CATCH - 0.98, () => { self.noise('gallop'); self.noise('bark'); }); }
+        once('crowd', LOOK[0][0], () => { self.noise('buzz'); self.noise('crawl'); }); once('hold', CATCH - 0.02, () => { if (HOLD) { self.noise('grab'); self.noise('crawl'); } self.noise('boom'); }); once('hush', HUSH, () => self.noise('buzz'));
+        if (CURTAINS) { once('burst', BURST, () => { self.noise('rip'); }); if (HOLD) once('dark', BURST + OUT, () => self.noise('buzz')); once('chase', CATCH - 0.98, () => { self.noise('gallop'); self.noise('bark'); }); }
       }
     }
   };
