@@ -84,7 +84,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
   const hooks = { noise: (_: Noise): (() => void) => () => {}, flush: (_: number) => {} };
   const inside = (p: Place, me: Body) => (me.x - p.front) * p.out < 0 && me.z > p.z0 && me.z < p.z1;
 
-  // --- 1. La cabine taguée, en désordre à l'arrivée. On range le sol, on frotte les murs ; une fois propre, on peut tout resalir ---
+  // --- 1. La cabine taguée, en désordre à l'arrivée. On range le sol, on tague la cloison ou on la frotte ; une fois propre, on peut tout resalir ---
   const { back, out, mid, z0 } = mess;
   const at = (far: number, y: number, side: number) => new Vector3(back + out * far, y, mid + side), up = new Vector3(0, 1, 0);
   const toward = (x: number, y: number, z: number) => new Quaternion().setFromUnitVectors(up, new Vector3(out * x, y, z).normalize());
@@ -119,19 +119,21 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
   const can = new Group(), canAt = at(0.1, 1.05, -0.2);
   can.add(piece(new CylinderGeometry(0.033, 0.033, 0.16, 10).translate(0, 0.08, 0), '#c9151d', canAt), piece(new CylinderGeometry(0.018, 0.031, 0.022, 10).translate(0, 0.171, 0), '#c4c9c2', canAt), piece(new CylinderGeometry(0.012, 0.012, 0.022, 8).translate(0, 0.192, 0), '#e9ece4', canAt));
   can.position.copy(canAt); group.add(can);
-  /** Un mur : le tag s'écrit lettre par lettre, puis s'efface en trois coups d'éponge. */
-  const makeWall = (seed: number, place: Vector3, turn: number, normal: V, size: number, painted: boolean) => {
+  const paint = (seed: number, place: Vector3, turn: number, normal: V, size: number) => {
     const tag = makeTag('ACAB', seed, light([place.x + normal[0] * 0.1, place.y, place.z + normal[2] * 0.1], normal));
     tag.mesh.position.copy(place); tag.mesh.rotation.y = turn; tag.mesh.scale.setScalar(size); group.add(tag.mesh);
-    if (painted) { tag.aim(4); tag.live(0, true); }
-    let [letters, rubs] = [painted ? 4 : 0, 0];
-    return { tag, get full() { return letters === 4 && !tag.busy; }, get blank() { return !letters && !tag.busy; }, get word(): TaskWord { return letters === 4 ? 'scrub' : 'spray'; },
-      act: () => {
-        if (letters < 4) { tag.aim(++letters); hooks.noise('spray'); return; }
-        tag.scrub(); hooks.noise('scrub'); if (++rubs === 3) letters = rubs = 0;
-      } };
+    return tag;
   };
-  const rear = makeWall(3, at(0.034, 1.7, 0), (out * Math.PI) / 2, [out, 0, 0], 1, true), side = makeWall(8, new Vector3(back + out * 0.82, 1.62, mess.z1 - 0.032), Math.PI, [0, 0, -1], 0.64, false);
+  // au fond, le tag est là depuis toujours et ne s'efface pas
+  const rear = paint(3, at(0.034, 1.7, 0), (out * Math.PI) / 2, [out, 0, 0], 1);
+  rear.aim(4); rear.live(0, true);
+  // sur la cloison, on en ajoute un, lettre par lettre ; celui-là s'efface en trois coups d'éponge
+  const extra = paint(8, new Vector3(back + out * 0.82, 1.62, mess.z1 - 0.032), Math.PI, [0, 0, -1], 0.64);
+  let [letters, rubs] = [0, 0];
+  const mark = () => {
+    if (letters < 4) { extra.aim(++letters); hooks.noise('spray'); return; }
+    extra.scrub(); hooks.noise('scrub'); if (++rubs === 3) letters = rubs = 0;
+  };
   // le sol : 3 en désordre, 0 rangé
   let [level, dirty, hold, unrolled, cared] = [3, true, 0, 5, false];
   const ORDER = ['kick', 'unroll', 'throw'] as const, BACK = ['tidy', 'roll', 'pick'] as const;
@@ -200,7 +202,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
     hooks, dim: 1, sit, door,
     get still() { return sit.on || !!glide || !!pee.at; },
     get pouring() { return pee.at ? pee.t : -1; },
-    get state() { return { level, dirty, rear: rear.word, side: side.word, cared, relieved, final, locked: !!door.bolt }; },
+    get state() { return { level, dirty, letters, cared, relieved, final, locked: !!door.bolt }; },
     /** Ce qu'on peut faire d'ici. */
     spots: (me: Body): Spot[] => {
       if (glide || pee.at) return [];
@@ -208,7 +210,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
       const found: Spot[] = [];
       if (inside(mess, me)) {
         if (me.tilt < -0.36) { if (hold <= 0) found.push({ word: floor(), x: me.x, z: me.z, act: stir }); } // on regarde par terre
-        else for (const [w, x, z] of [[rear, back + out * 0.2, mid], [side, back + out * 0.82, mess.z1]] as const) if (!w.tag.busy) found.push({ word: w.word, x, z, act: w.act });
+        else if (!extra.busy) found.push({ word: letters === 4 ? 'scrub' : 'spray', x: back + out * 0.82, z: mess.z1, act: mark });
       }
       if (inside(seat, me)) {
         if (!door.open && !door.goal) found.push({ word: door.bolt ? 'unlock' : 'lock', x: door.x, z: door.mid, act: () => { hooks.noise('lock'); if (door.bolt) { door.bolt = false; door.goal = 1; } else door.bolt = true; } });
@@ -238,9 +240,9 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
         unrolled = calm ? spread : spread ? Math.min(5, unrolled + dt * 5) : Math.max(0, unrolled - dt * 9);
         ribbon.forEach((m, i) => { const k = Math.min(1, Math.max(0, unrolled - 1.6 - i * 0.8)); m.visible = k > 0; m.scale.x = Math.max(0.01, k); });
       }
-      for (const w of [rear, side]) w.tag.live(dt, calm);
-      can.visible = !(rear.tag.busy && rear.word === 'spray') && !(side.tag.busy && side.word === 'spray');
-      cared ||= side.full || (level === 0 && rear.blank && side.blank); // un tag de plus, ou tout propre
+      extra.live(dt, calm);
+      can.visible = !extra.busy || rubs > 0 || !letters; // en main quand on tague
+      cared ||= !extra.busy && (letters === 4 || (level === 0 && !letters)); // un tag de plus, ou tout rangé
       // assis, puis debout
       if (glide) {
         glide.t += dt / (calm ? 0.01 : 0.95);
