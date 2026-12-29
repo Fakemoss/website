@@ -5,10 +5,11 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import type { Altar } from './room-altar';
+import { type HeldPhone, type PhoneWords, buildPhone } from './room-phone';
 import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
 import { BLOCK, CLUB, EYE, NOTE, NOTICE, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
+interface Config { phone?: { video: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
@@ -152,7 +153,7 @@ function enter(root: HTMLElement) {
       gain!.gain.setTargetAtTime(away ? 0 : force / (1 + far * far * 0.4), sound.currentTime, now ? 0.01 : 0.12); side!.pan.setTargetAtTime(Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.75, sound.currentTime, 0.1);
     }
     levels(me.x, me.z).forEach((near, i) => {
-      const level = away ? 0 : near * SPEAKERS[i].loud; // de l'autre côté, on n'entend plus l'installation
+      const level = away ? 0 : near * SPEAKERS[i].loud * (hand?.loud ? 0.35 : 1); // de l'autre côté, on n'entend plus l'installation
       const voice = voices[i];
       if (!voice) return;
       const [dx, dz] = [SPEAKERS[i].x - me.x, SPEAKERS[i].z - me.z], far = Math.hypot(dx, dz);
@@ -201,6 +202,10 @@ function enter(root: HTMLElement) {
     if (asking) { // les flèches changent de choix, Échap fait rester
       if (e.key === 'Escape') { e.preventDefault(); remain(); }
       else if (['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(e.code)) { e.preventDefault(); if (!e.repeat) other(ways); }
+      return;
+    }
+    if (hand?.held) { // les chiffres font le code, Échap repose le téléphone
+      if (e.key === 'Escape') { e.preventDefault(); putDown(); } else if (!e.repeat && hand.key(e)) e.preventDefault();
       return;
     }
     if (reading) {
@@ -282,6 +287,18 @@ function enter(root: HTMLElement) {
     for (const s of sheets) { s.hidden = s.dataset.sheet !== which; if (!s.hidden) { s.scrollTop = 0; s.focus({ preventScroll: true }); } }
   };
   const shut = () => { reading = false; reader.hidden = true; root.classList.remove('reading'); };
+  /** Le téléphone, une fois la ligne prise. On ne marche plus, le temps continue. */
+  const mobile = $('phone');
+  let hand: HeldPhone | undefined;
+  const pickUp = () => {
+    if (!config.phone || !phone) return;
+    hand ??= buildPhone({ words: config.phone.words, video: config.phone.video, keys: $('keys'), calm, sound: () => sound, out: () => master });
+    reading = phone.held = true; mobile.hidden = false; root.classList.add('reading');
+    keys.clear(); push.id = gaze.id = -1; push.a = push.b = speed.ahead = speed.east = 0; place();
+    document.exitPointerLock?.(); hand.lift();
+  };
+  const putDown = () => { hand!.drop(); phone!.held = false; mobile.hidden = true; shut(); if (matchMedia('(pointer: fine)').matches) lock(); };
+  $('down').addEventListener('click', putDown, { signal });
   /** À la porte du club : on demande avant de laisser partir. On recule d'un pas pendant la question. */
   const ask = $('ask'), ways = [...ask.querySelectorAll('button')];
   const wonder = () => {
@@ -318,6 +335,7 @@ function enter(root: HTMLElement) {
     }
     if (!away) for (const bowl of bowls) if (!bowl.shy && !running.some((r) => r.bowl === bowl) && within(bowl)) aim(bowl.x - bowl.out * 0.3, bowl.z, { word: 'flush', bowl });
     if (!away && phone && !phone.gone && within(phone)) aim(phone.x, phone.z, { word: 'take' });
+    if (!away && config.phone && phone?.free && !phone.held && within(phone)) aim(phone.x, phone.z, { word: 'pick' }, 0.1);
     if (!away && me.z < NOTICE.z) aim(NOTICE.x, NOTICE.z, { word: 'read' });
     if (!away && me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' });
     if (!away && tasks) for (const spot of [...tasks.spots(me), ...(altar?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15); // une tâche passe devant la porte où elle se trouve
@@ -332,6 +350,7 @@ function enter(root: HTMLElement) {
     if (facing.spot) facing.spot.act();
     else if (facing.word === 'flush') { pull(facing.bowl!); tasks?.flushed(facing.bowl!); }
     else if (facing.word === 'take') phone!.gone = true;
+    else if (facing.word === 'pick') pickUp();
     else if (facing.word === 'read' || facing.word === 'note') read(facing.word);
     else if (facing.door?.turn) facing.door.goal = facing.door.goal ? 0 : 1;
     else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
@@ -464,6 +483,7 @@ function enter(root: HTMLElement) {
     mirror.visible = me.z < BLOCK.from;
     print.uniforms.steps.value = away ? 46 : 22; // plus de nuances dans le noir
     renderer.setRenderTarget(small); renderer.render(away ? beyond!.scene : scene, eye);
+    hand?.live(Math.min(dt, 0.1)); hand?.render(renderer, small.width, small.height);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
   };
 
@@ -489,10 +509,11 @@ function enter(root: HTMLElement) {
     cancelAnimationFrame(frame); clearInterval(guard);
     document.exitPointerLock?.();
     for (const { audio } of [...voices.filter(Boolean), ...(trailer ? [trailer] : [])]) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    hand?.close();
     void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, tries, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get hand() { return hand; }, tries, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 

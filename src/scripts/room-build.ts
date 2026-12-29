@@ -11,7 +11,7 @@ type V = [number, number, number];
 /** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée ; `ajar` l'entrouvre à la fin des tâches, sauf si elle est occupée (`taken`). `bolt` : le verrou qu'on a mis. */
 export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean }
 /** Le téléphone posé près du papier : `gone` passe à vrai quand on a pris la ligne. */
-export interface Phone { x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean }
+export interface Phone { x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean; free?: boolean; held?: boolean }
 /** Une cuvette ou un urinoir dont la chasse marche. `brief` : elle ne coule que quelques secondes. `shy` : elle ne dit pas encore qu'on peut la tirer. `stain` : teinte l'eau, de 0 à 1. */
 export interface Bowl { brief?: boolean; shy?: boolean; x: number; z: number; z0: number; z1: number; out: number; front: number; stain?: (much: number) => void; swirl: (progress: number, time: number) => void }
 interface Solid extends Wall { y0: number; y1: number }
@@ -434,7 +434,13 @@ export function buildRoom(image: HTMLImageElement) {
     for (const [up, k] of [[0.0125, 0.62], [0.0165, 0.95]] as const) { const m = solid(new CylinderGeometry(0.0105, 0.0105, 0.125, 8, 1).rotateZ(Math.PI / 2), '#e9e6da', k); m.position.y = up; ticket.add(m); }
     ticket.position.set(0.082, 0.012, -0.045); ticket.rotation.y = -0.3; whole.add(ticket);
     whole.position.set(p.x, y, p.z); whole.rotation.y = (p.out * Math.PI) / 2 + 0.16; group.add(whole);
-    moves.push((_, dt, __, calm) => { if (!p.gone || !line.visible) return; line.scale.x = calm ? 0 : Math.max(0, line.scale.x - dt / 1.1); line.visible = line.scale.x > 0.02; });
+    const body = whole.children.filter((m) => m !== line && m !== ticket);
+    moves.push((_, dt, __, calm) => {
+      for (const m of body) m.visible = !p.held; // en main, il n'est plus sur l'étagère
+      ticket.position.y = p.held ? -0.002 : 0.012;
+      if (!p.gone || !line.visible) return;
+      line.scale.x = calm ? 0 : Math.max(0, line.scale.x - dt / 1.1); line.visible = line.scale.x > 0.02; p.free = !line.visible;
+    });
   }
   // Le papier au bout de la chaîne : il tourne à peine, comme dans un courant d'air.
   {
@@ -446,6 +452,14 @@ export function buildRoom(image: HTMLImageElement) {
   }
   // La personne de dos : elle respire et change à peine d'appui. On ne la croise qu'une fois : la porte refermée, elle est partie.
   if (ROW.traces >= 0) buildTraces({ group, light, front: ROW.left, back: ROW.right, out: -1, mid: ROW.from + ((ROW.to - ROW.from) / ROW.cabins) * (ROW.traces + 0.5) });
+  // Dans la cabine ordinaire, le code du téléphone, gravé à la clé sur la cloison.
+  if (ROW.plain >= 0) {
+    const board = Object.assign(document.createElement('canvas'), { width: 64, height: 32 }), pen = board.getContext('2d')!, step = (ROW.to - ROW.from) / ROW.cabins, z = ROW.from + step * ROW.plain + 0.032;
+    const digits: Record<string, [number, number][]> = { 1: [[1, 5], [5, 0], [4, 19]], 2: [[0, 4], [4, 0], [9, 2], [9, 7], [1, 18], [11, 17]], 3: [[1, 1], [9, 0], [5, 8], [10, 12], [7, 18], [0, 17]] };
+    [...'1312'].forEach((d, i) => { for (const [color, by] of [['rgba(6,30,18,.75)', 1], ['#a9cdb6', 0]] as const) { pen.strokeStyle = color; pen.lineWidth = 1.3; pen.beginPath(); digits[d].forEach(([x, y], k) => pen[k ? 'lineTo' : 'moveTo'](5 + i * 14 + x + by, 5 + y + (i % 2) * 2 + by)); pen.stroke(); } });
+    const [l] = light([ROW.right - 0.62, 1.42, z], [0, 0, 1]), mesh = new Mesh(new PlaneGeometry(0.3, 0.15), new MeshBasicMaterial({ map: Object.assign(new CanvasTexture(board), { magFilter: NearestFilter, colorSpace: SRGBColorSpace }), transparent: true, depthWrite: false, side: DoubleSide, color: new Color().setScalar(0.35 + l * 0.8) }));
+    mesh.matrixAutoUpdate = false; mesh.matrix.makeBasis(new Vector3(-1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)).setPosition(ROW.right - 0.62, 1.42, z); group.add(mesh);
+  }
   let altar: Altar | undefined;
   if (guest) {
     const { x, z, out, wall } = guest, map = texture('guest'), whole = new Group(), top = new Group();
