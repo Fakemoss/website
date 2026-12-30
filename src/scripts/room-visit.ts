@@ -6,7 +6,7 @@ import letter from '../assets/room/letter.png?url';
 import type { Door } from './room-build';
 import type { Body, Noise, Place, Spot } from './room-tasks';
 import { EYE } from './room-map';
-import { THICK, buildPack } from './room-pack';
+import { CASE, buildCase } from './room-case';
 import { type Ring, grit, rod } from './room-smoke';
 
 type V = [number, number, number];
@@ -50,7 +50,7 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
     const p: number[] = [], uv: number[] = [], c: number[] = [], index: number[] = [], N = 8, l = light([x, y + 0.02, z], [0, 1, 0]);
     for (const top of [0, 1]) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const u = i / N, v = j / N, from = 1 - v, rise = top * (0.002 + 0.011 * from ** 2.2 + 0.004 * from * Math.sin(u * 5 + 0.6)); // la feuille du dessus bâille
-      const drop = over * (1 - soft((Math.max(Math.abs(v - 0.5) * 0.128 * size - 0.062, Math.abs(u - 0.5) * 0.17 * size - 0.039) / 0.02) * (top ? 0.75 : 1)));
+      const drop = over * (1 - soft((Math.max(Math.abs(v - 0.5) * 0.128 * size - CASE.d / 2 - 0.003, Math.abs(u - 0.5) * 0.17 * size - CASE.w / 2 - 0.003) / 0.022) * (top ? 0.75 : 1)));
       p.push(way * (v - 0.5) * 0.128 * size, 0.002 + rise + drop, -way * ((u - 0.5) * 0.17 + (1 - top) * 0.004) * size); uv.push(u, v / 2);
       const shade = (top ? 0.92 + 0.1 * from : 0.7) * (v > 0.97 ? 0.8 : 1); c.push(...l.map((k) => Math.min(1.04, 0.5 + k * 0.6) * shade));
     }
@@ -60,7 +60,7 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
     mesh.position.set(x, y, z); mesh.rotation.y = turn; group.add(mesh); return mesh;
   };
   const lying = feet.x + feet.out * 0.4, first = slip(lying, 0.008, feet.z + 0.03, 0.5, -feet.out); first.visible = false;
-  const shelf = back + out * 0.12, second = slip(shelf, 1.052, mid - 0.09, 0.1, -out, 1.28, THICK + 0.002); second.visible = false;
+  const shelf = back + out * 0.12, second = slip(shelf, 1.052, mid - 0.09, 0.1, -out, 1.16, CASE.h + 0.003); second.visible = false;
 
   // --- La lampe au mur ; sa lumière sur les murs est calculée avec celle de la salle (`own`, dans room-build.ts) ---
   {
@@ -72,13 +72,14 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
 
   // --- La cigarette, oubliée sur l'étagère : le filtre, le papier, le bord roussi, la braise, et une longue cendre qui n'est pas encore tombée ---
   const cigarette = new Group(); cigarette.position.set(back + out * 0.15, 1.0605, mid + 0.1); cigarette.rotation.y = out * 0.3; cigarette.visible = false; cigarette.scale.setScalar(0.88); group.add(cigarette);
-  const pack = buildPack(group, light, shadow, [shelf, 1.0535 + THICK / 2, mid - 0.09], -out, EYE);
+  const kit = buildCase(group, light, shadow, [shelf, 1.0525, mid - 0.09], -out, EYE);
+  const crumbs = new Group(), lain = new Mesh(new PlaneGeometry(0.19, 0.045).rotateX(-Math.PI / 2), shadow); // la cendre tombée reste sur l'étagère
   const R = 0.0085, FILTER: Ring[] = [[-0.074, R * 0.86, '#cbb694'], [-0.0735, R, '#c98a4a'], [-0.067, R, '#bd7a3b'], [-0.061, R, '#cd8f4f'], [-0.054, R, '#bd7a3b'], [-0.0482, R, '#c98a4a'], [-0.048, R * 1.02, '#d9b45a'], [-0.0445, R * 1.02, '#d9b45a'], [-0.0443, R, '#f1efe6']].map(([at, r, tint]) => ({ at, r, tint }) as Ring);
   {
     const stick = rod([...FILTER, { at: -0.012, r: R, tint: '#ebe9df' }, { at: 0.006, r: R, tint: '#f3f1e8' }, { at: 0.022, r: R, tint: '#e9e4d6' }, { at: 0.026, r: R * 0.98, tint: '#8d6a48' }, { at: 0.0285, r: R * 0.95, tint: '#2b1d18' }, { at: 0.0305, r: R * 0.93, tint: '#ff7a2e', hot: true }, { at: 0.034, r: R * 0.9, tint: '#e2461a', hot: true }, { at: 0.0365, r: R * 0.92, tint: '#6d625c', rough: true },
       { at: 0.044, r: R * 0.88, tint: '#a7a7a1', rough: true, fall: 0.0006 }, { at: 0.052, r: R * 0.84, tint: '#8b8b86', rough: true, fall: 0.0016 }, { at: 0.06, r: R * 0.7, tint: '#b4b4ad', rough: true, fall: 0.003 }, { at: 0.064, r: R * 0.3, tint: '#93938d', rough: true, fall: 0.004 }], light([back + out * 0.15, 1.08, mid + 0.1], [0, 1, 0]));
-    const under = new Mesh(new PlaneGeometry(0.19, 0.045).rotateX(-Math.PI / 2), shadow); under.position.y = -0.0078; stick.rotation.y = -Math.PI / 2; stick.add(under); cigarette.add(stick); // couchée en travers, la braise à gauche
-    for (let i = 0; i < 6; i++) { const m = new Mesh(new BoxGeometry(0.003, 0.0015, 0.004), new MeshBasicMaterial({ color: i % 2 ? '#8f8f89' : '#6d6d68' })); m.position.set((grit(i) - 0.5) * 0.04, -0.0075, 0.045 + grit(i + 9) * 0.035); m.rotation.y = i; cigarette.add(m); }
+    lain.position.y = -0.0078; stick.rotation.y = -Math.PI / 2; stick.add(lain); crumbs.position.copy(cigarette.position); crumbs.rotation.copy(cigarette.rotation); crumbs.scale.copy(cigarette.scale); crumbs.visible = false; group.add(crumbs); cigarette.add(stick); // couchée en travers, la braise à gauche
+    for (let i = 0; i < 6; i++) { const m = new Mesh(new BoxGeometry(0.003, 0.0015, 0.004), new MeshBasicMaterial({ color: i % 2 ? '#8f8f89' : '#6d6d68' })); m.position.set((grit(i) - 0.5) * 0.04, -0.0075, 0.045 + grit(i + 9) * 0.035); m.rotation.y = i; crumbs.add(m); }
   }
   const rest = cigarette.position.clone(), TIP = 0.033, ember = new Sprite(new SpriteMaterial({ map: puff, color: '#ff6a24', transparent: true, blending: AdditiveBlending, depthWrite: false }));
   ember.scale.setScalar(0.055); ember.position.set(out * 0.004, 0.002, TIP); cigarette.add(ember);
@@ -133,8 +134,8 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
     },
     /** Où sont les mégots, une fois par terre. */
     get butts() { return butts.filter((b) => b.landing > 1.4).map(({ stub: { position: p } }) => ({ x: p.x, y: p.y, z: p.z })); },
-    /** On prend une cigarette dans le paquet. */
-    get busy() { return pack.busy; },
+    /** On prend une cigarette dans l'étui. */
+    get busy() { return kit.busy; },
     /** Est-ce qu'on en a déjà une aux lèvres ? */
     lit: (() => false) as () => boolean,
     /** La cigarette est aux lèvres : la suite est dans room-smoke.ts. */
@@ -157,7 +158,7 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
     },
     /** Un papier vient d'être reposé. */
     closed: (me: Body, sheet: string) => {
-      if (sheet === 'slip') { lead(me, { tilt: 0, low: 0 }, 0.9); if (to.hush) { to.hush = false; self.noise('lock', 0.8, 0.5); second.visible = cigarette.visible = true; } }
+      if (sheet === 'slip') { lead(me, { tilt: 0, low: 0 }, 0.9); if (to.hush) { to.hush = false; self.noise('lock', 0.8, 0.5); second.visible = cigarette.visible = crumbs.visible = true; } }
       if (sheet === 'second') told = true;
     },
     spots: (me: Body): Spot[] => {
@@ -165,9 +166,10 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
       if (t >= TAKE && !picked) return Math.hypot(me.x - lying, me.z - feet.z) < 1.3 ? [{ word: 'pick', x: lying, z: feet.z, act: () => { picked = true; first.visible = false; from.taken = false; from.mute = true; near = false; walk = 0; self.noise('paper'); self.read('slip'); } }] : [];
       if (!inside(me) || (v >= 0 && !over)) return [];
       const found: Spot[] = [];
-      if (second.visible && !told) found.push({ word: 'read', x: shelf, z: mid - 0.05, act: () => { self.noise('paper'); second.visible = false; pack.show(); self.read('second'); } });
+      if (second.visible && !told) found.push({ word: 'read', x: shelf, z: mid - 0.05, act: () => { self.noise('paper'); second.visible = false; kit.show(); self.read('second'); } });
       if (cigarette.visible && lips < 0) found.push({ word: 'smoke', x: shelf, z: mid + 0.12, act: () => { lips = 0; } });
-      if (pack.shown && !cigarette.visible && !pack.busy && !self.lit()) found.push({ word: 'smoke', x: shelf, z: mid - 0.05, act: () => { pack.noise = self.noise; pack.lips = (me) => self.smoke(me, true); pack.take(me); } });
+      if (kit.shut && told) found.push({ word: 'open', x: shelf, z: mid - 0.09, act: () => { kit.noise = self.noise; kit.spring(); } });
+      if (kit.ready && !cigarette.visible && !self.lit()) found.push({ word: 'smoke', x: shelf, z: mid - 0.05, act: () => { kit.lips = (me) => self.smoke(me, true); kit.take(me); } });
       return found;
     },
     /** `free` : on ne lit rien. */
@@ -203,7 +205,7 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
       if (cigarette.visible) {
         if (lips >= 0) { // elle monte à la bouche, et sort de la vue par le bas
           lips = Math.min(1, lips + dt / (calm ? 0.05 : 1.15)); const k = soft(lips), to = { x: me.x + Math.sin(me.turn) * 0.16, y: EYE - low - 0.2, z: me.z + Math.cos(me.turn) * 0.16 };
-          cigarette.position.set(rest.x + (to.x - rest.x) * k, rest.y + (to.y - rest.y) * k + Math.sin(Math.PI * k) * 0.02, rest.z + (to.z - rest.z) * k); cigarette.rotation.y = out * (0.3 + 0.9 * k);
+          cigarette.position.set(rest.x + (to.x - rest.x) * k, rest.y + (to.y - rest.y) * k + Math.sin(Math.PI * k) * 0.02, rest.z + (to.z - rest.z) * k); cigarette.rotation.y = out * 0.3 + Math.atan2(Math.sin(me.turn - out * 0.3), Math.cos(me.turn - out * 0.3)) * soft(lips * 1.5); lain.visible = false; // le filtre vers la bouche, la braise devant
           if (lips >= 1) { cigarette.visible = false; self.smoke(me); }
         }
         const burn = lips < 0 ? 1 : 1 - soft(lips * 2);
@@ -211,7 +213,7 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
 drift(calm ? 2 : time, burn);
       }
       // --- Le mégot tombe ---
-      pack.live(dt, me, calm);
+      kit.live(dt, me, calm);
       for (const one of butts) if (one.landing < 20) {
         const { stub, dying, dim } = one;
         const before = one.landing, landing = one.landing += dt, hit = 0.5, u = landing / hit, hop = u < 1 ? 1.4 * (1 - u * u) : u < 1.5 ? 0.075 * Math.sin((u - 1) * 2 * Math.PI) : u < 1.8 ? 0.02 * Math.sin(((u - 1.5) / 0.3) * Math.PI) : 0, k = calm ? 1 : 1 - (1 - Math.min(1, landing / 1.3)) ** 2;
