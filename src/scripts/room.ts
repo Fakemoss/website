@@ -570,6 +570,7 @@ function enter(root: HTMLElement) {
   let frame = 0;
   const smoke = buildSmoke(); smoke.noise = (what, loud) => noise(what, loud); void ready.then(() => { if (visit) { visit.smoke = smoke.begin; visit.lit = () => smoke.on; smoke.fallen = visit.fallen; visit.clear = (x, z) => clear(me, { x, z }, 0.05); // ni dans un mur, ni de l'autre côté d'une cloison ou d'une porte fermée
   } });
+  const tip = $('tip'); let told = -1; // « Smoking helps you see lasers » : quelques secondes à chaque cigarette allumée, tant que la clé n'est pas prise
   let glow = 0.4; // la pénombre de l'écran titre, puis la lumière monte
   const opened = performance.now();
   const draw = () => {
@@ -617,7 +618,8 @@ function enter(root: HTMLElement) {
       renderer.autoClear = true;
     }
     hand?.live(Math.min(dt, 0.1), phone!.grip >= 1); hand?.render(renderer, small.width, small.height);
-smoke.live(Math.min(dt, 0.1), me, small.width / small.height, eye.fov, reading || !!finale?.busy || !!visit?.still || !!altar?.busy || away, !!drink?.busy || !!hand?.held || !!tasks?.gulping, away ? 0.8 : (visit?.light ?? 1) * (1 - 0.85 * (finale?.dark ?? 0)), calm); smoke.render(renderer, flat);
+told = !smoke.on || !laser?.armed ? -1 : reading ? told : Math.max(0, told) + dt; tip.classList.toggle('off', !(told > 0.8 && told < 6.5) || !!finale?.busy || away); if (told > 0) hint.classList.add('off');
+      smoke.live(Math.min(dt, 0.1), me, small.width / small.height, eye.fov, reading || !!finale?.busy || !!visit?.still || !!altar?.busy || away, !!drink?.busy || !!hand?.held || !!tasks?.gulping, away ? 0.8 : (visit?.light ?? 1) * (1 - 0.85 * (finale?.dark ?? 0)), calm); smoke.render(renderer, flat);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
   };
 
@@ -626,7 +628,7 @@ smoke.live(Math.min(dt, 0.1), me, small.width / small.height, eye.fov, reading |
     if (playing || over) return;
     listen(); hear(true);
     gate.inert = true; gate.classList.add('gone'); setTimeout(() => { gate.hidden = true; }, 650);
-    for (const el of [clock, leave, hint, act, items]) el.hidden = false;
+    for (const el of [clock, leave, hint, tip, act, items]) el.hidden = false;
     pad.hidden = !matchMedia('(any-pointer: coarse)').matches;
     if (matchMedia('(pointer: fine)').matches) lock();
     last = performance.now(); playing = true;

@@ -11,11 +11,13 @@ interface Kit { group: Group; light: (at: V, normal: V) => V; place: Place; door
 const soft = (u: number) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
 
 /** Un tour des deux rayons, et un aller-retour de celui de la porte, en secondes : le même temps, pour qu'on puisse apprendre le passage. */
-const TURN = 5;
+const TURN = 7;
 /** Le moyeu, au-dessus de la clé, et jusqu'où les rayons s'écartent au sol, en mètres. */
 const HUB = 2.1, WIDE = 0.75;
+/** À cette distance de la clé, on la prend. */
+const GRAB = 0.4;
 /** Où est le corps : plus mince qu'en vrai, on pardonne un peu. */
-const SLIM = 0.17, TALL = 1.72;
+const SLIM = 0.12, TALL = 1.66;
 /** L'alarme : combien de temps on est repoussé, puis combien de temps tout reste rouge. */
 const SHOVE = 0.75, RED = 3.4;
 /** La serrure : la clé arrive, entre, tourne, puis la porte bâille. */
@@ -118,7 +120,7 @@ export const buildLaser = ({ group, light, place, door, doors, portrait }: Kit) 
     const far = Math.min(WIDE, ...([[way[0], x0 + 0.03 - hub.x, x1 - 0.03 - hub.x], [way[1], z0 + 0.03 - hub.z, z1 - 0.03 - hub.z]].map(([w, lo, hi]) => (Math.abs(w) < 1e-4 ? 9 : (w > 0 ? hi : lo) / w))));
     return { way, far, end: [hub.x + way[0] * far, Math.max(0.012, HUB * (1 - far / WIDE)), hub.z + way[1] * far] };
   };
-  const angle = () => (clock / TURN) * Math.PI * 2 + (out < 0 ? Math.PI : 0), rise = () => 1.1 + Math.sin((clock / TURN) * Math.PI * 2);
+  const angle = () => (clock / TURN) * Math.PI * 2 + (out < 0 ? Math.PI : 0), rise = () => { const s = Math.sin((clock / TURN) * Math.PI * 2); return 1.1 + s * (1.5 - 0.5 * s * s); }; // il s'attarde en haut : le temps de passer
   const inside = (me: Body) => (me.x - front) * out < 0 && me.z > z0 && me.z < z1;
   const hit = (me: Body) => {
     if (me.z < z0 || me.z > z1) return '';
@@ -136,6 +138,8 @@ export const buildLaser = ({ group, light, place, door, doors, portrait }: Kit) 
     get busy() { return (a >= 0 && a < SHOVE) || (u >= 0 && u < GAPE); },
     /** Dans la cabine, tant qu'elle est gardée, la porte ne se referme pas sur nous. */
     holds: (d: Door, me: Body) => d === door && !taken && inside(me),
+    /** La clé n'est pas encore prise : les faisceaux gardent la cabine. */
+    get armed() { return !taken; },
     get carried() { return taken && u < 0; },
     /** De combien l'image est rouge, et ce qui reste de lumière. */
     red: 0, get light() { return 1 - dark; },
@@ -147,7 +151,6 @@ export const buildLaser = ({ group, light, place, door, doors, portrait }: Kit) 
     banged: (d: Door) => { const i = slams.findIndex((s) => s.d === d); if (i >= 0) { slams.splice(i, 1); self.noise('slam', d === door ? 1 : 0.7); } },
     spots: (me: Body): Spot[] => {
       if (self.busy) return [];
-      if (armed() && inside(me) && Math.abs(me.x - gate) > 0.12) return [{ word: 'take', x: hub.x, z: hub.z, act: () => { taken = true; self.noise('clink', 1.4); self.noise('lock', 0.4); } }];
       if (self.carried && me.x < AISLE.right && me.z > AISLE.to - 1.4) return [{ word: 'unlock', x: px + 0.15, z: AISLE.to, act: () => { u = 0; from = { ...me }; } }];
       return [];
     },
@@ -167,6 +170,8 @@ export const buildLaser = ({ group, light, place, door, doors, portrait }: Kit) 
         a = 0; from = { ...me }; self.noise('alarm'); if (door.open < 1) { door.goal = 1; door.turn!(1); }
         slams.length = 0; doors.filter((d) => d.turn && d.open && !d.slam && !d.taken).sort((p, q) => Math.abs(p.mid - mid) - Math.abs(q.mid - mid)).forEach((d, i) => slams.push({ d, at: SHOVE + 0.05 + i * 0.16 }));
       }
+      // --- Arrivé à portée de main, on prend la clé sans rien toucher ---
+      if (armed() && open && inside(me) && near < GRAB) { taken = true; self.noise('clink', 1.4); self.noise('lock', 0.4); }
       if (a >= 0) {
         a += dt; const k = calm ? (a > SHOVE * 0.5 ? 1 : 0) : 1 - (1 - Math.min(1, a / SHOVE)) ** 3, away = front + out * 1.05;
         if (a < SHOVE + dt) { me.x = from.x + (away - from.x) * k; me.z = from.z + (mid - from.z) * Math.min(1, k * 1.6); }
