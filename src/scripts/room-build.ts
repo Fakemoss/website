@@ -8,6 +8,7 @@ import { buildVisit } from './room-visit';
 import { buildFinale } from './room-finale';
 import { buildTraces } from './room-traces';
 import { type Butler, buildButler } from './room-butler';
+import { buildPapers } from './room-papers';
 import { type Laser, PORTRAIT, buildLaser } from './room-laser';
 import { AISLE, BASIN, BLOCK, CLUB, COLD, CURTAIN, EYE, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
 
@@ -230,7 +231,6 @@ export function buildRoom(image: HTMLImageElement) {
   const gap = 0.82;
   for (let i = 0; i < AISLE.urinals; i++) { const z = AISLE.from + 0.55 + i * gap; for (const [x, out] of [[AISLE.left, 1], [AISLE.right, -1]]) { urinal(x, z, out); stalls.push({ brief: true, shy: true, x: x + out * 0.25, z, z0: z - gap / 2, z1: z + gap / 2, out, front: x + out * 1.3, swirl: () => {} }); } }
   for (const x of [AISLE.left + 0.05, AISLE.right - 0.05]) { pipe([x, 1.48, AISLE.from + 0.2], [x, 1.48, AISLE.to - 0.3], 0.022, '#3f9a69'); pipe([x, 0.36, AISLE.from + 0.2], [x, 0.36, AISLE.to - 0.3], 0.04, '#24302a'); }
-  panel('poster', 0.02, AISLE.from + 0.55 + 2.5 * gap, 1, 0, 0.42, 1.6, 2.16);
   // la chaîne, à droite de la porte
   for (let i = 0; i < 26; i++) shape('plain', new TorusGeometry(0.02, 0.007, 4, 6), move(1.78, 2.2 - i * 0.034, AISLE.to - 0.06, i % 2 ? Math.PI / 2 : 0), '#9aa19b');
 
@@ -618,5 +618,6 @@ export function buildRoom(image: HTMLImageElement) {
   const laser: Laser | undefined = guarded && buildLaser({ group, light, place: guarded, door: doors.find((d) => d.mid === guarded!.mid && d.x > BLOCK.right + 1)!, doors, portrait: texture('portrait') });
   const shut: Wall = { x0: 0, x1: AISLE.right, z0: AISLE.to - 0.01, z1: AISLE.to + 0.1 }, butler: Butler | undefined = laser && buildButler({ group, light, line: texture('line'), door: laser.gateway }); if (laser) { walls.push(shut); laser.opened = () => { walls.splice(walls.indexOf(shut), 1); }; }
   const finale = tasks && buildFinale({ neons, doors });
-  return { group, walls, doors, finale, laser, butler, visit: call, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  const papers = mess && buildPapers({ group, light, poster: texture('poster'), mess });
+  return { group, walls, doors, papers, finale, laser, butler, visit: call, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }
