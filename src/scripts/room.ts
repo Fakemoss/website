@@ -31,7 +31,7 @@ const FADE = 10; // dernières secondes : néons et son baissent
 const LINE = 10; // secondes qu'une ligne prend sur la visite ; un verre d'eau les rend
 const HAZE = [0, 0.8, 1.05, 1.3]; // une, deux, trois lignes : la vue se trouble un peu plus, jamais au-delà
 /** Ce qui passe d'une visite à la suivante quand on recommence : le son déjà autorisé par le visiteur, pour l'iPhone. */
-interface Kept { sound: AudioContext; limit: AudioNode; voices: { audio: HTMLAudioElement; gain: GainNode; side: StereoPannerNode }[]; rush?: AudioBuffer; barking?: AudioBuffer }
+interface Kept { sound: AudioContext; limit: AudioNode; voices: { audio: HTMLAudioElement; gain: GainNode; side: StereoPannerNode }[]; rush?: AudioBuffer; barking?: AudioBuffer; chant?: AudioBuffer }
 /** Les mégots tombés, d'une visite à l'autre. Partir pour de bon les efface. */
 let ash: Ash[] = [];
 
@@ -80,7 +80,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (session) session.type = 'playback'; // iPhone : le son ne dépend pas du bouton silencieux
     sound = kept?.sound ?? new AudioContext(); master = sound.createGain(); master.gain.value = 0;
     if (kept) { // on recommence : les mêmes pistes, depuis le début
-      ({ limit, rush, barking } = kept); master.connect(limit); master.gain.setTargetAtTime(1, sound.currentTime, 0.7);
+      ({ limit, rush, barking, chant } = kept); master.connect(limit); master.gain.setTargetAtTime(1, sound.currentTime, 0.7);
       kept.voices.forEach((v, i) => { v.side.connect(master!); v.gain.gain.cancelScheduledValues(0); v.gain.gain.value = 0; v.audio.currentTime = 0; voices[i] = v; });
       void sound.resume(); return sing();
     }
@@ -99,10 +99,12 @@ function enter(root: HTMLElement, kept?: Kept) {
     void sound.resume();
     const [barks] = Object.values(import.meta.glob<string>('../assets/room/dog.m4a', { query: '?url', import: 'default', eager: true })); // sans le fichier, le chien se tait
     if (barks) void fetch(barks).then((r) => r.arrayBuffer()).then((data) => sound!.decodeAudioData(data)).then((b) => { barking = b; }).catch(() => {});
+    const [voice] = Object.values(import.meta.glob<string>('../assets/room/suso.m4a', { query: '?url', import: 'default', eager: true })); // sans le fichier, la petite note habituelle
+    if (voice) void fetch(voice).then((r) => r.arrayBuffer()).then((data) => sound!.decodeAudioData(data)).then((b) => { chant = b; }).catch(() => {});
     if (config.flush) void fetch(config.flush).then((r) => r.arrayBuffer()).then((data) => sound!.decodeAudioData(data)).then((b) => { rush = b; }).catch(() => {});
   };
   // --- La chasse, plus faible de loin. L'eau tourne quelques secondes ; le réservoir se remplit jusqu'à la fin du son ---
-  let rush: AudioBuffer | undefined, barking: AudioBuffer | undefined;
+  let rush: AudioBuffer | undefined, barking: AudioBuffer | undefined, chant: AudioBuffer | undefined;
   /** Les chasses en train de couler. `time` négatif : elle part un peu plus tard. */
   interface Running { bowl: Bowl; time: number; length: number; gain?: GainNode; side?: StereoPannerNode }
   const running: Running[] = [], BRIEF = 4.5;
@@ -150,7 +152,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     gain.gain.value = 0.2; source.buffer = buffer; source.connect(gain).connect(master); source.start();
   };
   /** Les petits bruits des tâches, tous très bas : durée, volume, puis le son à l'instant t. */
-  const NOISES: Record<Exclude<Noise, 'bark'>, [number, number, (t: number, hiss: number, low: number) => number]> = {
+  const NOISES: Record<Exclude<Noise, 'bark' | 'suso'>, [number, number, (t: number, hiss: number, low: number) => number]> = {
     kick: [0.6, 0.22, (t, hiss) => [0, 0.13, 0.31].reduce((sum, at, i) => { const u = t - at; return u < 0 ? sum : sum + (Math.sin(2 * Math.PI * (410 + i * 90) * u) * 0.6 + hiss * 0.3) * Math.exp(-u * (55 + i * 15)) * (1 - i * 0.28); }, 0)],
     paper: [0.75, 0.11, (t, hiss, low) => (hiss - low) * Math.max(0, Math.sin(t * 21) * 0.5 + 0.5) * Math.sin(Math.PI * Math.min(1, t / 0.75))],
     spray: [0.95, 0.07, (t, hiss, low) => (hiss - low) * Math.min(1, t * 30) * Math.min(1, (0.95 - t) * 9)],
@@ -198,6 +200,10 @@ function enter(root: HTMLElement, kept?: Kept) {
   };
   const noise = (what: Noise, much = 1, from = 0) => {
     if (!sound || !master) return () => {};
+    if (what === 'suso') { // la voix, quand les trois SUSOBRINO sont décollés
+      const source = sound.createBufferSource(), gain = sound.createGain(); gain.gain.value = 0.23 * much; if (chant) { source.buffer = chant; source.connect(gain).connect(master); source.start(); }
+      return () => gain.gain.setTargetAtTime(0, sound!.currentTime, 0.05);
+    }
     if (what === 'bark') { // un vrai chien : le grognement, deux aboiements dans la course, puis en plein visage au bout de 0,9 s
       const source = sound.createBufferSource(), gain = sound.createGain(); gain.gain.value = 0.8; if (barking) { source.buffer = barking; source.connect(gain).connect(master); source.start(); }
       return () => gain.gain.setTargetAtTime(0, sound!.currentTime, 0.05);
@@ -443,7 +449,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       ash = [...visit?.ash ?? []]; handed = !!sound;
       for (const { audio, side } of voices.filter(Boolean)) { audio.pause(); side.disconnect(); }
       master?.disconnect();
-      again(root, fresh, sound && { sound, limit: limit!, voices, rush, barking });
+      again(root, fresh, sound && { sound, limit: limit!, voices, rush, barking, chant });
     });
   }, { signal });
   reader.addEventListener('click', (e) => {
@@ -603,7 +609,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     const set = family(looks[0]), full = looks.length === of;
     slots.replaceChildren(...Array.from({ length: of }, (_, i) => { const slot = document.createElement('i'); slot.className = looks[i] ? `${looks[i]} got${i === looks.length - 1 ? ' new' : ''}` : set === 'kiosk' ? 'red' : set; return slot; }));
     peels.classList.toggle('full', full); heard.textContent = `${config.peels[set]}, ${looks.length} / ${of}`; showing = full ? 5 : 4;
-    if (full) setTimeout(() => { if (!signal.aborted) noise('shine'); }, 700);
+    if (full) setTimeout(() => { if (!signal.aborted) noise(set === 'suso' && chant ? 'suso' : 'shine'); }, 700);
   };
   const count = () => {
     const now = performance.now(), dt = (now - last) / 1000;
