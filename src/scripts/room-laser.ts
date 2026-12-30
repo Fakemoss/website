@@ -1,7 +1,7 @@
 // La cabine aux chaussures, une fois vide : une clé pend au milieu, gardée par des faisceaux qu'on ne voit pas. Seule la fumée de la cigarette (room-smoke.ts) les montre.
 // Deux rayons tournent autour de la clé, un troisième monte et descend derrière la porte. Touchés : une alarme, on est repoussé dehors, les portes claquent, et l'on peut recommencer.
-// La clé ouvre la porte au portrait, au bout des urinoirs. Elle ne fait que s'entrebâiller : la suite reste à inventer.
-import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Shape, Path, ShaderMaterial, Sprite, SpriteMaterial, type Texture } from 'three';
+// La clé ouvre la porte au portrait, au bout des urinoirs : derrière, la chambre froide et le majordome (room-butler.ts).
+import { AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Shape, Path, ShaderMaterial, Sprite, SpriteMaterial, type Texture } from 'three';
 import type { Door } from './room-build';
 import type { Body, Noise, Place, Spot } from './room-tasks';
 import { AISLE } from './room-map';
@@ -19,7 +19,7 @@ const SLIM = 0.17, TALL = 1.72;
 /** L'alarme : combien de temps on est repoussé, puis combien de temps tout reste rouge. */
 const SHOVE = 0.75, RED = 3.4;
 /** La serrure : la clé arrive, entre, tourne, puis la porte bâille. */
-const COME = 0.9, IN = 1.35, TWIST = 2.05, GAPE = 4.2, AJAR = 0.2;
+const COME = 0.9, IN = 1.35, TWIST = 2.05, GAPE = 4.2, AJAR = 0.13;
 /** La porte au portrait : milieu, largeur, hauteur, et sa serrure. */
 export const PORTRAIT = { x: 1, width: 0.95, height: 2.12, lock: 0.862, level: 1.025 };
 
@@ -100,17 +100,13 @@ export const buildLaser = ({ group, light, place, door, doors, portrait }: Kit) 
   const panel = new PlaneGeometry(width, height, 3, 6).translate(width / 2, height / 2, 0), shade: number[] = [];
   for (let i = 0; i < panel.attributes.position.count; i++) shade.push(...light([hinge + panel.attributes.position.getX(i), panel.attributes.position.getY(i), face], [0, 0, -1]));
   panel.setAttribute('color', new BufferAttribute(new Float32Array(shade), 3));
-  const leaf = new Group(), skin = new Mesh(panel, new MeshBasicMaterial({ map: portrait, vertexColors: true, side: DoubleSide })), edge = new Mesh(new PlaneGeometry(0.03, height).rotateY(Math.PI / 2).translate(width, height / 2, 0.015), dull('#143d28')); leaf.add(skin, edge); leaf.position.set(hinge, 0, face); group.add(leaf);
-  // derrière : du noir, et une lueur rouge sur le montant, du côté qui s'ouvre
-  const wall = (w: number, h: number, x: number, y: number, z: number, turn: number, tilt = 0) => { const m = new Mesh(new PlaneGeometry(w, h), dull('#020403')); m.position.set(x, y, z); m.rotation.set(tilt, turn, 0); group.add(m); m.material.side = DoubleSide; return m; };
-  const back0 = AISLE.to + 0.75, middle = (AISLE.to + back0) / 2; wall(1.6, 2.3, px, 1.1, back0, 0); wall(0.8, 2.3, px - 0.6, 1.1, middle, Math.PI / 2); wall(1.6, 0.8, px, height + 0.001, middle, 0, Math.PI / 2); wall(1.6, 0.8, px, 0.006, middle, 0, Math.PI / 2);
-  const thread = new PlaneGeometry(back0 - AISLE.to + 0.02, height, 20, 1).rotateY(-Math.PI / 2).translate(px + width / 2 - 0.001, height / 2, middle), warm: number[] = [];
-  for (let i = 0; i < thread.attributes.position.count; i++) { const k = 0.04 + 0.96 * Math.min(1, Math.max(0, thread.attributes.position.getZ(i) - AISLE.to) / 0.26) ** 1.4; warm.push(1.25 * k, 0.07 * k, 0.08 * k); }
-  thread.setAttribute('color', new BufferAttribute(new Float32Array(warm), 3));
-  const slit = new Mesh(thread, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })); slit.material.color.setScalar(0);
-  const spill = new Mesh(new PlaneGeometry(0.5, 0.7, 5, 5).rotateX(-Math.PI / 2), new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide })), pool: number[] = [];
-  { const at = spill.geometry.attributes.position; for (let i = 0; i < at.count; i++) { const k = Math.max(0, 1 - Math.hypot(at.getX(i) / 0.24, (0.35 - at.getZ(i)) / 0.68)) ** 1.3; pool.push(0.8 * k, 0.07 * k, 0.09 * k); } spill.geometry.setAttribute('color', new BufferAttribute(new Float32Array(pool), 3)); }
-  spill.position.set(px + width / 2 - 0.04, 0.012, face - 0.36); group.add(slit, spill);
+  const leaf = new Group(), skin = new Mesh(panel, new MeshBasicMaterial({ map: portrait, vertexColors: true, side: BackSide })), edge = new Mesh(new PlaneGeometry(0.055, height).rotateY(Math.PI / 2).translate(width, height / 2, 0.0275), dull('#143d28')); leaf.add(skin, edge); leaf.position.set(hinge, 0, face); group.add(leaf);
+  // côté froid : une plaque d'acier et son levier (room-butler.ts dessine ce qu'il y a derrière)
+  const steel = new Mesh(new PlaneGeometry(width, height, 4, 8).translate(width / 2, height / 2, 0.055), new MeshBasicMaterial({ color: '#9fb0b3', side: DoubleSide })); leaf.add(steel);
+  for (const [w, h, d, x, y, z, c] of [[width - 0.1, 0.03, 0.01, width / 2, 0.12, 0.06, '#7f9093'], [width - 0.1, 0.03, 0.01, width / 2, height - 0.12, 0.06, '#c4d2d4'], [0.05, 0.2, 0.05, lock, level + 0.05, 0.08, '#6c7a7d'], [0.2, 0.035, 0.03, lock - 0.07, level + 0.12, 0.11, '#d5dfe0']] as const) { const m = new Mesh(new BoxGeometry(w, h, d), dull(c)); m.position.set(x, y, z); leaf.add(m); }
+  // elle devient une porte comme les autres une fois déverrouillée : fermée le long de x, ouverte vers la chambre froide
+  const gateway: Door = { x: hinge, z: face, width: width - 0.01, out: 1, along: 1, mid: AISLE.to, z0: AISLE.to, z1: AISLE.to, open: 0, goal: 0, flat: true }; doors.push(gateway);
+  const swing = (open: number) => { gateway.open = open; leaf.rotation.y = (-open * Math.PI) / 2; };
 
   // --- Où l'on en est ---
   let clock = 0, seen = 0, a = -1, taken = false, u = -1, hum = 0, dark = 0, from: Body = { x: 0, z: 0, turn: 0, tilt: 0 };
@@ -134,6 +130,8 @@ export const buildLaser = ({ group, light, place, door, doors, portrait }: Kit) 
 
   const self = {
     noise: (() => {}) as (what: Noise, loud?: number, side?: number) => void,
+    /** La porte au portrait vient de céder. */
+    opened: () => {}, gateway,
     /** On ne marche plus : repoussé, ou la main sur la serrure. */
     get busy() { return (a >= 0 && a < SHOVE) || (u >= 0 && u < GAPE); },
     /** Dans la cabine, tant qu'elle est gardée, la porte ne se referme pas sur nous. */
@@ -188,8 +186,8 @@ export const buildLaser = ({ group, light, place, door, doors, portrait }: Kit) 
         const c = calm ? (u > COME ? 1 : 0) : soft(u / COME), i = calm ? (u > IN ? 1 : 0) : soft((u - COME) / (IN - COME)), tw = calm ? (u > TWIST ? 1 : 0) : soft((u - IN - 0.1) / (TWIST - IN - 0.1));
         key.visible = u > 0.05; key.position.set(lock + 0.05 * (1 - c), level - 0.32 * (1 - c), -0.13 - 0.2 * (1 - c) + 0.075 * i); key.rotation.z = -tw * Math.PI / 2;
         if (at(IN)) self.noise('tap', 0.7); if (at(TWIST - 0.08)) self.noise('lock', 1.2, 0.2); if (at(TWIST + 0.45)) self.noise('creak');
-        const g = calm ? (u > TWIST + 0.6 ? 1 : 0) : soft((u - TWIST - 0.5) / (GAPE - TWIST - 0.6)); leaf.rotation.y = -AJAR * g; slit.material.color.setScalar(Math.min(1, g * 1.4)); spill.material.opacity = g * 0.8;
-      } else if (u >= GAPE) { const breath = calm ? 0.8 : 0.8 + 0.16 * Math.sin(clock * 1.1); slit.material.color.setScalar(breath); spill.material.opacity = breath * 0.8; }
+        const g = calm ? (u > TWIST + 0.6 ? 1 : 0) : soft((u - TWIST - 0.5) / (GAPE - TWIST - 0.6)); swing(AJAR * g); gateway.goal = gateway.open; if (at(TWIST)) { gateway.turn = swing; self.opened(); }
+      }
     }
   };
   let grab = 0;
