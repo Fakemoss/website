@@ -3,6 +3,7 @@ import { navigate } from 'astro:transitions/client';
 import { Color, Fog, Mesh, MeshBasicMaterial, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget, WebGLRenderer, Vector2 } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
+import { buildSoak } from './room-flood';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import type { Altar } from './room-altar';
 import type { Ash, Visit } from './room-visit';
@@ -196,6 +197,8 @@ function enter(root: HTMLElement, kept?: Kept) {
     clink: [0.35, 0.035, (t) => (Math.sin(2 * Math.PI * 2350 * t) + 0.5 * Math.sin(2 * Math.PI * 3870 * t)) * Math.exp(-t * 26)],
     wash: [5.6, 0.12, (t, hiss, low) => { const u = t - 0.95; return u < 0 || u > 4.4 ? 0 : Math.min(1, u * 6) * Math.min(1, (4.4 - u) * 5) * ((hiss - low) * 0.42 + low * (1.3 + 0.7 * Math.sin(u * 19 + Math.sin(u * 7) * 2))); }],
     shine: [1.1, 0.05, (t) => [1318.5, 1760].reduce((sum, f, i) => { const u = t - i * 0.13; return u < 0 ? sum : sum + Math.sin(2 * Math.PI * f * u) * Math.exp(-u * 5) * Math.min(1, u * 200); }, 0)],
+    groan: [3.4, 0.2, (t, hiss, low) => { const u = t / 3.4, w = 2 * Math.PI * (61 * t + 2.6 * Math.sin(t * 2.3) + 0.5 * Math.sin(t * 9)); return Math.sin(Math.PI * u ** 0.6) * (Math.tanh(1.8 * Math.sin(w)) * 0.35 + 0.3 * Math.sin(w * 2.41 + Math.sin(w * 0.5)) + 0.16 * Math.sin(w * 5.13) + low * 1.4 + hiss * 0.03); }], // les tuyaux, quand on tourne la vanne
+    glug: [3, 0.2, (t, _, low) => { let s = low * 2 * Math.exp(-t * 3); for (let i = 0; i < 11; i++) { const v = t - 0.05 - i * 0.2 - 0.09 * Math.sin(i * 5.3); if (v > 0 && v < 0.22) s += Math.sin(2 * Math.PI * ((150 + 70 * Math.sin(i * 2.9)) * v + 700 * v * v)) * Math.exp(-v * 20) * Math.min(1, v * 200) * (1 - i * 0.07); } return s; }], // la tête passe sous l'eau
     push: [0.5, 0.135, (t, _, low) => low * 2.2 * Math.sin(Math.PI * Math.min(1, t / 0.5)) + 0.25 * Math.sin(2 * Math.PI * 74 * t) * Math.exp(-t * 14)]
   };
   const noise = (what: Noise, much = 1, from = 0) => {
@@ -217,7 +220,24 @@ function enter(root: HTMLElement, kept?: Kept) {
     source.start();
     return () => gain.gain.setTargetAtTime(0, sound!.currentTime, 0.05);
   };
+  /** L'eau qui remplit la salle de « Buried » : un grondement en boucle, puis tout s'assourdit quand on est dessous. */
+  let muffle: BiquadFilterNode | undefined, pour: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
+  const flow = () => {
+    const flood = away ? beyond?.flood : undefined, on = !!flood && flood.time >= 0;
+    if (!sound || !muffle) return;
+    muffle.frequency.setTargetAtTime(on ? 20000 * (420 / 20000) ** Math.max(flood.under, 0.3 * Math.min(1, flood.level / 1.5)) : 20000, sound.currentTime, 0.12);
+    if (on && !pour) {
+      const rate = sound.sampleRate, n = rate * 3, lap = rate / 2, raw = new Float32Array(n + lap), buffer = sound.createBuffer(1, n, rate), data = buffer.getChannelData(0); let low = 0, deep = 0;
+      for (let i = 0; i < raw.length; i++) { const hiss = Math.random() * 2 - 1; low += (hiss - low) * 0.12; deep += (low - deep) * 0.03; raw[i] = low * 0.9 + deep * 3 + (hiss - low) * 0.16; }
+      for (let i = 0; i < n; i++) data[i] = i < lap ? raw[i] * Math.sqrt(i / lap) + raw[n + i] * Math.sqrt(1 - i / lap) : raw[i]; // sans couture
+      const source = sound.createBufferSource(), gain = sound.createGain(); gain.gain.value = 0; Object.assign(source, { buffer, loop: true }); source.connect(gain).connect(muffle); source.start(); pour = { source, gain };
+    }
+    if (!pour) return;
+    pour.gain.gain.setTargetAtTime(on ? 0.2 * Math.min(1, flood.time / 2.5) * (passing ? 0 : flood.light) : 0, sound.currentTime, 0.2);
+    if (!on && !passing) { pour.source.stop(sound.currentTime + 1.2); pour = undefined; }
+  };
   const hear = (now = false) => {
+    flow();
     if (!sound) return;
     for (const { bowl, time, gain, side } of wets) {
       const [dx, dz] = [bowl.x - me.x, bowl.z - me.z], far = Math.hypot(dx, dz), force = bowl.brief ? 0.7 * Math.min(1, Math.max(0, (BRIEF - time) / 1.3)) : 1;
@@ -337,7 +357,7 @@ function enter(root: HTMLElement, kept?: Kept) {
 
   /** Repousse le corps hors des murs, et le laisse glisser le long. */
   const collide = () => {
-    if (away) { keep(me); if (me.z < 0.45 && !passing) pass(); return; } // on repasse entre les rideaux : retour aux toilettes
+    if (away) { if (beyond!.flood.under < 0.5) keep(me); if (me.z < 0.45 && !passing) pass(); return; } // on repasse entre les rideaux : retour aux toilettes
     for (let pass = 0; pass < 3; pass++) for (const w of walls) {
       const [cx, cz] = [Math.max(w.x0, Math.min(me.x, w.x1)), Math.max(w.z0, Math.min(me.z, w.z1))], [dx, dz] = [me.x - cx, me.z - cz], far = Math.hypot(dx, dz);
       if (far >= BODY) continue;
@@ -481,6 +501,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (!away) for (const bowl of bowls) if (!bowl.shy && !running.some((r) => r.bowl === bowl) && within(bowl)) aim(bowl.x - bowl.out * 0.3, bowl.z, { word: 'flush', bowl });
     if (!away && phone && !phone.gone && within(phone)) aim(phone.x, phone.z, { word: 'take' });
     if (!away && config.phone && phone?.free && !phone.held && !phone.grip && within(phone)) aim(phone.x, phone.z, { word: 'pick' }, 0.1);
+    if (away && !passing) for (const spot of beyond!.flood.spots()) aim(spot.x, spot.z, { word: spot.word, spot });
     if (!away && me.z < NOTICE.z) aim(NOTICE.x, NOTICE.z, { word: 'read' });
     if (!away && config.flyer && me.z < ROW.from) aim(FLYER.x, FLYER.z, { word: 'look' });
     if (!away && me.x < BLOCK.left && me.z < NOTE.z) { // regardé bien en face, il passe devant la porte au portrait et le majordome
@@ -518,11 +539,12 @@ function enter(root: HTMLElement, kept?: Kept) {
   let notice = { seen: false }, secret = { give: 0, jolt: 0 }, strain = 0, since = 9;
   // L'autre pièce n'est chargée qu'au premier coup. On y reste le temps de son extrait sonore.
   let beyond: ReturnType<typeof buildBeyond> | undefined, matter: HTMLImageElement | undefined, trailer: { audio: HTMLAudioElement; gain: GainNode } | undefined, stay = 0, coming: Promise<void> | undefined;
+  const soak = buildSoak((what, much) => noise(what, much)); scene.add(soak.group);
   const summon = () => coming ??= (async () => {
     const view = Object.assign(new Image(), { src: config.beyond.image });
     if (config.beyond.audio && sound) {
       const audio = Object.assign(new Audio(config.beyond.audio), { preload: 'auto' }), gain = sound.createGain();
-      gain.gain.value = 0; sound.createMediaElementSource(audio).connect(gain).connect(master!); trailer = { audio, gain };
+      gain.gain.value = 0; muffle = new BiquadFilterNode(sound, { type: 'lowpass', frequency: 20000, Q: 0.5 }); sound.createMediaElementSource(audio).connect(gain).connect(muffle).connect(master!); trailer = { audio, gain };
     }
     await view.decode(); matter = view;
   })().catch(() => { coming = undefined; });
@@ -537,10 +559,11 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (away) trailer?.gain.gain.setTargetAtTime(0, sound!.currentTime, 0.15);
     else if (trailer) { trailer.gain.gain.cancelScheduledValues(0); trailer.gain.gain.value = 0; void trailer.audio.play().catch(() => {}); } // lancé dans le geste, sinon l'iPhone refuse
     setTimeout(async () => {
-      if (!away) { await summon(); if (matter && !beyond) beyond = buildBeyond(matter); } // construite dans le noir : rien ne saccade
+      if (!away) { await summon(); if (matter && !beyond) { beyond = buildBeyond(matter); beyond.flood.noise = (what, much) => noise(what, much); } } // construite dans le noir : rien ne saccade
       if (over || signal.aborted) return;
+      const soaked = away && beyond!.flood.level > 0.6; beyond?.flood.reset();
       away = !away && !!beyond; strain = secret.give = secret.jolt = 0;
-      Object.assign(me, away ? ARRIVAL : { x: SECRET.x + 0.45, z: SECRET.z, turn: Math.PI / 2 }, { tilt: 0 });
+      Object.assign(me, away ? ARRIVAL : { x: SECRET.x + 0.45, z: SECRET.z, turn: Math.PI / 2 }, { tilt: 0 }); if (soaked) soak.begin(me);
       speed.ahead = speed.east = 0; keys.clear(); push.id = gaze.id = -1; push.a = push.b = 0; place();
       hear(true); hint.classList.add('off'); root.classList.toggle('beyond', away);
       eye.near = away ? 0.12 : 0.05; fit();
@@ -573,7 +596,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     let ahead = held(KEYS.ahead) - held(KEYS.behind) - push.b, east = held(KEYS.east) - held(KEYS.west) + push.a;
     const full = Math.max(1, Math.hypot(ahead, east)), ease = 1 - Math.exp(-dt * 9);
     ahead /= full; east /= full;
-    const pace = PACE * (away ? 1 : laser?.pace ?? 1);
+    const pace = PACE * (away ? beyond!.flood.pace : laser?.pace ?? 1);
     speed.ahead += (ahead * pace - speed.ahead) * ease; speed.east += (east * pace - speed.east) * ease;
     if (pace < 1) { const slow = Math.min(1, (PACE * pace) / (Math.hypot(speed.ahead, speed.east) || 1)); speed.ahead *= slow; speed.east *= slow; }
     const [s, c] = [Math.sin(me.turn), Math.cos(me.turn)], [x, z] = [me.x, me.z];
@@ -616,7 +639,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     last = now;
     if (!playing || document.hidden) return 0;
     if (!away && !passing && !finale?.busy && !visit?.still && !tasks?.drinking) left -= dt; // les cinq minutes attendent pendant la visite, et pendant qu'on boit
-    if (away && !passing) { stay -= dt; if (stay <= 0) pass(); }
+    if (away && !passing) { stay -= dt; const flood = beyond!.flood; if (flood.time < 0 ? stay <= 0 : flood.over) pass(); } // la salle qui se remplit va jusqu'au bout
     if (finale?.busy) { daze = level = 0; owed = false; } // on y voit clair d'un coup
     else if (!hand?.held && daze > 0) { daze = Math.max(0, daze - dt); if (!daze) level = 0; }
     haze += (HAZE[level] * Math.min(1, daze / 10) - haze) * (1 - Math.exp(-dt * (finale?.busy ? 6 : 1.4))); // jamais de saut : elle glisse d'un niveau à l'autre
@@ -663,6 +686,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       if (visit && !away && !passing) { if (visit.still) speed.ahead = speed.east = 0; visit.live(performance.now() / 1000, step, me, !reading, calm); }
       if (laser && !away && !passing && !finale?.busy) { if (laser.busy) speed.ahead = speed.east = 0; laser.live(step, me, EYE, smoke.haze, calm); if (laser.held) speed.ahead = speed.east = 0; }
       if (butler && !away && !passing) butler.live(step, me, !!finale?.busy || !!visit?.alone, calm);
+      if (!away) soak.live(step, me);
       yieldTo(Math.min(dt, 0.1));
       swing(Math.min(dt, 0.1));
       if (finale && !away) { if (tasks?.quest.candles && finale.time < 0) finale.begin(me); if (finale.busy) { speed.ahead = speed.east = 0; finale.live(step, me, calm); } }
@@ -672,12 +696,15 @@ function enter(root: HTMLElement, kept?: Kept) {
     eye.position.set(me.x, EYE + (away ? STEP : (finale?.lift ?? 0) - (tasks?.sit.low ?? 0) - (visit?.low ?? 0) - (papers?.low ?? 0)) + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
     { const tense = away || calm ? 0 : (tasks?.sit.tense ?? 0); eye.rotation.set(me.tilt - tense * 0.07, -me.turn, tense * 0.012 * Math.sin(performance.now() / 28) + (away ? 0 : finale?.roll ?? 0)); } // on pousse
     if (phone && hand) { phone.view = { eye: eye.position.y, fov: eye.fov, ...hand.frame(small.width, small.height) }; phone.hidden = hand.held && hand.cover >= 1; }
-    if (away) beyond!.live(performance.now() / 1000, calm, me, age()); else live?.(performance.now() / 1000, dt, me, calm);
+    if (away) { const { flood, head } = beyond!, swim = !passing && flood.under > 0.5; if (swim) flood.drift(me, Math.min(dt, 0.1), calm);
+      const k = calm || gaze.id >= 0 ? 0 : (1 - Math.exp(-Math.min(dt, 0.1) * 0.9)) * flood.under; // dessous, on lève doucement les yeux vers elle
+      if (k) { const [dx, dz] = [head.x - me.x, head.z - me.z], d = Math.atan2(dx, dz) - me.turn; me.turn += Math.atan2(Math.sin(d), Math.cos(d)) * k; me.tilt += (Math.atan2(head.y - eye.position.y, Math.hypot(dx, dz)) - me.tilt) * k; }
+      beyond!.live(performance.now() / 1000, calm, me, age(), passing ? 0 : Math.min(dt, 0.1), eye.position.y); } else live?.(performance.now() / 1000, dt, me, calm);
     print.uniforms.red.value = away || finale?.busy ? 0 : laser?.red ?? 0;
     mirror.visible = me.z < BLOCK.from;
     print.uniforms.steps.value = away ? 46 : 22; // plus de nuances dans le noir
     { // la vue trouble
-      const now = performance.now() / 1000, seen = away || hand?.held || haze < 0.004 ? 0 : haze * (calm ? 0.7 : 0.88 + 0.12 * Math.sin(now * 0.9));
+      const now = performance.now() / 1000, wet = away ? 0.4 * beyond!.flood.under : 0.8 * soak.veil, seen = Math.max(wet, away || hand?.held || haze < 0.004 ? 0 : haze * (calm ? 0.7 : 0.88 + 0.12 * Math.sin(now * 0.9)));
       print.uniforms.haze.value = seen; print.uniforms.time.value = calm ? -1 : now % 3600; print.uniforms.dot.value.set(1 / small.width, 1 / small.height);
       print.uniforms.drift.value.set(calm ? 0 : Math.sin(now * 0.55) * 3 * seen, calm ? 0 : Math.sin(now * 0.37 + 1) * 1.1 * seen);
     }

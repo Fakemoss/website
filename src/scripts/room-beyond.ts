@@ -5,7 +5,8 @@ import {
   MirroredRepeatWrapping, NearestFilter, Path, PlaneGeometry, SRGBColorSpace, Scene, ShaderMaterial, Shape, ShapeGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector2, Vector3
 } from 'three';
 import { buildGlass } from './room-glass';
-import { HAZE, buildStatue } from './room-statue';
+import { buildFlood } from './room-flood';
+import { HAZE, SEA, buildStatue } from './room-statue';
 
 type V = [number, number, number];
 type P = [number, number];
@@ -246,6 +247,9 @@ export function buildBeyond(image: CanvasImageSource) {
   const under = solid.clone(), twin = statue.clone();
   under.scale.y = -1; twin.scale.y = -1; 
   const plan = new Group(); plan.add(solid, wet, statue, jewel, under, twin, ...drowned); plan.scale.z = -1; scene.add(plan); // le plan regarde vers le fond, la caméra aussi
+  // --- La vanne, derrière la sculpture, et l'eau qui monte ---
+  const sky = new Group(); scene.add(sky);
+  const flood = buildFlood({ scene: sky, plan, size: { wide: WIDE, deep: DEEP, high: HIGH }, well: { x: 0, z: 12.3 }, haze: HAZE, rust: (g, tint) => { const m = add(bake(g.toNonIndexed(), tint)); m.material.color.setScalar(2.2); return m; }, pipe, face: { x: STATUE.x - 0.5, z: STATUE.z - 1.05 } }), abyss = new Color('#0b3440');
 
   // --- Le puits de lumière et la brume, qui dérive ---
   const beam = sheet(32, 64, (c) => { const d = c.createImageData(32, 64); for (let i = 0; i < 2048; i++) { const [x, y] = [((i % 32) - 15.5) / 16, Math.floor(i / 32) / 64], k = (0.65 * Math.exp(-x * x * 26) + 0.45 * Math.exp(-x * x * 5)) * Math.pow(1 - y, 1.1) * Math.min(1, (1 - Math.abs(x)) * 4); d.data.set([150, 200, 255, k * 255], i * 4); } c.putImageData(d, 0, 0); });
@@ -267,21 +271,24 @@ export function buildBeyond(image: CanvasImageSource) {
   const haze = scene.fog as FogExp2, [blue, night, grey] = [haze.color.clone(), (scene.background as Color).clone(), new Color('#5d6e7e')];
   const soft = (from: number, to: number, x: number) => { const u = Math.min(1, Math.max(0, (x - from) / (to - from))); return u * u * (3 - 2 * u); };
   /** `age` : secondes passées dans la salle, sur 59. Discrète jusqu'à 29, elle épaissit de 30 à 50 ; ensuite l'image va au noir (`dusk`). */
-  const live = (time: number, calm: boolean, me: { x: number; z: number }, age: number) => {
+  const live = (time: number, calm: boolean, me: { x: number; z: number; turn: number }, age: number, dt: number, eye: number) => {
+    flood.live(time, dt, me, eye, calm); if (flood.time >= 0) age += (8 - age) * soft(0, 7, flood.time); // l'eau qui monte chasse la fumée
+    const { under, level } = flood; SEA.value = Math.max(WATER, level); twin.position.y = 2 * SEA.value - WATER; twin.visible = !under; ray.color.setScalar(1 - 0.5 * under);
     const t = calm ? 3 : time, thick = 0.16 * soft(2, 29, age) + 0.84 * soft(28, 51, age);
     haze.density = 0.062 + 0.02 * soft(2, 29, age) + 0.23 * soft(28, 51, age);
     haze.color.copy(blue).lerp(grey, thick * 0.5); (scene.background as Color).copy(night).lerp(haze.color, thick);
-    HAZE.thick.value = haze.density; HAZE.tone.value.setRGB(0.035, 0.056, 0.083).lerp(haze.color, thick);
+    haze.density += (0.17 - haze.density) * under; haze.color.lerp(abyss, under); (scene.background as Color).lerp(abyss, under);
+    HAZE.thick.value = haze.density; HAZE.tone.value.setRGB(0.035, 0.056, 0.083).lerp(haze.color, Math.max(thick, under));
     for (const p of smoke) {
       const wrap = (v: number, center: number) => ((((v - center) % SPAN) + SPAN * 1.5) % SPAN) - SPAN / 2, dx = wrap(p.x + t * 0.13 + Math.sin(t * 0.11 + p.way) * 0.5, me.x), dz = wrap(p.z + t * 0.07 + Math.cos(t * 0.09 + p.way) * 0.5, me.z), far = Math.hypot(dx, dz);
       const here = Math.min(1, Math.max(0, (thick * 1.5 - p.at * 0.5) * 1.1)) * Math.min(1, Math.max(0, (far - 0.35) / 0.9)) * Math.min(1, Math.max(0, (SPAN / 2 - Math.max(Math.abs(dx), Math.abs(dz))) / 0.8));
-      p.s.visible = here > 0.01; p.s.material.opacity = here * 0.85; p.s.material.rotation = p.roll + t * p.spin;
+      p.s.visible = here > 0.01; p.s.material.opacity = here * 0.85 * (1 - under); p.s.material.rotation = p.roll + t * p.spin;
       p.s.position.set(me.x + dx, 0.3 + p.y * (0.25 + 0.75 * thick) + Math.sin(t * 0.25 + p.way) * 0.1, -(me.z + dz));
     }
     for (const move of moves) move(time, calm);
     weep(t, { x: me.x - STATUE.x, y: TOP + 1.6 - WATER, z: me.z - STATUE.z }, calm || age < 2); // le visage suit le visiteur, deux secondes après son arrivée
     ray.opacity = 0.46 + 0.05 * Math.sin(t * 0.7) + 0.03 * Math.sin(t * 1.9);
-    for (const v of veils) { const x = v.x + Math.sin(t * v.pace + v.at) * 2.2, z = v.z + Math.cos(t * v.pace * 0.7 + v.at) * 1.2, far = Math.hypot(x - me.x, z - me.z); v.s.position.set(x, v.y + Math.sin(t * 0.2 + v.at) * 0.12, -z); v.s.material.opacity = v.thick * Math.min(1, Math.max(0, (far - 1.2) / 2.5)); }
+    for (const v of veils) { const x = v.x + Math.sin(t * v.pace + v.at) * 2.2, z = v.z + Math.cos(t * v.pace * 0.7 + v.at) * 1.2, far = Math.hypot(x - me.x, z - me.z); v.s.position.set(x, v.y + Math.sin(t * 0.2 + v.at) * 0.12, -z); v.s.material.opacity = v.thick * (flood.time < 0 ? 1 : (1 - under) * soft(0, 0.5, v.y - level)) * Math.min(1, Math.max(0, (far - 1.2) / 2.5)); }
   };
-  return { scene, live, gaze, dusk: (age: number) => 1 - soft(50, 59, age) ** 1.5 };
+  return { scene, live, gaze, flood, head: { x: STATUE.x - 0.655, y: WATER + 2.4, z: STATUE.z }, dusk: (age: number) => { const dim = 1 - soft(50, 59, age) ** 1.5; return flood.time < 0 ? dim : (dim + (1 - dim) * soft(0, 3, flood.time)) * flood.light; } };
 }
