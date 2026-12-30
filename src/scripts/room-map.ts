@@ -27,6 +27,8 @@ export const CLUB = { x: 5.1, width: 1.05 };
 export const CURTAIN = { x: 4.85, width: 1.15 };
 /** L'affiche à lire, face à l'entrée, au bout de la rangée de droite : milieu, largeur, bas et haut. */
 export const NOTICE = { x: 6.66, z: ROW.from - 0.04, width: 0.66, low: 1.12, high: 1.96 };
+/** Le flyer, à gauche de la porte de sortie quand on lui fait face : milieu, largeur, bas et haut (le format de flyer.webp). */
+export const FLYER = { x: CLUB.x + CLUB.width / 2 + 0.5, z: 0.012, width: 0.5, low: 1.25, high: 1.88 };
 /** Le papier plié qui pend au bout de la chaîne, à droite de la porte au portrait : milieu, bas, haut. */
 export const NOTE = { x: 1.78, z: AISLE.to - 0.075, width: 0.19, low: 1.13, high: 1.375 };
 /** Muret et pilier entre le lavabo et les urinoirs. */

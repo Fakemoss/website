@@ -7,6 +7,7 @@ import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import type { Altar } from './room-altar';
 import type { Ash, Visit } from './room-visit';
 import type { Butler } from './room-butler';
+import type { Papers } from './room-papers';
 import type { Laser } from './room-laser';
 import { buildSmoke } from './room-smoke';
 import letter from '../assets/room/letter.png?url';
@@ -15,15 +16,16 @@ import { type Dog, buildDog } from './room-dog';
 import type { Drink } from './room-traces';
 import { type HeldPhone, type PhoneWords, buildPhone } from './room-phone';
 import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
-import { BLOCK, CLUB, EYE, NOTE, NOTICE, SECRET, SPEAKERS, START, levels } from './room-map';
+import { BLOCK, CLUB, EYE, FLYER, NOTE, NOTICE, ROW, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { phone?: { video: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { smoke: string; key: string }; words: { open: string; close: string; locked: string; disturb: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
+interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { smoke: string; key: string; water: string }; words: { open: string; close: string; locked: string; disturb: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
 const BODY = 0.24; // rayon du corps
 const REACH = 1.35; // à cette distance, on peut toucher une porte
 const SWING = 0.9; // secondes pour ouvrir ou fermer
+const THIRST = 10; // secondes de vue trouble avant de penser à boire
 const DAZE = 30; // secondes de vue trouble, une fois le téléphone reposé
 const FADE = 10; // dernières secondes : néons et son baissent
 const LINE = 10; // secondes qu'une ligne prend sur la visite ; un verre d'eau les rend
@@ -41,7 +43,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const [canvas, gate, clock, leave, hint, pad, stick, black] = [root.querySelector('canvas')!, $('gate'), $('clock'), $('leave'), $('hint'), $('pad'), $('stick'), $('black')];
   const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, visit: Visit | undefined, laser: Laser | undefined, butler: Butler | undefined, dog: Dog | undefined;
+  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, visit: Visit | undefined, laser: Laser | undefined, butler: Butler | undefined, papers: Papers | undefined, dog: Dog | undefined;
   let playing = false, over = false, reading = false, asking = false, away = false, passing = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
@@ -177,6 +179,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     rattle: [0.5, 0.16, (t, hiss) => [0, 0.09, 0.2, 0.29].reduce((sum, at, i) => { const u = t - at; return u < 0 ? sum : sum + (Math.sin(2 * Math.PI * (i % 2 ? 820 : 640) * u) * 0.35 + Math.sin(2 * Math.PI * 170 * u) * 0.5 + hiss * 0.3) * Math.exp(-u * 60); }, 0)], // la poignée, verrouillée
     boom: [2.2, 0.3, (t, hiss, low) => Math.min(1, t * 300) * (Math.sin(2 * Math.PI * (38 * t + 3.4 * (1 - Math.exp(-t * 16)))) * Math.exp(-t * 2.4) + 0.4 * Math.sin(2 * Math.PI * 131 * t) * Math.exp(-t * 9) + low * 1.5 * Math.exp(-t * 5) + hiss * 0.25 * Math.exp(-t * 45))], // un coup sourd, dans tout le bâtiment
     buzz: [0.62, 0.09, (t, hiss) => Math.min(1, t * 400) * Math.min(1, (0.62 - t) * 12) * (0.5 * Math.sign(Math.sin(2 * Math.PI * 100 * t)) * (0.6 + 0.4 * Math.sin(t * 61)) + 0.3 * Math.sin(2 * Math.PI * 1210 * t) * Math.exp(-t * 7) + hiss * 0.18 + hiss * Math.exp(-t * 60))], // un néon qui s'allume
+    tear: [0.95, 0.17, (t, hiss, low) => (hiss - low * 0.6) * (0.35 + 0.65 * Math.abs(Math.sin(t * 190 + Math.sin(t * 37) * 6))) * Math.min(1, t * 30) * Math.max(0, 1 - t / 0.95) ** 1.3], // du papier
     rip: [0.9, 0.3, (t, hiss, low) => Math.sin(2 * Math.PI * (44 * t + 4 * (1 - Math.exp(-t * 20)))) * Math.exp(-t * 7) + low * 2 * Math.exp(-t * 9) + (hiss - low) * (0.3 + 0.3 * Math.sin(t * 260 + 30 * t * t)) * Math.min(1, t * 200) * Math.exp(-t * 6)], // le tissu qui se déchire
     gallop: [1.1, 0.3, (t, hiss, low) => { // les pattes et les griffes sur le carrelage, de plus en plus près
       let s = 0; for (let i = 0; i < 12; i++) { const u = t - 0.2 - Math.floor(i / 4) * 0.27 - (i % 4) * 0.055; if (u > 0 && u < 0.09) s += (Math.sin(2 * Math.PI * (88 + (i % 2) * 24) * u) * 0.8 + low * 1.4 + (hiss - low) * 0.35 * (u < 0.012 ? 1 : 0.2)) * Math.exp(-u * 42); }
@@ -184,6 +187,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     }],
     alarm: [2.9, 0.075, (t, _, low) => { const beat = t % 0.72, f = beat < 0.36 ? 587 : 440, on = Math.min(1, (beat % 0.36) * 60) * Math.min(1, (0.36 - (beat % 0.36)) * 30); return (Math.tanh(2.2 * Math.sin(2 * Math.PI * f * t)) * 0.42 + 0.3 * Math.sin(2 * Math.PI * f * 0.5 * t) + low * 0.25) * on * Math.min(1, (2.9 - t) * 1.4); }], // deux notes, dans un vieux haut-parleur
     tray: [0.55, 0.026, (t) => [0, 0.05, 0.13, 0.17, 0.29].reduce((sum, at, i) => { const u = t - at; return u < 0 ? sum : sum + (Math.sin(2 * Math.PI * (2140 + i * 310) * u) + 0.6 * Math.sin(2 * Math.PI * (3470 - i * 190) * u) + 0.4 * Math.sin(2 * Math.PI * 1180 * u)) * Math.exp(-u * 34) * (1 - i * 0.15); }, 0)], // le plateau d'argent qui tremble
+    zap: [0.36, 0.035, (t, hiss, low) => (hiss - low) * (Math.sin(t * 733) * Math.sin(t * 211) > 0.25 ? 0.8 : 0.08) * Math.exp(-t * 7) + 0.3 * Math.sin(2 * Math.PI * 236 * t) * Math.exp(-t * 9)], // un faisceau qu'on frôle
     hum: [2.1, 0.02, (t, hiss) => Math.sin(Math.PI * Math.min(1, t / 2.1)) ** 0.7 * (0.6 * Math.sin(2 * Math.PI * 118 * t) + 0.35 * Math.sin(2 * Math.PI * 236.6 * t) + 0.12 * Math.sin(2 * Math.PI * 1890 * t) * (0.6 + 0.4 * Math.sin(t * 40)) + hiss * 0.05)], // les faisceaux, de tout près
     creak: [1.5, 0.07, (t, hiss, low) => { const u = t / 1.5, f = 58 * t + 34 * t * t + Math.sin(t * 7) * 1.6, pop = Math.max(0, Math.sin(2 * Math.PI * f)) ** 9; return Math.sin(Math.PI * u) * (pop * (0.8 * Math.sin(2 * Math.PI * 690 * t) + 0.5 * Math.sin(2 * Math.PI * 1130 * t) + hiss * 0.35) + low * 0.5); }], // de vieux gonds
     step: [0.32, 0.34, (t, hiss, low) => { const u = t - 0.07; return (Math.sin(2 * Math.PI * (74 * t + 0.5 * (1 - Math.exp(-t * 80)))) * 0.9 + low * 1.5) * Math.exp(-t * 30) + (u < 0 ? 0 : ((hiss - low) * 0.1 + low * 0.5) * Math.exp(-u * 34)); }], // une semelle sur le sol mouillé : le talon, puis la pointe
@@ -265,7 +269,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, visit, laser, butler } = room); if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); } }); if (laser) Object.assign(laser, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, visit, laser, butler, papers } = room); if (papers) papers.noise = noise; if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (laser) Object.assign(laser, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
     if (visit) Object.assign(visit, { noise, read, knock: (door: Door, hits: [number, number][] = [[0, 0.8], [0.47, 0.68], [0.98, 1]]) => knock(door, hits) }); visit?.litter(ash);
     if (finale) Object.assign(finale, { noise, flush: everywhere });
     void buildDog(SPOT.close, 4.95).then(async (d) => { if (signal.aborted) return; await renderer.compileAsync(d.night, eye); dog = d; finale!.ready = true; }).catch(() => {}); // sans lui, la fin saute ce passage
@@ -407,15 +411,17 @@ function enter(root: HTMLElement, kept?: Kept) {
   };
   const spend = () => { const take = Math.min(LINE, Math.max(0, left - FADE)); if (take < 0.5) return; lost.push(take); left -= take; tell(-take); };
   const blur = () => { level = Math.min(HAZE.length - 1, level + 1); daze = DAZE; };
-  const water = () => { const back = lost.pop() ?? 0; if (back) { left += back; tell(back); } if (owed) owed = false; else level = Math.max(0, level - 1); if (!level) daze = 0; };
+  /** Depuis combien de secondes on voit trouble sans avoir bu : la ligne du téléphone, et la première du plateau seulement. -1 : on n'en parle pas. */
+  let thirst = -1, served = false;
+  const water = () => { thirst = -1; const back = lost.pop() ?? 0; if (back) { left += back; tell(back); } if (owed) owed = false; else level = Math.max(0, level - 1); if (!level) daze = 0; };
   const pickUp = () => {
     if (!config.phone || !phone) return;
-    hand ??= buildPhone({ words: config.phone.words, video: config.phone.video, keys: $('keys'), calm, sound: () => sound, out: () => master, done: () => putDown() });
+    hand ??= buildPhone({ words: config.phone.words, video: config.phone.video, next: config.phone.next, keys: $('keys'), calm, sound: () => sound, out: () => master, done: () => putDown() });
     reading = phone.held = true; mobile.hidden = false; root.classList.add('reading');
     keys.clear(); push.id = gaze.id = -1; push.a = push.b = speed.ahead = speed.east = 0; place();
     document.exitPointerLock?.(); hand.lift();
   };
-  const putDown = () => { if (owed) { owed = false; blur(); } hand!.drop(); phone!.held = false; mobile.hidden = true; shut(); if (matchMedia('(pointer: fine)').matches) lock(); };
+  const putDown = () => { if (owed) { owed = false; blur(); thirst = 0; } hand!.drop(); phone!.held = false; mobile.hidden = true; shut(); if (matchMedia('(pointer: fine)').matches) lock(); };
   $('down').addEventListener('click', putDown, { signal });
   /** Avant de laisser partir, on demande : partir, rester, recommencer. À la porte du club (`atDoor`), on recule d'un pas pendant la question. */
   const ask = $('ask'), ways = [...ask.querySelectorAll('button')], stayer = ask.querySelector<HTMLButtonElement>('[data-stay]')!;
@@ -469,15 +475,17 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (!away && phone && !phone.gone && within(phone)) aim(phone.x, phone.z, { word: 'take' });
     if (!away && config.phone && phone?.free && !phone.held && !phone.grip && within(phone)) aim(phone.x, phone.z, { word: 'pick' }, 0.1);
     if (!away && me.z < NOTICE.z) aim(NOTICE.x, NOTICE.z, { word: 'read' });
+    if (!away && config.flyer && me.z < ROW.from) aim(FLYER.x, FLYER.z, { word: 'look' });
     if (!away && me.x < BLOCK.left && me.z < NOTE.z) { // regardé bien en face, il passe devant la porte au portrait et le majordome
       const at = me.x + Math.tan(me.turn) * (NOTE.z - me.z), faced = Math.cos(me.turn) > 0.2 && Math.abs(at - NOTE.x) < NOTE.width / 2 + 0.07;
       note = faced;
     }
     if (!away && tasks) for (const spot of [...tasks.spots(me), ...(altar?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15); // une tâche passe devant la porte où elle se trouve
     if (!away) for (const spot of [...(drink?.spots(me) ?? []), ...(visit?.spots(me) ?? []), ...(laser?.spots(me) ?? []), ...(butler?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
+    if (!away) for (const spot of papers?.spots(me) ?? []) aim(spot.x, spot.z, { word: spot.word, spot }, 0.25); // un autocollant regardé passe devant l'urinoir qui le porte
     if (!away && me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' }, note ? 0.4 : 0);
     if (tasks?.still || altar?.busy) facing = (facing as Thing | undefined)?.spot ? facing : undefined;
-    if (drink?.busy || finale?.busy || visit?.still || visit?.busy || laser?.busy || butler?.busy) facing = undefined;
+    if (drink?.busy || finale?.busy || visit?.still || visit?.busy || laser?.busy || butler?.busy || papers?.still) facing = undefined;
     const now = facing as Thing | undefined, word = now ? config.words[now.word] : '';
     act.classList.toggle('on', !!word);
     if (word && act.textContent !== word) { act.textContent = word; act.classList.toggle('dim', now!.word === 'locked'); }
@@ -490,7 +498,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     else if (facing.word === 'flush') { pull(facing.bowl!); tasks?.flushed(facing.bowl!); }
     else if (facing.word === 'take') { phone!.gone = true; owed = true; spend(); }
     else if (facing.word === 'pick') pickUp();
-    else if (facing.word === 'read' || facing.word === 'note') read(facing.word);
+    else if (facing.word === 'read' || facing.word === 'look' || facing.word === 'note') read(facing.word);
     else if (facing.word === 'later' || tasks?.holds(facing.door!)) { refuse(); noise('rattle'); }
     else if (facing.door?.turn && !facing.door.taken) facing.door.goal = facing.door.goal > (facing.door.flat ? 0.5 : 0) ? 0 : facing.door.slam ? 3 / 4 : 1; // celle du baiser ne s'ouvre qu'aux trois quarts
     else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
@@ -558,7 +566,9 @@ function enter(root: HTMLElement, kept?: Kept) {
     let ahead = held(KEYS.ahead) - held(KEYS.behind) - push.b, east = held(KEYS.east) - held(KEYS.west) + push.a;
     const full = Math.max(1, Math.hypot(ahead, east)), ease = 1 - Math.exp(-dt * 9);
     ahead /= full; east /= full;
-    speed.ahead += (ahead * PACE - speed.ahead) * ease; speed.east += (east * PACE - speed.east) * ease;
+    const pace = PACE * (away ? 1 : laser?.pace ?? 1);
+    speed.ahead += (ahead * pace - speed.ahead) * ease; speed.east += (east * pace - speed.east) * ease;
+    if (pace < 1) { const slow = Math.min(1, (PACE * pace) / (Math.hypot(speed.ahead, speed.east) || 1)); speed.ahead *= slow; speed.east *= slow; }
     const [s, c] = [Math.sin(me.turn), Math.cos(me.turn)], [x, z] = [me.x, me.z];
     for (let i = 0; i < 2; i++) { me.x += ((s * speed.ahead + c * speed.east) * dt) / 2; me.z += ((c * speed.ahead - s * speed.east) * dt) / 2; collide(); bump(); collide(); }
     const gone = Math.hypot(me.x - x, me.z - z);
@@ -614,7 +624,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   let frame = 0;
   const smoke = buildSmoke(); smoke.noise = (what, loud) => noise(what, loud); void ready.then(() => { if (visit) { visit.smoke = smoke.begin; visit.lit = () => smoke.on; smoke.fallen = visit.fallen; visit.clear = (x, z) => clear(me, { x, z }, 0.05); // ni dans un mur, ni de l'autre côté d'une cloison ou d'une porte fermée
   } });
-  const tip = $('tip'); let told = -1, hinted: 'smoke' | 'key' = 'smoke'; // « A cigarette could help... », quelques secondes après l'alarme, si on ne fume pas déjà ; ou qu'il faut une clé, quand on essaie la porte au portrait
+  const tip = $('tip'); let told = -1, hinted: 'smoke' | 'key' | 'water' = 'smoke'; // « A cigarette could help... », quelques secondes après l'alarme, si on ne fume pas déjà ; ou qu'il faut une clé, quand on essaie la porte au portrait ; ou qu'il faudrait boire, après dix secondes de vue trouble
   let glow = 0.4; // la pénombre de l'écran titre, puis la lumière monte
   const opened = performance.now();
   const draw = () => {
@@ -630,9 +640,10 @@ function enter(root: HTMLElement, kept?: Kept) {
       const step = Math.min(dt, 0.1), moving = Math.hypot(push.a, push.b) > 0.35 || Object.values(KEYS).slice(0, 4).some(held) || held(['ArrowUp', 'ArrowDown']) > 0;
       if (!away) tasks?.live(step, me, moving, !reading && !passing, calm);
       if (asking) { if (atDoor) me.z += (BODY + 0.4 - me.z) * (1 - Math.exp(-step * 4)); }
-      else if (!passing && !tasks?.still && !altar?.still && !drink?.busy && !finale?.busy && !visit?.still && !visit?.busy && !laser?.busy && !butler?.busy) walk(step);
+      else if (!passing && !tasks?.still && !altar?.still && !drink?.busy && !finale?.busy && !visit?.still && !visit?.busy && !laser?.busy && !butler?.busy && !papers?.still) walk(step);
+      if (papers && !away && !passing) { if (papers.still) speed.ahead = speed.east = 0; papers.live(step, me, calm); }
       if (visit && !away && !passing) { if (visit.still) speed.ahead = speed.east = 0; visit.live(performance.now() / 1000, step, me, !reading, calm); }
-      if (laser && !away && !passing && !finale?.busy) { if (laser.busy) speed.ahead = speed.east = 0; laser.live(step, me, EYE, smoke.haze, calm); }
+      if (laser && !away && !passing && !finale?.busy) { if (laser.busy) speed.ahead = speed.east = 0; laser.live(step, me, EYE, smoke.haze, calm); if (laser.held) speed.ahead = speed.east = 0; }
       if (butler && !away && !passing) butler.live(step, me, !!finale?.busy || !!visit?.alone, calm);
       yieldTo(Math.min(dt, 0.1));
       swing(Math.min(dt, 0.1));
@@ -640,7 +651,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       hear(); search();
       for (const r of [...running]) { r.time += dt; const over = r.time >= r.length; if (over) running.splice(running.indexOf(r), 1); if (r.time > 0) r.bowl.swirl(over ? 1 : r.time / r.length, r.time); }
     }
-    eye.position.set(me.x, EYE + (away ? STEP : (finale?.lift ?? 0) - (tasks?.sit.low ?? 0) - (visit?.low ?? 0)) + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
+    eye.position.set(me.x, EYE + (away ? STEP : (finale?.lift ?? 0) - (tasks?.sit.low ?? 0) - (visit?.low ?? 0) - (papers?.low ?? 0)) + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
     { const tense = away || calm ? 0 : (tasks?.sit.tense ?? 0); eye.rotation.set(me.tilt - tense * 0.07, -me.turn, tense * 0.012 * Math.sin(performance.now() / 28) + (away ? 0 : finale?.roll ?? 0)); } // on pousse
     if (phone && hand) { phone.view = { eye: eye.position.y, fov: eye.fov, ...hand.frame(small.width, small.height) }; phone.hidden = hand.held && hand.cover >= 1; }
     if (away) beyond!.live(performance.now() / 1000, calm, me, age()); else live?.(performance.now() / 1000, dt, me, calm);
@@ -662,7 +673,8 @@ function enter(root: HTMLElement, kept?: Kept) {
       renderer.autoClear = true;
     }
     hand?.live(Math.min(dt, 0.1), phone!.grip >= 1); hand?.render(renderer, small.width, small.height);
-      if (laser?.rung) { told = smoke.on ? -1 : 0; hinted = 'smoke'; } else if (told >= 0 && !reading) told = (hinted === 'smoke' && smoke.on) || !laser?.armed || told > 7 ? -1 : told + dt;
+      if (!level) thirst = -1; else if (thirst >= 0 && !reading && !away && !tasks?.drinking) { thirst += dt; if (thirst > THIRST && told < 0) { hinted = 'water'; told = 0; thirst = -1; } }
+      if (laser?.rung) { told = smoke.on ? -1 : 0; hinted = 'smoke'; } else if (told >= 0 && !reading) told = (hinted === 'smoke' && smoke.on) || (hinted === 'water' ? !level : !laser?.armed) || told > 7 ? -1 : told + dt;
       if (told > 0) { const text = config.hints[hinted]; if (tip.textContent !== text) tip.textContent = text; }
       tip.classList.toggle('off', !(told > 0.3 && told < 6.5) || !!finale?.busy || away); if (told > 0) hint.classList.add('off');
       smoke.live(Math.min(dt, 0.1), me, small.width / small.height, eye.fov, reading || !!finale?.busy || !!visit?.still || !!altar?.busy || away, !!drink?.busy || !!hand?.held || !!tasks?.gulping, away ? 0.8 : (visit?.light ?? 1) * (1 - 0.85 * (finale?.dark ?? 0)), calm); smoke.render(renderer, flat);
@@ -697,7 +709,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (!handed) void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get visit() { return visit; }, get laser() { return laser; }, get butler() { return butler; }, clear, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get visit() { return visit; }, get laser() { return laser; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 

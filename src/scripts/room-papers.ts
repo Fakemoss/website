@@ -1,0 +1,158 @@
+// Deux papiers qu'on peut arracher. L'affiche, entre les urinoirs de gauche : elle se déchire, tombe, et découvre une autre image. Trois autocollants, dans la cabine taguée et sur deux urinoirs : quelques centimètres, on se penche pour les décoller.
+// Et le flyer, à gauche de la sortie, qu'on regarde de près (room.ts l'ouvre).
+// Une feuille est une grille recalculée à chaque image : un pli qui avance en travers, puis une chute en balançant.
+import { BackSide, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, FrontSide, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, SRGBColorSpace, type Texture, TextureLoader } from 'three';
+import { AISLE, EYE, FLYER } from './room-map';
+import type { Body, Noise, Place, Spot } from './room-tasks';
+
+type V = [number, number, number];
+/** Où la feuille est collée : son centre, la droite de qui la regarde, et vers où elle regarde. */
+interface Wall { at: V; right: V; out: V; tilt?: number; /** De combien la surface regarde vers le haut. */ pitch?: number }
+interface Kit { group: Group; light: (at: V, normal: V) => V; poster: Texture; mess: Place }
+const [files] = [Object.values(import.meta.glob<string>('../assets/room/paper.webp', { query: '?url', import: 'default', eager: true }))];
+const sheets = Object.values(import.meta.glob<string>('../assets/room/stickers.webp', { query: '?url', import: 'default', eager: true }));
+const flyer = Object.values(import.meta.glob<string>('../assets/room/flyer.webp', { query: '?url', import: 'default', eager: true }));
+const soft = (u: number) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
+/** Dans paper.webp : gauche, haut, largeur, hauteur. */
+const PICTURE = [0, 0, 384, 256], STICKER = [384, 0, 128, 77];
+/** Dans stickers.webp. */
+const BLACK = [0, 0, 256, 154], CUT = [260, 0, 252, 115];
+const uvs = ([x, y, w, h]: number[]): V[] => [[x / 512, 1 - (y + h) / 256, 0], [w / 512, h / 256, 0]];
+
+export const buildPapers = ({ group, light, poster, mess }: Kit) => {
+  if (!files[0]) return undefined;
+  const print = Object.assign(new TextureLoader().load(files[0]), { colorSpace: SRGBColorSpace, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, anisotropy: 4 });
+  const shade = (w: Wall, k = 1) => { const l = light([w.at[0] + w.out[0] * 0.1, w.at[1], w.at[2] + w.out[2] * 0.1], w.out); return new Color(...(l.map((v) => Math.min(1.12, 0.3 + v * 0.7) * k) as V)); };
+  /** Du repère de la feuille (droite, haut, vers nous) à celui de la pièce. */
+  const spot = (w: Wall, [x, y, z]: V): V => { const [c, s] = [Math.cos(w.tilt ?? 0), Math.sin(w.tilt ?? 0)], [a, b] = [x * c - y * s, x * s + y * c], [cp, sp] = [Math.cos(w.pitch ?? 0), Math.sin(w.pitch ?? 0)], [up, off] = [b * cp + z * sp, z * cp - b * sp]; return [0, 1, 2].map((i) => w.at[i] + w.right[i] * a + (i === 1 ? up : 0) + w.out[i] * off) as V; };
+  const mesh = (points: V[], uv: number[], index: number[], material: MeshBasicMaterial) => {
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(points.flat()), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setIndex(index); return new Mesh(g, material);
+  };
+  /** Un rectangle posé à plat sur le mur. */
+  const flat = (w: Wall, size: [number, number], lift: number, material: MeshBasicMaterial, [from, span] = [[0, 0, 0], [1, 1, 0]] as V[], off: [number, number] = [0, 0]) => {
+    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; return mesh(c.map(([a, b]) => spot(w, [off[0] + (a * size[0]) / 2, off[1] + (b * size[1]) / 2, lift])), c.flatMap(([a, b]) => [from[0] + (span[0] * (a + 1)) / 2, from[1] + (span[1] * (b + 1)) / 2]), [0, 1, 2, 0, 2, 3], material);
+  };
+  /** La feuille. `peel` : de 0, collée, à 1, roulée jusqu'au coin opposé ; `fall` : de 0, au mur, à 1, par terre en `down`. */
+  const sheet = (w: Wall, [wide, tall]: [number, number], map: Texture, [from, span]: V[], roll: number, down: V, spin: number, limp: number, cut?: Texture) => {
+    const [N, M] = [10, 12], n = (N + 1) * (M + 1), index: number[] = [], uv: number[] = [], long = Math.hypot(wide, tall), way = [wide / long, tall / long];
+    for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) { uv.push(from[0] + (span[0] * i) / N, from[1] + (span[1] * j) / M); if (i < N && j < M) { const a = j * (N + 1) + i; index.push(a, a + 1, a + N + 2, a, a + N + 2, a + N + 1); } }
+    const blank = Array.from({ length: n }, () => [0, 0, 0] as V), tint = shade(w), front = mesh(blank, uv, index, new MeshBasicMaterial({ map, side: BackSide, color: tint, alphaTest: cut ? 0.5 : 0 })), back = new Mesh(front.geometry, new MeshBasicMaterial({ color: tint.clone().multiply(new Color('#e4e0d2')), side: FrontSide, map: cut ?? null, alphaTest: cut ? 0.5 : 0 })); // la pièce est en miroir : l'endroit est l'envers
+    front.frustumCulled = back.frustumCulled = false; group.add(front, back);
+    const spots = front.geometry.attributes.position as BufferAttribute;
+    const away = [0, 1, 2].reduce((sum, i) => sum + (down[i] - w.at[i]) * w.out[i], 0); // elle ne rentre pas dans le mur
+    return {
+      set: (peel: number, fall: number, time: number) => {
+        const reach = long / 2, line = reach - peel * long * 1.02, free = soft((peel - 0.75) / 0.25), k = soft(fall), drop = fall * fall * (1.6 - 0.6 * fall), sway = Math.sin(fall * 8.2) * (1 - fall) * limp, flatten = soft(fall * 1.6);
+        const [ca, sa] = [Math.cos(k * Math.PI / 2 + sway * 0.7), Math.sin(k * Math.PI / 2 + sway * 0.7)], [ct, st] = [Math.cos(spin * k), Math.sin(spin * k)];
+        for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) {
+          const [px, py] = [(i / N - 0.5) * wide, (j / M - 0.5) * tall], s = px * way[0] + py * way[1], over = s - line;
+          let [along, z] = [s, 0.004];
+          if (over > 0) { const a = over / roll; if (a < Math.PI) { along = line + roll * Math.sin(a); z = 0.004 + roll * (1 - Math.cos(a)); } else { along = line - (over - Math.PI * roll); z = 0.004 + 2 * roll; } }
+          // en tombant, elle se déplie ; par terre, il reste des plis et un coin relevé
+          const crease = limp * (0.012 * Math.abs(Math.sin(px * 31 + py * 17)) + 0.02 * Math.max(0, s / reach - 0.45) * 3), open = flatten * free;
+          along += (s - along) * open; z += (crease + 0.05 * limp * Math.sin(px * 9 + time * 5) * (1 - fall) - z) * open;
+          const x = px + (along - s) * way[0], y = py + (along - s) * way[1];
+          // le mur, puis le sol : elle bascule autour de sa largeur
+          const [rx, ry] = [x * ct - y * st, x * st + y * ct], [uy, uz] = [ry * ca + z * sa, -ry * sa + z * ca], p = spot({ ...w, pitch: 0, tilt: (w.tilt ?? 0) * (1 - k) }, [rx + sway * wide * 0.5, 0, Math.max(0.003 - away * k, uz + (k ? tall * 0.5 * Math.sin(k * Math.PI) : 0))]);
+          const q = j * (N + 1) + i, h = w.at[1] + (down[1] - w.at[1]) * drop + uy;
+          const lean = spot(w, [x, y, z]), t = fall > 0 ? Math.min(1, fall * 12) : 0;
+          const f: V = [p[0] + (down[0] - w.at[0]) * k, Math.max(0.006 + z * 0.4, h), p[2] + (down[2] - w.at[2]) * k];
+          spots.setXYZ(q, ...(f.map((v, c) => lean[c] + (v - lean[c]) * t) as V));
+        }
+        spots.needsUpdate = true;
+      }
+    };
+  };
+
+  // --- L'affiche, et l'image qu'elle cachait ---
+  const hung: Wall = { at: [AISLE.left + 0.02, 1.88, AISLE.from + 0.55 + 2.5 * 0.82], right: [0, 0, 1], out: [1, 0, 0] }, under = new Group(), color = shade(hung), tape = new MeshBasicMaterial({ color: shade(hung).multiply(new Color('#d8cfa6')), transparent: true, opacity: 0.55, depthWrite: false, side: DoubleSide });
+  under.add(flat(hung, [0.4, 0.267], 0.001, new MeshBasicMaterial({ map: print, side: DoubleSide, color: color.clone().multiplyScalar(1.05) }), uvs(PICTURE)));
+  for (const [x, y, a] of [[-0.185, 0.128, 0.7], [0.185, 0.128, -0.75], [-0.185, -0.128, -0.7], [0.185, -0.128, 0.8]]) under.add(flat({ ...hung, at: spot(hung, [x, y, 0]), tilt: a }, [0.055, 0.02], 0.0018, tape));
+  // ce qui reste de l'affiche, sous son ruban
+  for (const [x, y, sx, sy] of [[-1, 1, 0.062, 0.05], [1, 1, 0.034, 0.045], [-1, -1, 0.045, 0.036], [1, -1, 0.05, 0.03]]) {
+    const at = (a: number, b: number): V => [x * (0.21 - a * sx), y * (0.28 - b * sy), 0.0022], ring = [[0, 0], [1, 0], [0.72, 0.3], [0.8, 0.52], [0.42, 0.5], [0.3, 0.85], [0, 1]].map(([a, b]) => at(a, b));
+    const fan = (points: V[], material: MeshBasicMaterial) => mesh(points.map((p) => spot(hung, p)), points.flatMap(([a, b]) => [a / 0.42 + 0.5, b / 0.56 + 0.5]), [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6], material);
+    under.add(fan(ring.map(([a, b, c]) => [a - x * 0.004, b - y * 0.004, c - 0.0004]), new MeshBasicMaterial({ color: color.clone().multiply(new Color('#e4e0d2')), side: DoubleSide })), fan(ring, new MeshBasicMaterial({ map: poster, color, side: DoubleSide })));
+  }
+  under.visible = false; group.add(under);
+  const big = sheet(hung, [0.42, 0.56], poster, [[0, 0, 0], [1, 1, 0]], 0.045, [AISLE.left + 0.62, 0.012, hung.at[2] + 0.06], 0.5, 1);
+  big.set(0.012, 0, 0);
+
+  // --- Le flyer ---
+  if (flyer[0]) {
+    const w: Wall = { at: [FLYER.x, (FLYER.low + FLYER.high) / 2, FLYER.z], right: [-1, 0, 0], out: [0, 0, 1], tilt: -0.012 }, [a, b] = [FLYER.width / 2 - 0.006, (FLYER.high - FLYER.low) / 2 - 0.006], map = Object.assign(new TextureLoader().load(flyer[0]), { colorSpace: SRGBColorSpace, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, anisotropy: 4 });
+    group.add(flat(w, [FLYER.width, FLYER.high - FLYER.low], 0.001, new MeshBasicMaterial({ map, side: DoubleSide, color: shade(w, 1.15) }), [[0, 0, 0], [1, 1, 0]]));
+    for (const [x, y, t] of [[-a, b, 0.75], [a, b, -0.7], [-a, -b, -0.8], [a, -b, 0.7]]) group.add(flat({ ...w, at: spot(w, [x, y, 0]), tilt: t }, [0.07, 0.026], 0.0018, tape));
+  }
+
+  // --- Les autocollants ---
+  const chance = (n: number) => { const v = Math.sin(n * 91.7) * 43758.5; return v - Math.floor(v); };
+  interface Sticker { w: Wall; size: [number, number]; map: Texture; part: V[]; roll: number; far: number; spin: number; grime?: boolean; cut?: { back: Texture; print: HTMLImageElement; box: number[] }; can: (me: Body) => boolean }
+  const stick = ({ w, size, map, part, roll, far, spin, grime, cut, can }: Sticker) => {
+    const [W, H] = size[0] > size[1] ? [50, Math.round((50 * size[1]) / size[0])] : [Math.round((50 * size[0]) / size[1]), 50], glue = Object.assign(document.createElement('canvas'), { width: W, height: H }), pen = glue.getContext('2d')!;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { // la colle, et du papier resté accroché
+      const edge = Math.min(x, y, W - 1 - x, H - 1 - y), torn = 0.7 * Math.sin(x * 0.21 + y * 0.55 + 1) + 0.6 * Math.sin(x * 0.47 - y * 0.23) + 0.5 * Math.sin(x * 0.12 + y * 0.9 + 2) + 0.4 * Math.sin(x * 1.3 + y * 0.4) + (chance(x + y * 50) - 0.5) * 0.7;
+      if (edge < 1 && chance(x * 3 + y * 71) > 0.5) continue;
+      pen.fillStyle = grime ? (torn > 1.1 ? '#8f8b7c' : torn > 0.75 ? '#aaa593' : `rgba(120,116,92,${0.3 + 0.2 * chance(x * 7 + y * 13)})`) : torn > 1.1 ? '#f0ece0' : torn > 0.75 ? '#cfcabb' : `rgba(214,222,206,${0.24 + 0.16 * chance(x * 7 + y * 13)})`; pen.fillRect(x, y, 1, 1);
+    }
+    const stain = Object.assign(new CanvasTexture(glue), { colorSpace: SRGBColorSpace }), trace = flat(w, size, 0.0008, new MeshBasicMaterial({ map: stain, color: shade(w), transparent: true, depthWrite: false, side: DoubleSide }), [[0, 0, 0], [1, 1, 0]]);
+    trace.visible = false; group.add(trace);
+    if (cut) void cut.print.decode().then(() => { const [x, y, a, b] = cut.box; pen.globalCompositeOperation = 'destination-in'; pen.drawImage(cut.print, x, y, a, b, 0, 0, W, H); stain.needsUpdate = true; }).catch(() => {});
+    const [ox, , oz] = w.out, leaf = sheet(w, size, map, part, roll, [w.at[0] + ox * far - w.right[0] * 0.03, 0.008, w.at[2] + oz * far - w.right[2] * 0.03], spin, 0.12, cut?.back);
+    leaf.set(0.13, 0, 0);
+    const reach = 0.075 + Math.max(...size) * 0.78;
+    return { w, trace, leaf, can, t: -1, from: { x: 0, z: 0, turn: 0, tilt: 0 } as Body, near: { x: w.at[0] + ox * reach, z: w.at[2] + oz * reach, turn: Math.atan2(-ox, -oz), tilt: 0 } as Body };
+  };
+  const [far, wall] = [mess.front - mess.out * 0.4, mess.z1 - 0.031];
+  /** Le regard passe à moins de `wide` radians de l'autocollant. */
+  const eyed = (me: Body, [x, y, z]: V, wide: number) => { const flat = Math.hypot(x - me.x, z - me.z), turn = Math.atan2(x - me.x, z - me.z) - me.turn, tilt = Math.atan2(y - EYE, flat) - me.tilt; return flat < 1.25 && Math.hypot(Math.atan2(Math.sin(turn), Math.cos(turn)), tilt) < wide; };
+  const stickers = [stick({ // à côté du tag, vers la porte
+    w: { at: [far, 1.44, wall], right: [1, 0, 0], out: [0, 0, -1], tilt: 0.11 }, size: [0.05, 0.03], map: print, part: uvs(STICKER), roll: 0.0042, far: 0.16, spin: 0.9,
+    can: (me) => (me.x - mess.front) * mess.out < 0 && me.z > mess.z0 && me.z < mess.z1 && me.tilt > -0.5 && Math.cos(me.turn) > 0.5 && Math.abs(me.x + Math.tan(me.turn) * (wall - me.z) - far) < 0.16
+  })];
+  if (sheets[0]) {
+    const picture = Object.assign(new Image(), { src: sheets[0] }), board = Object.assign(document.createElement('canvas'), { width: 512, height: 256 }), ink = board.getContext('2d')!, back = Object.assign(new CanvasTexture(board), { colorSpace: SRGBColorSpace }), map = Object.assign(new TextureLoader().load(sheets[0]), { colorSpace: SRGBColorSpace, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, anisotropy: 4 });
+    void picture.decode().then(() => { ink.drawImage(picture, 0, 0); ink.globalCompositeOperation = 'source-in'; ink.fillStyle = '#fff'; ink.fillRect(0, 0, 512, 256); back.needsUpdate = true; }).catch(() => {});
+    const urinal = (i: number) => AISLE.from + 0.55 + i * 0.82, add = (w: Wall, size: [number, number], box: number[], off: number, spin: number) => stickers.push(stick({ w, size, map, part: uvs(box), roll: 0.0045, far: off, spin, grime: true, cut: { back, print: picture, box }, can: (me) => me.x < AISLE.right && eyed(me, w.at, 0.2) }));
+    add({ at: [AISLE.right - 0.0735, 1.035, urinal(1) - 0.05], right: [0, 0, -1], out: [-1, 0, 0], tilt: -0.24, pitch: 0.17 }, [0.05, 0.03], BLACK, 0.4, -0.7); // sur la céramique, en haut
+    add({ at: [AISLE.left + 0.0785, 1.005, urinal(3) + 0.02], right: [0, 0, 1], out: [1, 0, 0], tilt: 0.1, pitch: 0.1 }, [0.1, 0.0456], CUT, 0.42, 0.8);
+  }
+
+  // --- Où l'on en est : -1, encore collé ; sinon depuis combien de temps ---
+  const TEAR = 1.25, POSTER = 5.2, PEEL = 1.35, AWAY = 3.1;
+  let [rip, low] = [-1, 0], from: Body = { x: 0, z: 0, turn: 0, tilt: 0 };
+  const done = new Set<string>(), once = (name: string, act: () => void) => { if (!done.has(name)) { done.add(name); act(); } };
+  const lead = (me: Body, a: Body, b: Body, k: number) => { for (const key of ['x', 'z', 'tilt'] as const) me[key] = a[key] + (b[key] - a[key]) * k; me.turn = a.turn + Math.atan2(Math.sin(b.turn - a.turn), Math.cos(b.turn - a.turn)) * k; };
+  const before: Body = { x: AISLE.left + 0.8, z: hung.at[2], turn: -Math.PI / 2, tilt: 0.27 };
+
+  const self = {
+    noise: (() => {}) as (what: Noise, loud?: number) => void,
+    /** On ne marche plus : la vue est guidée. */
+    get still() { return (rip >= 0 && rip < POSTER) || stickers.some((s) => s.t >= 0 && s.t < AWAY); },
+    get low() { return low; },
+    get state() { return { rip, peel: stickers[0].t, peels: stickers.map((s) => s.t) }; },
+    spots: (me: Body): Spot[] => {
+      if (self.still) return [];
+      if (rip < 0 && me.x < 1.3 && Math.abs(me.z - hung.at[2]) < 0.75 && Math.abs(me.z + (me.x - hung.at[0]) / Math.tan(-me.turn) - hung.at[2]) < 0.26 && Math.sin(me.turn) < -0.5) return [{ word: 'rip', x: hung.at[0], z: hung.at[2], act: () => { rip = 0; from = { ...me }; } }];
+      for (const s of stickers) if (s.t < 0 && s.can(me)) return [{ word: 'peel', x: s.w.at[0], z: s.w.at[2], act: () => { s.t = 0; s.from = { ...me }; } }];
+      return [];
+    },
+    live: (dt: number, me: Body, calm: boolean) => {
+      if (rip >= 0 && rip < POSTER + 3) {
+        const was = rip; rip += dt; const t = rip - 0.6;
+        if (rip < POSTER) lead(me, from, before, calm ? 1 : soft(rip / 0.9)); // on reste devant, le temps de voir
+        if (t > 0) once('tear', () => { under.visible = true; self.noise('tear'); });
+        if (t > TEAR + 1.0) once('land', () => self.noise('paper', 0.7));
+        if (was < POSTER) big.set(calm ? (t > 0 ? 1 : 0.012) : 0.012 + 0.988 * Math.min(1, Math.max(0, t / TEAR)) ** 1.7, calm ? (t > 0 ? 1 : 0) : Math.min(1, Math.max(0, (t - TEAR * 0.86) / 1.25)), rip);
+      }
+      for (const s of stickers) if (s.t >= 0 && s.t < AWAY) {
+        const was = s.t, t = s.t += dt, k = calm ? (t < AWAY - 0.7 ? 1 : 0) : soft(t / 0.9) * (1 - soft((t - AWAY + 0.95) / 0.95)); lead(me, s.from, s.near, k); low = (EYE - s.w.at[1]) * k;
+        if (was <= 1.35 && t > 1.35) { s.trace.visible = true; self.noise('tear', 0.35); }
+        s.leaf.set(calm ? (t > 1.35 ? 1 : 0.13) : 0.13 + 0.87 * soft((t - 1.35) / (PEEL * 0.62)), calm ? (t > 1.35 ? 1 : 0) : Math.min(1, Math.max(0, (t - 2.1) / 0.75)), t);
+        if (t >= AWAY) { low = 0; s.leaf.set(1, 1, 0); lead(me, s.from, s.from, 1); }
+      }
+    }
+  };
+  return self;
+};
+export type Papers = NonNullable<ReturnType<typeof buildPapers>>;
