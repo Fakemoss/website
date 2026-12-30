@@ -5,6 +5,9 @@ import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasT
 import letter from '../assets/room/letter.png?url';
 import type { Door } from './room-build';
 import type { Body, Noise, Place, Spot } from './room-tasks';
+import { EYE } from './room-map';
+import { CASE, buildCase } from './room-case';
+import { type Ring, grit, rod } from './room-smoke';
 
 type V = [number, number, number];
 interface Kit { group: Group; light: (at: V, normal: V) => V; feet: { x: number; z: number; out: number }; from: Door; place: Place; to: Door }
@@ -43,20 +46,21 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
 
   // --- Les deux papiers à lettres, pliés en deux, le bas du dessin dessus : l'un glisse par terre, l'autre attend sur l'étagère ---
   const print = new TextureLoader().load(letter); print.colorSpace = SRGBColorSpace;
-  const slip = (x: number, y: number, z: number, turn: number, way: number) => { // `way` : vers où regarde celui qui lit
+  const slip = (x: number, y: number, z: number, turn: number, way: number, size = 1, over = 0) => { // `over` : l'épaisseur de ce qu'il cache // `way` : vers où regarde celui qui lit
     const p: number[] = [], uv: number[] = [], c: number[] = [], index: number[] = [], N = 8, l = light([x, y + 0.02, z], [0, 1, 0]);
     for (const top of [0, 1]) for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const u = i / N, v = j / N, from = 1 - v, rise = top * (0.002 + 0.011 * from ** 2.2 + 0.004 * from * Math.sin(u * 5 + 0.6)); // la feuille du dessus bâille
-      p.push(way * (v - 0.5) * 0.128, 0.002 + rise, -way * ((u - 0.5) * 0.17 + (1 - top) * 0.004)); uv.push(u, v / 2);
+      const drop = over * (1 - soft((Math.max(Math.abs(v - 0.5) * 0.128 * size - CASE.d / 2 - 0.003, Math.abs(u - 0.5) * 0.17 * size - CASE.w / 2 - 0.003) / 0.022) * (top ? 0.75 : 1)));
+      p.push(way * (v - 0.5) * 0.128 * size, 0.002 + rise + drop, -way * ((u - 0.5) * 0.17 + (1 - top) * 0.004) * size); uv.push(u, v / 2);
       const shade = (top ? 0.92 + 0.1 * from : 0.7) * (v > 0.97 ? 0.8 : 1); c.push(...l.map((k) => Math.min(1.04, 0.5 + k * 0.6) * shade));
     }
     for (const top of [0, 1]) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = (top * (N + 1) + j) * (N + 1) + i, b = a + N + 1; index.push(a, a + 1, b, b, a + 1, b + 1); }
     const g = new BufferGeometry(); g.setIndex(index); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
-    const mesh = new Mesh(g, new MeshBasicMaterial({ map: print, vertexColors: true, side: DoubleSide, alphaTest: 0.5 })), under = new Mesh(new PlaneGeometry(0.2, 0.24).rotateX(-Math.PI / 2), shadow); under.position.y = 0.001; mesh.add(under);
+    const mesh = new Mesh(g, new MeshBasicMaterial({ map: print, vertexColors: true, side: DoubleSide, alphaTest: 0.5 })), under = new Mesh(new PlaneGeometry(0.2 * size, 0.24 * size).rotateX(-Math.PI / 2), shadow); under.position.y = 0.001; mesh.add(under);
     mesh.position.set(x, y, z); mesh.rotation.y = turn; group.add(mesh); return mesh;
   };
   const lying = feet.x + feet.out * 0.4, first = slip(lying, 0.008, feet.z + 0.03, 0.5, -feet.out); first.visible = false;
-  const shelf = back + out * 0.12, second = slip(shelf, 1.052, mid - 0.09, 0.22, -out); second.visible = false;
+  const shelf = back + out * 0.12, second = slip(shelf, 1.052, mid - 0.09, 0.1, -out, 1.16, CASE.h + 0.003); second.visible = false;
 
   // --- La lampe au mur ; sa lumière sur les murs est calculée avec celle de la salle (`own`, dans room-build.ts) ---
   {
@@ -67,23 +71,17 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
   }
 
   // --- La cigarette, oubliée sur l'étagère : le filtre, le papier, le bord roussi, la braise, et une longue cendre qui n'est pas encore tombée ---
-  const cigarette = new Group(); cigarette.position.set(back + out * 0.15, 1.0605, mid + 0.1); cigarette.rotation.y = out * 0.3; cigarette.visible = false; group.add(cigarette);
+  const cigarette = new Group(); cigarette.position.set(back + out * 0.15, 1.0605, mid + 0.1); cigarette.rotation.y = out * 0.3; cigarette.visible = false; cigarette.scale.setScalar(0.88); group.add(cigarette);
+  const kit = buildCase(group, light, shadow, [shelf, 1.0525, mid - 0.09], -out, EYE);
+  const crumbs = new Group(), lain = new Mesh(new PlaneGeometry(0.19, 0.045).rotateX(-Math.PI / 2), shadow); // la cendre tombée reste sur l'étagère
+  const R = 0.0085, FILTER: Ring[] = [[-0.074, R * 0.86, '#cbb694'], [-0.0735, R, '#c98a4a'], [-0.067, R, '#bd7a3b'], [-0.061, R, '#cd8f4f'], [-0.054, R, '#bd7a3b'], [-0.0482, R, '#c98a4a'], [-0.048, R * 1.02, '#d9b45a'], [-0.0445, R * 1.02, '#d9b45a'], [-0.0443, R, '#f1efe6']].map(([at, r, tint]) => ({ at, r, tint }) as Ring);
   {
-    const p: number[] = [], c: number[] = [], AROUND = 10, R = 0.0085, grit = (n: number) => { const v = Math.sin(n * 91.7) * 4375.5; return v - Math.floor(v); };
-    // des anneaux, du filtre à la cendre : [où, rayon, couleur, chute]
-    const rings: [number, number, string, number][] = [[-0.074, R * 0.86, '#cbb694', 0], [-0.0735, R, '#c98a4a', 0], [-0.067, R, '#bd7a3b', 0], [-0.061, R, '#cd8f4f', 0], [-0.054, R, '#bd7a3b', 0], [-0.0482, R, '#c98a4a', 0], [-0.048, R * 1.02, '#d9b45a', 0], [-0.0445, R * 1.02, '#d9b45a', 0], [-0.0443, R, '#f1efe6', 0],
-      [-0.012, R, '#ebe9df', 0], [0.006, R, '#f3f1e8', 0], [0.022, R, '#e9e4d6', 0], [0.026, R * 0.98, '#8d6a48', 0], [0.0285, R * 0.95, '#2b1d18', 0], [0.0305, R * 0.93, '#ff7a2e', 0], [0.034, R * 0.9, '#e2461a', 0], [0.0365, R * 0.92, '#6d625c', 0], [0.044, R * 0.88, '#a7a7a1', 0.0006], [0.052, R * 0.84, '#8b8b86', 0.0016], [0.06, R * 0.7, '#b4b4ad', 0.003], [0.064, R * 0.3, '#93938d', 0.004]];
-    const spot = (i: number, k: number) => { const [at, r, , fall] = rings[i], a = (k / AROUND) * Math.PI * 2, rough = i > 15 ? 0.82 + 0.3 * grit(i * 13 + (k % AROUND)) : 1; return [at, Math.sin(a) * r * rough - fall, Math.cos(a) * r * rough]; };
-    const l = light([back + out * 0.15, 1.08, mid + 0.1], [0, 1, 0]);
-    for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < AROUND; k++) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]) {
-      const up = Math.sin(((k + b) / AROUND) * Math.PI * 2), hot = i + a === 14 || i + a === 15, tint = new Color(rings[i + a][2]).toArray(), speck = i + a < 6 && grit(i * 7 + k * 3) > 0.7 ? 0.72 : i + a > 15 ? 0.72 + 0.5 * grit(i * 5 + k) : 1;
-      p.push(...spot(i + a, k + b)); c.push(...tint.map((v, n) => v * (hot ? 1.5 : Math.min(1.1, 0.35 + l[n] * 0.55) * (0.72 + 0.34 * up) * speck)));
-    }
-    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
-    const stick = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide })), under = new Mesh(new PlaneGeometry(0.19, 0.045).rotateX(-Math.PI / 2), shadow); under.position.y = -0.0078; stick.rotation.y = -Math.PI / 2; stick.add(under); cigarette.add(stick); // couchée en travers, la braise à gauche
-    for (let i = 0; i < 6; i++) { const m = new Mesh(new BoxGeometry(0.003, 0.0015, 0.004), new MeshBasicMaterial({ color: i % 2 ? '#8f8f89' : '#6d6d68' })); m.position.set((grit(i) - 0.5) * 0.04, -0.0075, 0.045 + grit(i + 9) * 0.035); m.rotation.y = i; cigarette.add(m); }
+    const stick = rod([...FILTER, { at: -0.012, r: R, tint: '#ebe9df' }, { at: 0.006, r: R, tint: '#f3f1e8' }, { at: 0.022, r: R, tint: '#e9e4d6' }, { at: 0.026, r: R * 0.98, tint: '#8d6a48' }, { at: 0.0285, r: R * 0.95, tint: '#2b1d18' }, { at: 0.0305, r: R * 0.93, tint: '#ff7a2e', hot: true }, { at: 0.034, r: R * 0.9, tint: '#e2461a', hot: true }, { at: 0.0365, r: R * 0.92, tint: '#6d625c', rough: true },
+      { at: 0.044, r: R * 0.88, tint: '#a7a7a1', rough: true, fall: 0.0006 }, { at: 0.052, r: R * 0.84, tint: '#8b8b86', rough: true, fall: 0.0016 }, { at: 0.06, r: R * 0.7, tint: '#b4b4ad', rough: true, fall: 0.003 }, { at: 0.064, r: R * 0.3, tint: '#93938d', rough: true, fall: 0.004 }], light([back + out * 0.15, 1.08, mid + 0.1], [0, 1, 0]));
+    lain.position.y = -0.0078; stick.rotation.y = -Math.PI / 2; stick.add(lain); crumbs.position.copy(cigarette.position); crumbs.rotation.copy(cigarette.rotation); crumbs.scale.copy(cigarette.scale); crumbs.visible = false; group.add(crumbs); cigarette.add(stick); // couchée en travers, la braise à gauche
+    for (let i = 0; i < 6; i++) { const m = new Mesh(new BoxGeometry(0.003, 0.0015, 0.004), new MeshBasicMaterial({ color: i % 2 ? '#8f8f89' : '#6d6d68' })); m.position.set((grit(i) - 0.5) * 0.04, -0.0075, 0.045 + grit(i + 9) * 0.035); m.rotation.y = i; crumbs.add(m); }
   }
-  const TIP = 0.033, ember = new Sprite(new SpriteMaterial({ map: puff, color: '#ff6a24', transparent: true, blending: AdditiveBlending, depthWrite: false }));
+  const rest = cigarette.position.clone(), TIP = 0.033, ember = new Sprite(new SpriteMaterial({ map: puff, color: '#ff6a24', transparent: true, blending: AdditiveBlending, depthWrite: false }));
   ember.scale.setScalar(0.055); ember.position.set(out * 0.004, 0.002, TIP); cigarette.add(ember);
   // la fumée : deux filets qui montent droit, puis s'enroulent et se défont
   const LONG = 40, smoke = [0, 1].map((k) => {
@@ -102,8 +100,17 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
     at.needsUpdate = c.needsUpdate = true;
   });
 
+  // --- Le mégot : il tombe là où l'on est, rebondit, s'éteint, et reste par terre ---
+  const drop = () => {
+  const stub = new Group(), dying = new Sprite(ember.material.clone()), dim = new Mesh(new PlaneGeometry(0.17, 0.09).rotateX(-Math.PI / 2), shadow); stub.visible = false; stub.scale.setScalar(1.7); group.add(stub);
+  const butt = rod([...FILTER, { at: -0.034, r: R, tint: '#e6e1d3' }, { at: -0.028, r: R * 1.02, tint: '#8d6a48', rough: true }, { at: -0.024, r: R * 0.95, tint: '#2b1d18', rough: true }, { at: -0.021, r: R * 0.6, tint: '#6d625c', rough: true }, { at: -0.02, r: 0, tint: '#3a322e' }], [0.75, 0.8, 0.72]);
+  butt.position.x = 0.05; dying.position.set(0.027, 0.002, 0); dying.scale.setScalar(0.05); stub.add(butt, dying); dim.visible = false; group.add(dim);
+  return { stub, dying, dim, butt, landing: 0, x: 0, z: 0, fromX: 0, fromZ: 0, turn: 0 };
+  };
+  const butts: ReturnType<typeof drop>[] = [];
+
   // --- Où l'on en est ---
-  let taps = 0, t = -1, v = -1, near = false, away = false, walk = 9, picked = false, told = false, over = false, dip = 0, lit = 1, burn = 1, ashore = 0, gone = -1;
+  let taps = 0, t = -1, v = -1, near = false, away = false, walk = 9, picked = false, told = false, over = false, dip = 0, lit = 1, lips = -1, ashore = 0, gone = -1;
   let view: { from: Body; low: number; tight: number; to: Body & { low: number; tight: number }; t: number; long: number } | undefined, hold: Body | undefined, low = 0, tight = 0;
   const done = new Set<string>(), once = (name: string, act: () => void) => { if (!done.has(name)) { done.add(name); act(); } };
   /** Le regard va doucement vers `goal`, par le plus court. */
@@ -117,6 +124,22 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
     noise: (() => {}) as (what: Noise, loud?: number, side?: number) => void,
     knock: (() => {}) as (door: Door) => void,
     read: (() => {}) as (sheet: string) => void,
+    /** Peut-on poser quelque chose par terre ici ? */
+    clear: (() => true) as (x: number, z: number) => boolean,
+    /** La cigarette, finie, tombe des lèvres. */
+    fallen: (me: Body) => {
+      const far = [0.6, 0.42, 0.25, 0].find((d) => self.clear(me.x + Math.sin(me.turn) * d, me.z + Math.cos(me.turn) * d)) ?? 0;
+      const one = drop(); butts.push(one); Object.assign(one, { fromX: me.x + Math.sin(me.turn) * Math.min(0.12, far), fromZ: me.z + Math.cos(me.turn) * Math.min(0.12, far), x: me.x + Math.sin(me.turn) * far, z: me.z + Math.cos(me.turn) * far, turn: me.turn + 0.9 + butts.length * 1.3 });
+      const l = light([one.x, 0.05, one.z], [0, 1, 0]); one.butt.material.color.setRGB(...(l.map((k) => Math.min(1.1, 0.35 + k * 0.8)) as V)); one.stub.visible = true; one.dim.position.set(one.x, 0.003, one.z); one.dim.rotation.y = one.turn;
+    },
+    /** Où sont les mégots, une fois par terre. */
+    get butts() { return butts.filter((b) => b.landing > 1.4).map(({ stub: { position: p } }) => ({ x: p.x, y: p.y, z: p.z })); },
+    /** On prend une cigarette dans l'étui. */
+    get busy() { return kit.busy; },
+    /** Est-ce qu'on en a déjà une aux lèvres ? */
+    lit: (() => false) as () => boolean,
+    /** La cigarette est aux lèvres : la suite est dans room-smoke.ts. */
+    smoke: (() => {}) as (me: Body, unlit?: boolean) => void,
     /** On ne marche plus, le regard est guidé. */
     get still() { return !!view || (t >= 0 && t < TAKE) || (v >= 0 && v < FREE); },
     /** De combien on se penche. */
@@ -135,14 +158,19 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
     },
     /** Un papier vient d'être reposé. */
     closed: (me: Body, sheet: string) => {
-      if (sheet === 'slip') { lead(me, { tilt: 0, low: 0 }, 0.9); if (to.hush) { to.hush = false; self.noise('lock', 0.8, 0.5); second.visible = cigarette.visible = true; } }
+      if (sheet === 'slip') { lead(me, { tilt: 0, low: 0 }, 0.9); if (to.hush) { to.hush = false; self.noise('lock', 0.8, 0.5); second.visible = cigarette.visible = crumbs.visible = true; } }
       if (sheet === 'second') told = true;
     },
     spots: (me: Body): Spot[] => {
       if (self.still) return [];
       if (t >= TAKE && !picked) return Math.hypot(me.x - lying, me.z - feet.z) < 1.3 ? [{ word: 'pick', x: lying, z: feet.z, act: () => { picked = true; first.visible = false; from.taken = false; from.mute = true; near = false; walk = 0; self.noise('paper'); self.read('slip'); } }] : [];
-      if (second.visible && !over && v < 0 && inside(me) && !told) return [{ word: 'read', x: shelf, z: mid, act: () => { self.noise('paper'); self.read('second'); } }];
-      return [];
+      if (!inside(me) || (v >= 0 && !over)) return [];
+      const found: Spot[] = [];
+      if (second.visible && !told) found.push({ word: 'read', x: shelf, z: mid - 0.05, act: () => { self.noise('paper'); second.visible = false; kit.show(); self.read('second'); } });
+      if (cigarette.visible && lips < 0) found.push({ word: 'smoke', x: shelf, z: mid + 0.12, act: () => { lips = 0; } });
+      if (kit.shut && told) found.push({ word: 'open', x: shelf, z: mid - 0.09, act: () => { kit.noise = self.noise; kit.spring(); } });
+      if (kit.ready && !cigarette.visible && !self.lit()) found.push({ word: 'smoke', x: shelf, z: mid - 0.05, act: () => { kit.lips = (me) => self.smoke(me, true); kit.take(me); } });
+      return found;
     },
     /** `free` : on ne lit rien. */
     live: (time: number, dt: number, me: Body, free: boolean, calm: boolean) => {
@@ -175,9 +203,23 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
       }
       // --- La cigarette ---
       if (cigarette.visible) {
-        if (over) burn = Math.max(0, burn - dt / 12);
+        if (lips >= 0) { // elle monte à la bouche, et sort de la vue par le bas
+          lips = Math.min(1, lips + dt / (calm ? 0.05 : 1.15)); const k = soft(lips), to = { x: me.x + Math.sin(me.turn) * 0.16, y: EYE - low - 0.2, z: me.z + Math.cos(me.turn) * 0.16 };
+          cigarette.position.set(rest.x + (to.x - rest.x) * k, rest.y + (to.y - rest.y) * k + Math.sin(Math.PI * k) * 0.02, rest.z + (to.z - rest.z) * k); cigarette.rotation.y = out * 0.3 + Math.atan2(Math.sin(me.turn - out * 0.3), Math.cos(me.turn - out * 0.3)) * soft(lips * 1.5); lain.visible = false; // le filtre vers la bouche, la braise devant
+          if (lips >= 1) { cigarette.visible = false; self.smoke(me); }
+        }
+        const burn = lips < 0 ? 1 : 1 - soft(lips * 2);
         ember.material.opacity = burn * (0.75 + (calm ? 0 : 0.25 * Math.sin(time * 1.7)));
 drift(calm ? 2 : time, burn);
+      }
+      // --- Le mégot tombe ---
+      kit.live(dt, me, calm);
+      for (const one of butts) if (one.landing < 20) {
+        const { stub, dying, dim } = one;
+        const before = one.landing, landing = one.landing += dt, hit = 0.5, u = landing / hit, hop = u < 1 ? 1.4 * (1 - u * u) : u < 1.5 ? 0.075 * Math.sin((u - 1) * 2 * Math.PI) : u < 1.8 ? 0.02 * Math.sin(((u - 1.5) / 0.3) * Math.PI) : 0, k = calm ? 1 : 1 - (1 - Math.min(1, landing / 1.3)) ** 2;
+        stub.position.set(one.fromX + (one.x - one.fromX) * k, 0.016 + (calm ? 0 : hop), one.fromZ + (one.z - one.fromZ) * k); stub.rotation.set(0, one.turn - (1 - k) * 2.5, calm || u >= 1.8 ? 0 : hop * 7); dim.visible = calm || u >= 1;
+        if (before < hit && landing >= hit) self.noise('tap', 0.12);
+        dying.material.opacity = Math.max(0, 1 - landing / 14) * 0.8;
       }
       // --- La porte fermée : quelqu'un vient ---
       if (told && !over && v < 0 && free && inside(me) && !to.open && !to.goal) v = 0;
