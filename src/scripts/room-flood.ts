@@ -14,6 +14,8 @@ const SPIN = 1.25, RISE = 15.5, FADE = 20, END = 22;
 const LOW = 0.03, FULL = 2.42;
 /** Là où l'eau tombe des tuyaux : x, hauteur, z, rayon. */
 const JETS: [number, number, number, number][] = [[-2.7, 4, 16.7, 0.075], [2.5, 4, 16.7, 0.06], [-5, 3.65, 9.6, 0.05]];
+/** Les bouffées de bulles : combien à la fois en vie, combien de bulles chacune, et toutes les combien de secondes on souffle. */
+const BREATHS = 2, PUFF = 24, EVERY = 2.5;
 const soft = (from: number, to: number, x: number) => { const u = Math.min(1, Math.max(0, (x - from) / (to - from))); return u * u * (3 - 2 * u); };
 
 export const buildFlood = ({ scene, plan, size, well, haze, rust, pipe, face }: Kit) => {
@@ -54,8 +56,8 @@ export const buildFlood = ({ scene, plan, size, well, haze, rust, pipe, face }: 
           gl_FragColor = vec4(mix(c, tone, fogged), mix(.5, mix(.97, .72, edge), smoothstep(0., .5, deep)));
         } else {
           float up = view.y + dot(slope, view.xz) * 2.2, open = smoothstep(.14, .42, up);
-          vec3 c = mix(vec3(.008, .04, .05), vec3(.1, .27, .34), open) + vec3(.35, .6, .7) * pow(clamp(h * 1.5 - .1, 0., 1.), 7.) * (.25 + open);
-          gl_FragColor = vec4(mix(c, tone, fogged * .8), mix(.93, .05 + .24 * h * h, open));
+          vec3 c = mix(vec3(.008, .04, .05), vec3(.012, .06, .075), open) + vec3(.35, .6, .7) * pow(clamp(h * 1.5 - .1, 0., 1.), 7.) * (.25 + open * .5);
+          gl_FragColor = vec4(mix(c, tone, fogged * .8 * (1. - open)), mix(.93, .03 + .5 * h * h, open)); // elle assombrit sans voiler : le visage reste lisible au travers
         }
       }`
   });
@@ -70,11 +72,20 @@ export const buildFlood = ({ scene, plan, size, well, haze, rust, pipe, face }: 
   });
   const falls = JETS.map(([x, top, z, r]) => { const m = new Mesh(new CylinderGeometry(r * 0.75, r * 1.7, top, 7, 6, true).translate(x, top / 2, -z), spout); m.renderOrder = 6; m.visible = false; scene.add(m); return m; });
 
-  // --- Dessous : des bulles qui remontent ---
+  // --- Dessous : on souffle, par bouffées, et les bulles remontent devant les yeux jusqu'à la surface ---
   const board = Object.assign(document.createElement('canvas'), { width: 16, height: 16 }), pen = board.getContext('2d')!; pen.strokeStyle = 'rgba(200,235,245,.9)'; pen.lineWidth = 1.6; pen.beginPath(); pen.arc(8, 8, 5.5, 0, 7); pen.stroke(); pen.fillStyle = 'rgba(255,255,255,.9)'; pen.fillRect(5, 4, 3, 2);
-  const round = new CanvasTexture(board), bubbles = [...Array(26)].map((_, i) => { const s = new Sprite(new SpriteMaterial({ map: round, transparent: true, opacity: 0, depthWrite: false, fog: false })), n = (k: number) => { const v = Math.sin((i + 1) * k) * 4375.5; return v - Math.floor(v); }; s.scale.setScalar(0.014 + 0.034 * n(3.7) ** 2); s.renderOrder = 11; s.visible = false; scene.add(s); return { s, a: n(1.3) * 6.28, r: 0.45 + n(2.1) * 1.2, at: n(5.9), pace: 0.32 + n(7.7) * 0.4 }; });
+  const round = new CanvasTexture(board), bubbles = [...Array(BREATHS * PUFF)].map((_, i) => {
+    const s = new Sprite(new SpriteMaterial({ map: round, transparent: true, opacity: 0, depthWrite: false, fog: false })), n = (k: number) => { const v = Math.sin((i + 1) * k) * 4375.5; return v - Math.floor(v); };
+    s.renderOrder = 11; s.visible = false; scene.add(s);
+    return { s, puff: i % PUFF, breath: Math.floor(i / PUFF), size: 0.011 + 0.034 * n(3.7) ** 2.4, late: n(5.9) ** 1.4 * 1.35, a: n(1.3) * 6.28, out: 0.03 + 0.1 * n(2.1), pace: 0.34 + 0.24 * n(7.7), from: new Vector3(), of: -1 };
+  });
 
-  let turns = 0, spin = -1, time = -1, under = 0, dived = false;
+  // la lumière du puits, étalée derrière le visage : vu d'en dessous, il se découpe
+  const wash = Object.assign(document.createElement('canvas'), { width: 32, height: 32 }), brush = wash.getContext('2d')!, spread = brush.createRadialGradient(16, 16, 0, 16, 16, 16);
+  spread.addColorStop(0, 'rgba(150,215,235,.85)'); spread.addColorStop(0.45, 'rgba(120,190,215,.36)'); spread.addColorStop(1, 'rgba(90,160,190,0)'); brush.fillStyle = spread; brush.fillRect(0, 0, 32, 32);
+  const halo = new Sprite(new SpriteMaterial({ map: new CanvasTexture(wash), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, fog: false })); halo.scale.set(2.5, 2.2, 1); halo.position.set(face.x - 0.24, 2.98, -(face.z + 1.7)); halo.renderOrder = 5; halo.visible = false; scene.add(halo);
+
+  let turns = 0, spin = -1, time = -1, under = 0, dived = false, warm = 0, air = 0, breath = -1;
   const self = {
     noise: (_what: Noise, _much?: number) => {},
     /** Le niveau de l'eau, en mètres. */
@@ -94,24 +105,31 @@ export const buildFlood = ({ scene, plan, size, well, haze, rust, pipe, face }: 
     /** La lumière, à la fin. */
     get light() { return time < 0 ? 1 : 1 - soft(FADE, END - 0.1, time); },
     get over() { return time >= END; },
-    reset: () => { turns = 0; spin = time = -1; under = self.level = 0; dived = false; wheel.rotation.z = 0; for (const m of [surface, ...falls]) m.visible = false; for (const { s } of bubbles) s.visible = false; },
+    reset: () => { turns = 0; spin = time = -1; under = self.level = 0; dived = false; air = 0; breath = -1; for (const b of bubbles) b.of = -1; halo.visible = false; wheel.rotation.z = 0; for (const m of [surface, ...falls]) m.visible = true; surface.position.y = -9; spout.uniforms.force.value = 0; warm = 3; for (const { s } of bubbles) s.visible = false; }, // dessinées une fois dans le noir : rien ne saccade au troisième tour,
     spots: () => (time < 0 && spin < 0 ? [{ word: 'turn' as const, x: VALVE.x, z: VALVE.z, act: () => { spin = 0; self.noise('creak', 1.5); } }] : []),
-    live: (now: number, dt: number, me: { x: number; z: number }, eye: number, calm: boolean) => {
+    live: (now: number, dt: number, me: { x: number; z: number; turn: number }, eye: number, calm: boolean) => {
       if (spin >= 0) { // un tour : ça résiste, puis ça vient
         spin += dt / SPIN; const u = Math.min(1, spin); wheel.rotation.z = -(turns + soft(0.12, 1, u) + (calm ? 0 : 0.03 * Math.sin(u * 60) * (1 - u))) * 2.1;
         if (spin >= 1) { spin = -1; turns++; self.noise('groan', 0.3 + 0.35 * turns); if (turns === 3) time = 0; }
       }
-      if (time < 0) return;
+      if (time < 0) { if (warm > 0 && !--warm) for (const m of [surface, ...falls]) m.visible = false; return; }
       time += dt;
       const u = Math.min(1, Math.max(0, (time - 0.9) / (RISE - 0.9))); const calmly = LOW + (FULL - LOW) * (0.35 * u * u + 0.65 * u);
       self.level = calmly + 0.24 * soft(eye - 0.17, eye - 0.13, calmly) * (1 - soft(FULL - 0.3, FULL, calmly)); // une vague passe par-dessus les yeux : la surface n'est jamais juste devant
       under = soft(-0.05, 0.05, self.level - eye); if (under > 0.5 && !dived) { dived = true; self.noise('glug'); }
       const t = calm ? 4 : now % 1000, bob = calm ? 0 : 0.012 * Math.sin(now * 1.7);
       surface.visible = true; surface.position.y = self.level + bob; sea.uniforms.time.value = t; sea.uniforms.deep.value = self.level - 0.3; sea.uniforms.below.value = self.level + bob > eye ? 1 : 0; sea.uniforms.me.value.set(me.x, -me.z, soft(0.3, 0.5, self.level));
+      halo.visible = under > 0; halo.material.opacity = 0.75 * soft(RISE - 3.2, RISE + 0.5, time);
       const force = Math.min(1, time / 0.9) * (1 - soft(RISE - 1.5, RISE + 1, time)); spout.uniforms.time.value = calm ? 4 : now % 100; spout.uniforms.force.value = force; spout.uniforms.level.value = self.level; for (const m of falls) m.visible = force > 0.01;
-      for (const b of bubbles) {
-        const k = (b.at + (time * b.pace) / 1.6) % 1, y = eye - 0.9 + k * 1.6; b.s.visible = under > 0.5 && y < self.level - 0.03;
-        b.s.position.set(me.x + Math.sin(b.a) * b.r + 0.03 * Math.sin(time * 5 + b.a), y, -(me.z + Math.cos(b.a) * b.r)); b.s.material.opacity = 0.75 * under * Math.min(1, k * 6) * (1 - k * 0.4);
+      if (dived) air += dt;
+      const blown = Math.floor(air / EVERY); if (dived && blown > breath) { breath = blown; if (breath) self.noise('glug', 0.4); }
+      for (const b of bubbles) { // de la bouche, sous les yeux ; les plus grosses montent plus vite, toutes s'écartent et ondulent
+        const turn = breath - ((((breath - b.breath) % BREATHS) + BREATHS) % BREATHS), age = air - turn * EVERY - b.late;
+        if (!dived || turn < 0 || age < 0) { b.s.visible = false; continue; }
+        if (b.of !== turn) { b.from.set(me.x + Math.sin(me.turn) * 0.4, eye - 0.3, -(me.z + Math.cos(me.turn) * 0.4)); b.of = turn; }
+        const rise = age * (b.pace + b.size * 9) + 0.12 * age * age, wide = b.out * (1 + rise * 1.5), y = b.from.y + rise, sway = 0.022 * Math.sin(age * 7 + b.a) * Math.min(1, rise * 3);
+        b.s.position.set(b.from.x + Math.cos(b.a) * wide * 0.8 + sway, y, b.from.z + Math.sin(b.a) * wide * 0.8 + sway * 0.6); b.s.scale.setScalar(b.size * (0.55 + 0.45 * Math.min(1, age * 2.5)));
+        b.s.visible = y < self.level - 0.02; b.s.material.opacity = 0.85 * under * Math.min(1, age * 7);
       }
     }
   };

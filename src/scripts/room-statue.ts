@@ -105,7 +105,7 @@ const varnish = (color: string, gloss: number, grain: number, silver = 0, turns 
       #endif
       n = q; look = transpose(mat3(m)) * (cameraPosition - m[3].xyz) - p.xyz; far = length(look); dry = m[1].y < 0. ? sea + .01 - (m * p).y : 1.; gl_Position = projectionMatrix * viewMatrix * m * p;
     }`,
-  fragmentShader: `varying vec3 at, n, look; varying float far, dry; uniform vec3 base, tone; uniform float thick, gloss, grain, silver;
+  fragmentShader: `varying vec3 at, n, look; varying float far, dry; uniform vec3 base, tone; uniform float thick, gloss, grain, silver, sea;
     float hash(vec3 p) { return fract(sin(dot(p, vec3(41.3, 289.1, 97.7))) * 43758.5); }
     float noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
     vec3 room(vec3 r) {
@@ -125,7 +125,7 @@ const varnish = (color: string, gloss: number, grain: number, silver = 0, turns 
       vec3 c = base * (vec3(.35, .42, .5) + vec3(.9, 1.15, 1.35) * up * up + vec3(.5, .52, .6) * (1. - up) * exp(-at.y * 1.6));
       c += room(reflect(-look1, N)) * gloss * (.42 + edge) * mix(1., smoothstep(.3, .55, lump * .6 + fine * .4), .55);
       c += silver * (vec3(.5, .62, .6) * step(.7, fine) * (.15 + up * .35) - base * .5 * smoothstep(.6, .75, lump));
-      c = mix(c, vec3(.17, .23, .3), .5 * smoothstep(1.9, 3.9, at.y));
+      c = mix(c, vec3(.17, .23, .3), .5 * smoothstep(1.9, 3.9, at.y) * (1. - .85 * smoothstep(2.1, 2.3, sea)));
       gl_FragColor = vec4(mix(c, tone, 1. - exp(-pow(far * thick, 2.))), 1.);
     }`
 });

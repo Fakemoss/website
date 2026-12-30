@@ -271,7 +271,7 @@ export function buildBeyond(image: CanvasImageSource) {
   const haze = scene.fog as FogExp2, [blue, night, grey] = [haze.color.clone(), (scene.background as Color).clone(), new Color('#5d6e7e')];
   const soft = (from: number, to: number, x: number) => { const u = Math.min(1, Math.max(0, (x - from) / (to - from))); return u * u * (3 - 2 * u); };
   /** `age` : secondes passées dans la salle, sur 59. Discrète jusqu'à 29, elle épaissit de 30 à 50 ; ensuite l'image va au noir (`dusk`). */
-  const live = (time: number, calm: boolean, me: { x: number; z: number }, age: number, dt: number, eye: number) => {
+  const live = (time: number, calm: boolean, me: { x: number; z: number; turn: number }, age: number, dt: number, eye: number) => {
     flood.live(time, dt, me, eye, calm); if (flood.time >= 0) age += (8 - age) * soft(0, 7, flood.time); // l'eau qui monte chasse la fumée
     const { under, level } = flood; SEA.value = Math.max(WATER, level); twin.position.y = 2 * SEA.value - WATER; twin.visible = !under; ray.color.setScalar(1 - 0.5 * under);
     const t = calm ? 3 : time, thick = 0.16 * soft(2, 29, age) + 0.84 * soft(28, 51, age);
