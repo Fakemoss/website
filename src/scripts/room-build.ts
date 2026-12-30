@@ -10,6 +10,7 @@ import { buildTraces } from './room-traces';
 import { type Butler, buildButler } from './room-butler';
 import { buildPapers } from './room-papers';
 import { type Laser, PORTRAIT, buildLaser } from './room-laser';
+import { buildTorn } from './room-dog';
 import { AISLE, BASIN, BLOCK, CLUB, COLD, CURTAIN, EYE, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
@@ -550,6 +551,7 @@ export function buildRoom(image: HTMLImageElement) {
     let [since, stare, t, rumbled] = [0, 0, -1, false];
     moves.push((_, dt, me, calm) => {
       if (t > 4) return;
+      if (tasks?.quest.candles) { t = 9; lit.visible = spill.visible = shade.visible = false; return; } // Mors ne vient qu'avant la fin : même un orage commencé s'arrête net
       if (t >= 0) {
         t += dt;
         let [light, mors] = [0, 0];
@@ -565,7 +567,7 @@ export function buildRoom(image: HTMLImageElement) {
       const [dx, dz] = [CURTAIN.x - me.x, D - me.z], off = Math.atan2(dx, dz) - me.turn;
       const looking = dz > 1.8 && dz < 7.2 && me.x > BLOCK.right && me.x < ROW.left && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.35;
       stare = looking ? stare + dt : 0;
-      if (since > 15 && stare > 0.6 && !tasks?.quest.candles) t = 0; // plus d'orage une fois la fin lancée
+      if (since > 15 && stare > 0.6) t = 0;
     });
   }
   // --- L'eau de la cuvette : elle tourne, descend, puis remonte ---
@@ -619,5 +621,7 @@ export function buildRoom(image: HTMLImageElement) {
   const shut: Wall = { x0: 0, x1: AISLE.right, z0: AISLE.to - 0.01, z1: AISLE.to + 0.1 }, butler: Butler | undefined = laser && buildButler({ group, light, line: texture('line'), door: laser.gateway }); if (laser) { walls.push(shut); laser.opened = () => { walls.splice(walls.indexOf(shut), 1); }; }
   const finale = tasks && buildFinale({ neons, doors });
   const papers = mess && seat && buildPapers({ stall: seat, group, light, poster: texture('poster'), mess, shut: doors.find((d) => d.ajar && d.x > BLOCK.right + 1) });
-  return { group, walls, doors, papers, finale, laser, butler, visit: call, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  // Le chien l'a traversé : le rideau reste déchiré jusqu'à la fin de la visite.
+  const { torn } = buildTorn(light); torn.visible = false; group.add(torn);
+  return { group, torn, walls, doors, papers, finale, laser, butler, visit: call, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }

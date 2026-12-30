@@ -157,8 +157,6 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
     /** De combien l'image se resserre, en degrés. */
     get tight() { return tight; },
     get light() { return lit; },
-    /** L'installation passe derrière, le temps d'écouter les pas. */
-    get voices() { return 1 - 0.7 * ashore; },
     get state() { return { taps, t, v, picked, told, over, shoes: shoes[0].visible, mine: mine.map((m) => m.visible && +m.position.x.toFixed(2)) }; },
     /** On a toqué à la porte aux chaussures. */
     knocked: (me: Body) => {
