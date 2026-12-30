@@ -1,4 +1,4 @@
-// Deux papiers qu'on peut arracher. L'affiche, entre les urinoirs de gauche : elle se déchire, tombe, et découvre une autre image. Six autocollants, trois de chaque : dans la cabine taguée, sur deux urinoirs, sur deux portes condamnées et derrière une cuvette : quelques centimètres, on se penche pour les décoller.
+// Deux papiers qu'on peut arracher. L'affiche, entre les urinoirs de gauche : elle se déchire, tombe, et découvre une autre image. Six autocollants, trois de chaque : dans la cabine taguée, sur deux urinoirs, sur deux portes condamnées et sur le distributeur de l'entrée : quelques centimètres, on se penche pour les décoller.
 // Et le flyer, à gauche de la sortie, qu'on regarde de près (room.ts l'ouvre).
 // Une feuille est une grille recalculée à chaque image : un pli qui avance en travers, puis une chute en balançant.
 import { BackSide, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, FrontSide, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, SRGBColorSpace, type Texture, TextureLoader } from 'three';
@@ -9,7 +9,7 @@ import type { Body, Noise, Place, Spot } from './room-tasks';
 type V = [number, number, number];
 /** Où la feuille est collée : son centre, la droite de qui la regarde, et vers où elle regarde. */
 interface Wall { at: V; right: V; out: V; tilt?: number; /** De combien la surface regarde vers le haut. */ pitch?: number }
-interface Kit { group: Group; light: (at: V, normal: V) => V; poster: Texture; mess: Place; /** Les portes condamnées où l'on colle, et la cabine à la première enceinte du couloir. */ shut: Door[]; nook: Place }
+interface Kit { group: Group; light: (at: V, normal: V) => V; poster: Texture; mess: Place; /** Les portes condamnées où l'on colle. */ shut: Door[] }
 const [files] = [Object.values(import.meta.glob<string>('../assets/room/paper.webp', { query: '?url', import: 'default', eager: true }))];
 const sheets = Object.values(import.meta.glob<string>('../assets/room/stickers.webp', { query: '?url', import: 'default', eager: true }));
 const flyer = Object.values(import.meta.glob<string>('../assets/room/flyer.webp', { query: '?url', import: 'default', eager: true }));
@@ -23,7 +23,7 @@ const uvs = ([x, y, w, h]: number[]): V[] => [[x / 512, 1 - (y + h) / 256, 0], [
 /** Les autocollants : Kiosk Radio, rouge ou noir, et SUSOBRINO. */
 export type Look = 'red' | 'black' | 'suso';
 
-export const buildPapers = ({ group, light, poster, mess, shut, nook }: Kit) => {
+export const buildPapers = ({ group, light, poster, mess, shut }: Kit) => {
   if (!files[0]) return undefined;
   const print = Object.assign(new TextureLoader().load(files[0]), { colorSpace: SRGBColorSpace, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, anisotropy: 4 });
   const shade = (w: Wall, k = 1) => { const l = light([w.at[0] + w.out[0] * 0.1, w.at[1], w.at[2] + w.out[2] * 0.1], w.out); return new Color(...(l.map((v) => Math.min(1.12, 0.3 + v * 0.7) * k) as V)); };
@@ -125,10 +125,10 @@ export const buildPapers = ({ group, light, poster, mess, shut, nook }: Kit) => 
     look: 'red', w: { at: [far, 1.44, wall], right: [1, 0, 0], out: [0, 0, -1], tilt: 0.11 }, size: [0.05, 0.03], map: print, part: uvs(STICKER), roll: 0.0042, far: 0.16, spin: 0.9,
     can: (me) => (me.x - mess.front) * mess.out < 0 && me.z > mess.z0 && me.z < mess.z1 && me.tilt > -0.5 && Math.cos(me.turn) > 0.5 && Math.abs(me.x + Math.tan(me.turn) * (wall - me.z) - far) < 0.16
   })];
-  const beside: Wall = { at: [nook.back + nook.out * 0.0215, 1.52, nook.mid + 0.02], right: [0, 0, 1], out: [nook.out, 0, 0], tilt: -0.19 };
-  stickers.push(stick({ // au mur, au-dessus de l'étagère, à hauteur des yeux
-    look: 'red', w: beside, size: [0.15, 0.09], lit: 1.2, map: print, part: uvs(STICKER), roll: 0.011, far: 0.72, spin: -0.6,
-    can: (me) => (me.x - nook.front) * nook.out < 0.1 && me.z > nook.z0 && me.z < nook.z1 && eyed(me, beside.at, 0.2)
+  const crate: Wall = { at: [3.25, 1.325, 0.1715], right: [-1, 0, 0], out: [0, 0, 1], tilt: -0.12 };
+  stickers.push(stick({ // sur le distributeur blanc, sous la bière, à côté de la porte du club
+    look: 'red', w: crate, size: [0.17, 0.102], map: print, part: uvs(STICKER), roll: 0.012, far: 0.3, spin: -0.6,
+    can: (me) => me.z > 0.3 && eyed(me, crate.at, 0.24)
   }));
   if (sheets[0]) {
     const picture = Object.assign(new Image(), { src: sheets[0] }), board = Object.assign(document.createElement('canvas'), { width: 512, height: 256 }), ink = board.getContext('2d')!, back = Object.assign(new CanvasTexture(board), { colorSpace: SRGBColorSpace }), map = Object.assign(new TextureLoader().load(sheets[0]), { colorSpace: SRGBColorSpace, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, anisotropy: 4 });
