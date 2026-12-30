@@ -7,6 +7,7 @@ import { buildKiss } from './room-kiss';
 import { buildVisit } from './room-visit';
 import { buildFinale } from './room-finale';
 import { buildTraces } from './room-traces';
+import { type Laser, PORTRAIT, buildLaser } from './room-laser';
 import { AISLE, BASIN, BLOCK, CLUB, CURTAIN, EYE, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
@@ -40,7 +41,7 @@ const LIGHTS: { at: V; color: V; power: number }[] = [
 
 export function buildRoom(image: HTMLImageElement) {
   const solids: Solid[] = [], walls: Wall[] = [], doors: Door[] = [];
-  let phone: Phone | undefined, mess: Place | undefined, seat: Place | undefined, visit: Place | undefined, guest: { x: number; z: number; out: number; wall: Wall } | undefined, feet: { x: number; z: number; out: number } | undefined;
+  let phone: Phone | undefined, mess: Place | undefined, seat: Place | undefined, visit: Place | undefined, guarded: Place | undefined, guest: { x: number; z: number; out: number; wall: Wall } | undefined, feet: { x: number; z: number; out: number } | undefined;
   const basins: Bowl[] = [], stalls: Bowl[] = [];
   const parts = new Map<Texture, { p: number[]; n: number[]; uv: number[]; c: number[] }>();
   const part = (t: Texture) => parts.get(t) ?? parts.set(t, { p: [], n: [], uv: [], c: [] }).get(t)!;
@@ -143,6 +144,7 @@ export function buildRoom(image: HTMLImageElement) {
       panel('brick', wx, mid, nx, 0, z1 - z0, 0, LOW);
       if (sprayed) mess = { front, back, out: nx, mid, z0, z1 };
       if (called) { visit = { front, back, out: nx, mid, z0, z1 }; door.hush = true; }
+      if (stood) { door.taken = true; guarded = { front, back, out: nx, mid, z0, z1 }; feet = { x: front - nx * 0.13, z: mid, out: nx }; }
       if (sat) seat = { front, back, out: nx, mid, z0, z1 };
       if (!taken) box('plain', ...wall(back, back + nx * 0.2), 0, 1.05, z0 + 0.03, z1 - 0.03, { tint: GREEN, solid: true });
       const from = taken ? back : back + nx * 0.2, at = from + nx * 0.22; // sans étagère, la cuvette est contre le mur
@@ -166,17 +168,16 @@ export function buildRoom(image: HTMLImageElement) {
       if (flush || sat) basins.push({ x: at, z: mid, z0, z1, out: nx, front, swirl: () => {} });
       // sur l'étagère : la poubelle ; au mur, le distributeur
       box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
-      const shelf = back + nx * 0.1, turn = plain || kiss || called ? 0 : visited++ % 5;
+      const shelf = back + nx * 0.1, turn = plain || kiss || called || stood ? 0 : visited++ % 5;
       if (kiss) walls.push({ x0: Math.min(front, back), x1: Math.max(front, back), z0, z1 }); // il n'y a plus de place
       if (plain) glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25] }); // une bière oubliée
-      if (turn === 0) roll(back + nx * 0.5, 0, z1 - 0.15, 0.5); // tombé par terre
+      if (turn === 0 && !stood) roll(back + nx * 0.5, 0, z1 - 0.15, 0.5); // tombé par terre
       else if (turn === 1) { roll(shelf, 1.05, z0 + 0.17); phone = { x: back + nx * 0.115, z: mid - 0.015, z0, z1, out: nx, front, gone: false, grip: 0 }; }
       else if (turn === 2) { roll(shelf, 1.05, mid - 0.06); roll(shelf, 1.15, mid - 0.055); } // deux, empilés
       else if (turn === 3) { if (!sprayed) roll(shelf, 1.05, mid + 0.03, 1.2); } // couché ; dans la cabine à saccager, il est à part (room-tasks.ts)
       else roll(back + nx * 0.36, 0, z1 - 0.14); // debout, par terre
       shape('plain', new CylinderGeometry(0.12, 0.12, 0.1, 12, 1), new Matrix4().makeTranslation(back + nx * 0.62, 0.95, z0 + 0.08).multiply(new Matrix4().makeRotationX(Math.PI / 2)), '#cfd6d2');
     } else {
-      if (stood) { door.taken = true; feet = { x: front - nx * 0.13, z: mid, out: nx }; }
       solids.push({ x0: f0, x1: f1, y0: GAP, y1: LOW, z0, z1 });
       walls.push({ x0: i0, x1: i1, z0, z1 });
     }
@@ -199,7 +200,11 @@ export function buildRoom(image: HTMLImageElement) {
   if (BLOCK.guest > 0) panel('poster', BLOCK.right - 0.02, BLOCK.from + 0.05 + ((BLOCK.to - BLOCK.from - 0.05) / BLOCK.cabins) * (BLOCK.guest - 0.5), 1, 0, 0.34, 1.3, 1.76);
 
   // --- Bout du bloc et de l'allée : la porte au portrait ---
-  box('brick', AISLE.left, AISLE.right + 0.1, 0, H, AISLE.to, AISLE.to + 0.12, { solid: true });
+  { // percé pour la porte
+    const [a, b] = [PORTRAIT.x - PORTRAIT.width / 2, PORTRAIT.x + PORTRAIT.width / 2], [n, f] = [AISLE.to, AISLE.to + 0.12], end = AISLE.right + 0.1;
+    box('brick', AISLE.left, a, 0, H, n, f, { shade: false }); box('brick', b, end, 0, H, n, f, { shade: false }); box('brick', a, b, PORTRAIT.height, H, n, f, { shade: false });
+    solids.push({ x0: AISLE.left, x1: end, y0: 0, y1: H, z0: n, z1: f }); walls.push({ x0: AISLE.left, x1: end, z0: n, z1: f });
+  }
   walls.push({ x0: 0, x1: BLOCK.right, z0: AISLE.to, z1: D });
   // le mur du fond du couloir, creusé d'une embrasure pour la porte secrète
   {
@@ -208,7 +213,7 @@ export function buildRoom(image: HTMLImageElement) {
     box('brick', deep, BLOCK.right, 0, LOW, AISLE.to, a); box('brick', deep, BLOCK.right, 0, LOW, b, D);
     box('brick', deep, BLOCK.right, 2.08, LOW, a, b);
   }
-  panel('portrait', 1, AISLE.to - 0.02, 0, -1, 0.95, 0, 2.12); frame(1, AISLE.to, -1, 0.95, 2.12);
+  frame(PORTRAIT.x, AISLE.to, -1, PORTRAIT.width, PORTRAIT.height); // son battant est dans room-laser.ts
 
   // --- Urinoirs, chasses et tuyau vert ---
   const urinal = (x: number, z: number, nx: number) => {
@@ -279,7 +284,7 @@ export function buildRoom(image: HTMLImageElement) {
     if (known) return known;
     const from: V = [p[0] + n[0] * 0.05, p[1] + n[1] * 0.05, p[2] + n[2] * 0.05], sky = 0.2 + 0.09 * n[1] + 0.05 * Math.min(1, p[1] / 2), sum: V = [sky * 0.9, sky * 1.08, sky * 0.96];
     // la cabine du mot sous la porte a sa propre lampe, qui n'éclaire que chez elle
-    const own = visit && p[2] > visit.z0 - 0.01 && p[2] < visit.z1 + 0.01 && p[0] > ROW.left - 0.12 ? [{ at: [visit.back + visit.out * 0.3, 1.95, visit.mid] as V, color: [1, 0.95, 0.78] as V, power: 2.5 }] : [];
+    const own = visit && p[2] > visit.z0 - 0.01 && p[2] < visit.z1 + 0.01 && p[0] > ROW.left - 0.12 ? [{ at: [visit.back + visit.out * 0.3, 1.95, visit.mid] as V, color: [1, 0.95, 0.78] as V, power: 2.5 }] : guarded && p[2] > guarded.z0 - 0.01 && p[2] < guarded.z1 + 0.01 && p[0] > ROW.left - 0.05 ? [{ at: [guarded.front - guarded.out * 0.5, 1.98, guarded.mid] as V, color: [1, 0.86, 0.62] as V, power: 1.7 }] : []; // et celle de la clé, la sienne
     for (const { at, color, power } of [...LIGHTS, ...own]) {
       const d: V = [at[0] - from[0], at[1] - from[1], at[2] - from[2]], far = Math.hypot(...d), facing = (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) / far;
       if (facing <= 0 && at[1] < 3) continue;
@@ -609,6 +614,7 @@ export function buildRoom(image: HTMLImageElement) {
   group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
   if (drink) moves.push((_, dt, me, calm) => drink.live(dt, me, calm));
   const call = feet && visit && buildVisit({ group, light, feet, from: doors.find((d) => d.taken && d.mid === feet!.z)!, place: visit, to: doors.find((d) => d.hush)! });
+  const laser: Laser | undefined = guarded && buildLaser({ group, light, place: guarded, door: doors.find((d) => d.mid === guarded!.mid && d.x > BLOCK.right + 1)!, doors, portrait: texture('portrait') });
   const finale = tasks && buildFinale({ neons, doors });
-  return { group, walls, doors, finale, visit: call, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  return { group, walls, doors, finale, laser, visit: call, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }

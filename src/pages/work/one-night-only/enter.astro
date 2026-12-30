@@ -14,7 +14,8 @@ const back = '/work/one-night-only/';
 const items = [
   ['.####......', '.#..#......', '.#..#......', '.#..#......', '.#..#......', '.##########', '..#.......#', '..#.......#', '...#.....#.', '....#...#..', '....#..#...', '...######..'],
   ['...#...', '..##...', '..###..', '..###..', '...#...', '.......', '.#####.', '.#...#.', '.#...#.', '.#...#.', '.#...#.', '#######'],
-  ['.######.', '#......#', '#......#', '#......#', '#......#', '#......#', '#......#', '#......#', '#......#', '#..##..#', '#......#', '.######.']
+  ['.######.', '#......#', '#......#', '#......#', '#......#', '#......#', '#......#', '#......#', '#......#', '#..##..#', '#......#', '.######.'],
+  ['.....#.....', '...##.##...', '.##.....##.', '##.......##', '.##.....##.', '..#######..', '.....#.....', '....###....', '.....#.....', '.....#.....', '.....#.....', '.....#.....', '.....#####.', '.....##....', '.....####..', '.....##....', '.....#####.'] // la clé, une fois trouvée
 ];
 ---
 <Base title="One Night Only" noindex bare>
@@ -87,6 +88,8 @@ const items = [
   .room-items { position: absolute; left: 0; right: 0; top: calc(56px + env(safe-area-inset-top)); display: flex; justify-content: center; align-items: flex-end; gap: 14px; color: #eef2e6; pointer-events: none; opacity: 0; transition: opacity 1.4s; }
   .room-items.on { opacity: 0.85; }
   .room-items svg { opacity: 0.22; filter: drop-shadow(2px 2px 0 #0b1f15); transition: opacity 0.9s; }
+  .room-items:not(.quest) svg:not(:nth-of-type(4)), .room-items svg:nth-of-type(4):not(.on) { display: none; }
+  .room-items svg:nth-of-type(4) { width: 33px; height: 51px; color: #ecc873; }
   .room-items svg.on { opacity: 1; animation: room-item 1.6s 0.5s backwards; }
   .room-items svg.half { opacity: 0.5; }
   .room-items svg.call { animation: room-call 2.4s ease-in-out infinite; }
