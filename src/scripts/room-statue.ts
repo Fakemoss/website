@@ -1,6 +1,6 @@
 // La sculpture de « Buried in a Coffin the Size of a Grain of Rice » : un mannequin verni de noir, des membres de corde et de fibre,
 // trois chaînes jusqu'au plafond, de l'eau qui goutte. Origine : la surface de l'eau, au milieu ; x vers les jambes, z vers le fond.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Quaternion, ShaderMaterial, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Quaternion, ShaderMaterial, TorusGeometry, Vector2, Vector3 } from 'three';
 
 export type V = [number, number, number];
 type Form = (x: number, y: number, z: number) => number;
@@ -78,18 +78,30 @@ export const skin = (form: Form, from: V, to: V, step: number) => {
 };
 const shape = (p: number[], normal: number[], index: number[]) => { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3)); g.setIndex(index); return g; };
 
+/** Le regard de la tête : de combien elle tourne et se penche, en radians, autour du cou. Partagé avec son reflet dans l'eau. */
+const gaze = { value: new Vector2() };
+/** De combien le cou tourne au plus, sa vitesse au plus (par seconde) ; au-delà de `BEHIND`, on est derrière elle : elle attend là où elle en est. */
+const NECK = 1.31, SLOW = 0.44, BEHIND = 2.3, NOD = 0.42;
 /** Vernis noir : il ne vit que de ce qu'il reflète, le puits bleu en haut, les néons en bas. Calculé dans le repère de la sculpture, donc juste aussi dans l'eau. */
 /** La brume de la salle, partagée par la sculpture et l'eau : sa densité et sa couleur changent avec la fumée. */
 export const HAZE = { thick: { value: 0.062 }, tone: { value: new Color(0.035, 0.056, 0.083) } };
-const varnish = (color: string, gloss: number, grain: number, silver = 0) => new ShaderMaterial({
-  side: DoubleSide, uniforms: { base: { value: new Color(color) }, gloss: { value: gloss }, grain: { value: grain }, silver: { value: silver }, ...HAZE },
-  vertexShader: `varying vec3 at, n, look; varying float far;
+const varnish = (color: string, gloss: number, grain: number, silver = 0, turns = false) => new ShaderMaterial({
+  defines: turns ? { GAZE: '' } : {},
+  side: DoubleSide, uniforms: { base: { value: new Color(color) }, gloss: { value: gloss }, grain: { value: grain }, silver: { value: silver }, gaze, ...HAZE },
+  vertexShader: `varying vec3 at, n, look; varying float far; uniform vec2 gaze;
+    vec3 nod(vec3 v, float t) { const vec2 f = vec2(sin(.22), -cos(.22)); float d = dot(v.xz, f); return vec3(v.xz + f * (d * (cos(t) - 1.) + v.y * sin(t)), v.y * cos(t) - d * sin(t)).xzy; }
+    vec3 veer(vec3 v, float t) { return vec3(v.x * cos(t) - v.z * sin(t), v.y, v.z * cos(t) + v.x * sin(t)); }
     void main() {
       mat4 m = modelMatrix; vec4 p = vec4(position, 1.); vec3 q = normal;
       #ifdef USE_INSTANCING
         p = instanceMatrix * p; q = mat3(instanceMatrix) * q;
       #endif
-      at = p.xyz; n = q; look = transpose(mat3(m)) * (cameraPosition - m[3].xyz) - at; far = length(look); gl_Position = projectionMatrix * viewMatrix * m * p;
+      at = p.xyz;
+      #ifdef GAZE
+        float k = smoothstep(${(HEAD[1] - 0.25).toFixed(3)}, ${(HEAD[1] - 0.09).toFixed(3)}, p.y); vec3 neck = vec3(${HEAD[0].toFixed(3)}, ${(HEAD[1] - 0.11).toFixed(3)}, ${HEAD[2].toFixed(3)});
+        p.xyz = neck + veer(nod(p.xyz - neck, gaze.y * k), gaze.x * k); q = veer(nod(q, gaze.y * k), gaze.x * k);
+      #endif
+      n = q; look = transpose(mat3(m)) * (cameraPosition - m[3].xyz) - p.xyz; far = length(look); gl_Position = projectionMatrix * viewMatrix * m * p;
     }`,
   fragmentShader: `varying vec3 at, n, look; varying float far; uniform vec3 base, tone; uniform float thick, gloss, grain, silver;
     float hash(vec3 p) { return fract(sin(dot(p, vec3(41.3, 289.1, 97.7))) * 43758.5); }
@@ -122,7 +134,7 @@ export function buildStatue(roof: number) {
   const add = (g: BufferGeometry, m: ShaderMaterial) => group.add(new Mesh(g, m));
   add(skin(torso, [-0.72, 1.44, -0.24], [-0.1, 1.98, 0.24], 0.015), varnish('#040506', 0.75, 0.1));
   add(skin(pelvis, [-0.32, 1.22, -0.24], [0.36, 1.58, 0.26], 0.015), varnish('#3c474a', 0.95, 0.4, 1));
-  add(skin(head, [-0.82, 2.11, -0.2], [-0.49, 2.57, 0.18], 0.0075), varnish('#030405', 0.62, 0.05));
+  add(skin(head, [-0.82, 2.11, -0.2], [-0.49, 2.57, 0.18], 0.0075), varnish('#030405', 0.62, 0.05, 0, true));
 
   // --- Corde, fibre et goudron : un tube cabossé, et des brins qui s'en échappent ---
   const p: number[] = [], n: number[] = [], index: number[] = [];
@@ -180,5 +192,15 @@ export function buildStatue(roof: number) {
     fragmentShader: 'varying vec3 at; uniform float time; void main() { float k = at.y * (5. + at.x * 3.) + time * 9. + at.x * 60.; gl_FragColor = vec4(.6, .75, .9, (.16 + .5 * smoothstep(.2, 1., sin(k) * .5 + sin(k * 2.7) * .5)) * (1. - at.y * .35)); }'
   });
   for (const [x, z, top, r] of [[-0.33, -0.03, 1.44, 0.007], [-0.28, 0.05, 1.42, 0.004], [-0.23, -0.07, 1.4, 0.0035], [-0.1, 0.02, 1.34, 0.004], [0.1, -0.12, 1.3, 0.0035], [0.27, -0.15, 1.28, 0.006]]) add(new CylinderGeometry(r, r * 0.8, top, 4, 1).translate(x, top / 2, z), fall);
-  return { group, live: (time: number) => { fall.uniforms.time.value = time % 1000; } };
+  let before = 0, want = 0;
+  /** `me` : le visiteur, dans le repère de la sculpture. Le visage le suit, lentement ; `still` : la tête reste comme sculptée. */
+  const live = (time: number, me: { x: number; y: number; z: number }, still: boolean) => {
+    fall.uniforms.time.value = time % 1000;
+    const dt = max(0, min(0.1, time - before)), now = gaze.value; before = time;
+    if (still) { want = 0; now.set(0, 0); return; }
+    const [x, z] = [me.x - HEAD[0], me.z - HEAD[2]], side = Math.atan2(x, -z) - 0.22, turn = Math.atan2(sin(side), cos(side)), ease = 1 - exp(-1.4 * dt), step = (d: number) => max(-SLOW * dt, min(SLOW * dt, d * ease));
+    if (abs(turn) < BEHIND) want = max(-NECK, min(NECK, turn));
+    now.x += step(want - now.x); now.y += step(max(-0.1, min(NOD, Math.atan2(HEAD[1] - me.y, hypot(x, z)))) - now.y);
+  };
+  return { group, live, gaze: gaze.value };
 }

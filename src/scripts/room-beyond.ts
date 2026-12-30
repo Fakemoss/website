@@ -210,9 +210,8 @@ export function buildBeyond(image: CanvasImageSource) {
   moves.push((time, calm) => { tide.uniforms.time.value = calm ? 4 : time % 1000; });
 
   // --- La sculpture, dans son bassin ---
-  const { group: statue, live: weep } = buildStatue(HIGH - WATER);
+  const { group: statue, live: weep, gaze } = buildStatue(HIGH - WATER);
   statue.position.set(STATUE.x, WATER, STATUE.z);
-  moves.push((time, calm) => weep(calm ? 3 : time));
 
   // --- Les verres soufflés : l'un sur la passerelle, l'autre dans l'eau noire, près du rideau ---
   const horn = buildGlass(), second = horn.clone();
@@ -280,8 +279,9 @@ export function buildBeyond(image: CanvasImageSource) {
       p.s.position.set(me.x + dx, 0.3 + p.y * (0.25 + 0.75 * thick) + Math.sin(t * 0.25 + p.way) * 0.1, -(me.z + dz));
     }
     for (const move of moves) move(time, calm);
+    weep(t, { x: me.x - STATUE.x, y: TOP + 1.6 - WATER, z: me.z - STATUE.z }, calm || age < 2); // le visage suit le visiteur, deux secondes après son arrivée
     ray.opacity = 0.46 + 0.05 * Math.sin(t * 0.7) + 0.03 * Math.sin(t * 1.9);
     for (const v of veils) { const x = v.x + Math.sin(t * v.pace + v.at) * 2.2, z = v.z + Math.cos(t * v.pace * 0.7 + v.at) * 1.2, far = Math.hypot(x - me.x, z - me.z); v.s.position.set(x, v.y + Math.sin(t * 0.2 + v.at) * 0.12, -z); v.s.material.opacity = v.thick * Math.min(1, Math.max(0, (far - 1.2) / 2.5)); }
   };
-  return { scene, live, dusk: (age: number) => 1 - soft(50, 59, age) ** 1.5 };
+  return { scene, live, gaze, dusk: (age: number) => 1 - soft(50, 59, age) ** 1.5 };
 }
