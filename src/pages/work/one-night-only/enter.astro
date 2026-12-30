@@ -47,6 +47,7 @@ const items = [
     </div>
     <button class="room-leave" type="button" data-leave hidden>{room.leave}</button>
     <p class="room-hint" data-hint hidden><span class="by-mouse">{room.hint}</span><span class="by-touch">{room.hintTouch}</span></p>
+    <p class="room-hint room-tip off" data-tip role="status" hidden>{room.smoking}</p>
     <button class="room-act" type="button" tabindex="-1" data-act hidden></button>
     <div class="room-pad" data-pad aria-hidden="true" hidden><i data-stick></i></div>
     <section class="room-gate" data-gate role="dialog" aria-modal="true" aria-label={room.name}>
@@ -102,6 +103,7 @@ const items = [
   .room-leave:hover { color: #fff; opacity: 1; }
   .room-hint { left: 16px; right: 16px; bottom: calc(26px + env(safe-area-inset-bottom)); text-align: center; font-size: 24px; pointer-events: none; transition: opacity 1.2s 1.5s; }
   .room-hint.off { opacity: 0; }
+  .room .room-tip { bottom: 25%; transition: opacity .8s; }
   .room-act { position: absolute; left: 50%; top: 56%; transform: translateX(-50%); min-width: 88px; min-height: 44px; padding: 0 12px; color: #eef2e6; font: inherit; font-size: 24px; text-shadow: 2px 2px 0 #0b1f15; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
   .room-act.on { opacity: 0.9; pointer-events: auto; }
   .room-act.on.dim { opacity: 0.55; }
