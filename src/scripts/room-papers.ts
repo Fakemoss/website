@@ -1,15 +1,15 @@
-// Deux papiers qu'on peut arracher. L'affiche, entre les urinoirs de gauche : elle se déchire, tombe, et découvre une autre image. Neuf autocollants, trois de chaque : dans la cabine taguée, sur deux urinoirs, sur deux portes condamnées et sur le distributeur de l'entrée ; les étoiles sur le miroir, un urinoir et dans la cabine au cochon : quelques centimètres, on se penche pour les décoller.
+// Deux papiers qu'on peut arracher. L'affiche, entre les urinoirs de gauche : elle se déchire, tombe, et découvre une autre image. Neuf autocollants, trois de chaque : dans la cabine taguée, sur deux urinoirs, sur une porte condamnée, sur le banc et sur le distributeur de l'entrée ; les étoiles sur le miroir, un urinoir et dans la cabine au cochon : quelques centimètres, on se penche pour les décoller.
 // Et le flyer, à gauche de la sortie, qu'on regarde de près (room.ts l'ouvre).
 // Une feuille est une grille recalculée à chaque image : un pli qui avance en travers, puis une chute en balançant.
 import { BackSide, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, FrontSide, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, SRGBColorSpace, type Texture, TextureLoader } from 'three';
-import { AISLE, BLOCK, EYE, FLYER, STAR } from './room-map';
+import { AISLE, BLOCK, EYE, FLYER, STAR, STUB } from './room-map';
 import type { Door } from './room-build';
 import type { Body, Noise, Place, Spot } from './room-tasks';
 
 type V = [number, number, number];
 /** Où la feuille est collée : son centre, la droite de qui la regarde, et vers où elle regarde. */
 interface Wall { at: V; right: V; out: V; tilt?: number; /** De combien la surface regarde vers le haut. */ pitch?: number }
-interface Kit { group: Group; light: (at: V, normal: V) => V; poster: Texture; mess: Place; /** Les portes condamnées où l'on colle. */ shut: Door[]; /** La cabine au cochon. */ stall: Place }
+interface Kit { group: Group; light: (at: V, normal: V) => V; poster: Texture; mess: Place; /** La porte condamnée où l'on colle. */ shut?: Door; /** La cabine au cochon. */ stall: Place }
 const [files] = [Object.values(import.meta.glob<string>('../assets/room/paper.webp', { query: '?url', import: 'default', eager: true }))];
 const sheets = Object.values(import.meta.glob<string>('../assets/room/stickers.webp', { query: '?url', import: 'default', eager: true }));
 const flyer = Object.values(import.meta.glob<string>('../assets/room/flyer.webp', { query: '?url', import: 'default', eager: true }));
@@ -28,7 +28,9 @@ export const family = (look: Look) => (look === 'red' || look === 'black' ? 'kio
 export const buildPapers = ({ group, light, poster, mess, shut, stall }: Kit) => {
   if (!files[0]) return undefined;
   const print = Object.assign(new TextureLoader().load(files[0]), { colorSpace: SRGBColorSpace, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, anisotropy: 4 });
-  const shade = (w: Wall, k = 1) => { const l = light([w.at[0] + w.out[0] * 0.1, w.at[1], w.at[2] + w.out[2] * 0.1], w.out); return new Color(...(l.map((v) => Math.min(1.12, 0.3 + v * 0.7) * k) as V)); };
+  /** Posé à plat, comme sur le banc, et non contre un mur. */
+  const lying = (w: Wall) => (w.pitch ?? 0) > 1;
+  const shade = (w: Wall, k = 1) => { const up = lying(w), l = light(up ? [w.at[0], w.at[1] + 0.1, w.at[2]] : [w.at[0] + w.out[0] * 0.1, w.at[1], w.at[2] + w.out[2] * 0.1], up ? [0, 1, 0] : w.out); return new Color(...(l.map((v) => Math.min(1.12, 0.3 + v * 0.7) * k) as V)); };
   /** Du repère de la feuille (droite, haut, vers nous) à celui de la pièce. */
   const spot = (w: Wall, [x, y, z]: V): V => { const [c, s] = [Math.cos(w.tilt ?? 0), Math.sin(w.tilt ?? 0)], [a, b] = [x * c - y * s, x * s + y * c], [cp, sp] = [Math.cos(w.pitch ?? 0), Math.sin(w.pitch ?? 0)], [up, off] = [b * cp + z * sp, z * cp - b * sp]; return [0, 1, 2].map((i) => w.at[i] + w.right[i] * a + (i === 1 ? up : 0) + w.out[i] * off) as V; };
   const mesh = (points: V[], uv: number[], index: number[], material: MeshBasicMaterial) => {
@@ -49,7 +51,7 @@ export const buildPapers = ({ group, light, poster, mess, shut, stall }: Kit) =>
       set: (peel: number, fall: number, time: number) => {
         const away = [0, 1, 2].reduce((sum, i) => sum + (down[i] - w.at[i]) * w.out[i], 0); // elle ne rentre pas dans le mur
         const reach = long / 2, line = reach - peel * long * 1.02, free = soft((peel - 0.75) / 0.25), k = soft(fall), drop = fall * fall * (1.6 - 0.6 * fall), sway = Math.sin(fall * 8.2) * (1 - fall) * limp, flatten = soft(fall * 1.6);
-        const [ca, sa] = [Math.cos(k * Math.PI / 2 + sway * 0.7), Math.sin(k * Math.PI / 2 + sway * 0.7)], [ct, st] = [Math.cos(spin * k), Math.sin(spin * k)];
+        const lean90 = lying(w) ? 1 : k, [ca, sa] = [Math.cos(lean90 * Math.PI / 2 + sway * 0.7), Math.sin(lean90 * Math.PI / 2 + sway * 0.7)], [ct, st] = [Math.cos(spin * k), Math.sin(spin * k)];
         for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) {
           const [px, py] = [(i / N - 0.5) * wide, (j / M - 0.5) * tall], s = px * way[0] + py * way[1], over = s - line;
           let [along, z] = [s, 0.004];
@@ -59,7 +61,7 @@ export const buildPapers = ({ group, light, poster, mess, shut, stall }: Kit) =>
           along += (s - along) * open; z += (crease + 0.05 * limp * Math.sin(px * 9 + time * 5) * (1 - fall) - z) * open;
           const x = px + (along - s) * way[0], y = py + (along - s) * way[1];
           // le mur, puis le sol : elle bascule autour de sa largeur
-          const [rx, ry] = [x * ct - y * st, x * st + y * ct], [uy, uz] = [ry * ca + z * sa, -ry * sa + z * ca], p = spot({ ...w, pitch: 0, tilt: (w.tilt ?? 0) * (1 - k) }, [rx + sway * wide * 0.5, 0, Math.max(0.003 - away * k, uz + (k ? tall * 0.5 * Math.sin(k * Math.PI) : 0))]);
+          const [rx, ry] = [x * ct - y * st, x * st + y * ct], [uy, uz] = [ry * ca + z * sa, -ry * sa + z * ca], p = spot({ ...w, pitch: 0, tilt: (w.tilt ?? 0) * (1 - k) }, [rx + sway * wide * 0.5, 0, Math.max(lying(w) ? -1 : 0.003 - away * k, uz + (k ? tall * 0.5 * Math.sin(k * Math.PI) : 0))]);
           const q = j * (N + 1) + i, h = w.at[1] + (down[1] - w.at[1]) * drop + uy;
           const lean = spot(w, [x, y, z]), t = fall > 0 ? Math.min(1, fall * 12) : 0;
           const f: V = [p[0] + (down[0] - w.at[0]) * k, Math.max(0.006 + z * 0.4, h), p[2] + (down[2] - w.at[2]) * k];
@@ -104,7 +106,7 @@ export const buildPapers = ({ group, light, poster, mess, shut, stall }: Kit) =>
     const stain = Object.assign(new CanvasTexture(glue), { colorSpace: SRGBColorSpace }), side = on ? -on.door.out * on.door.along : 1, frame = new Group(), trace = flat(on ? { at: [on.along, w.at[1], side * 0.018], right: [-side, 0, 0], out: [0, 0, side], tilt: w.tilt } : w, size, 0.0008, new MeshBasicMaterial({ map: stain, color: shade(w), transparent: true, depthWrite: false, side: DoubleSide }), [[0, 0, 0], [1, 1, 0]]);
     trace.visible = false; frame.add(trace); group.add(frame);
     if (cut) void ('decode' in cut.print ? cut.print.decode() : Promise.resolve()).then(() => { const [x, y, a, b] = cut.box; pen.globalCompositeOperation = 'destination-in'; pen.drawImage(cut.print, x, y, a, b, 0, 0, W, H); stain.needsUpdate = true; }).catch(() => {});
-    const down: V = [0, 0.008, 0], near: Body = { x: 0, z: 0, turn: 0, tilt: 0 }, reach = 0.03 + Math.max(...size);
+    const down: V = [0, 0.008, 0], near: Body = { x: 0, z: 0, turn: 0, tilt: 0 }, reach = 0.03 + Math.max(...size), down90 = lying(w) ? 1.2 : 0, over = [reach * Math.cos(down90), reach * Math.sin(down90)]; // à plat : on se penche au-dessus
     let swung = -1;
     /** Suit la porte ; une fois décollé, la feuille reste où elle est tombée et seule la colle tourne encore. */
     const follow = (stuck: boolean) => {
@@ -115,10 +117,10 @@ export const buildPapers = ({ group, light, poster, mess, shut, stall }: Kit) =>
         w.out = [side * s, 0, side * c]; w.right = [-w.out[2], 0, w.out[0]]; w.at = [x + on.along * c + side * 0.018 * s, w.at[1], z - on.along * s + side * 0.018 * c];
       }
       const { at, out, right } = w; for (const i of [0, 2]) down[i] = at[i] + out[i] * far - right[i] * 0.03;
-      Object.assign(near, { x: at[0] + out[0] * reach, z: at[2] + out[2] * reach, turn: Math.atan2(-out[0], -out[2]) }); leaf.set(0.13, 0, 0);
+      Object.assign(near, { x: at[0] + out[0] * over[0], z: at[2] + out[2] * over[0], turn: Math.atan2(-out[0], -out[2]), tilt: -down90 }); leaf.set(0.13, 0, 0);
     };
     const leaf = sheet(w, size, map, part, roll, down, spin, 0.12, cut?.back, lit); follow(true);
-    return { look, w, trace, leaf, can, follow: on && follow, t: -1, from: { x: 0, z: 0, turn: 0, tilt: 0 } as Body, near };
+    return { look, w, eye: w.at[1] + over[1], trace, leaf, can, follow: on && follow, t: -1, from: { x: 0, z: 0, turn: 0, tilt: 0 } as Body, near };
   };
   const [far, wall] = [mess.front - mess.out * 0.4, mess.z1 - 0.031];
   /** Le regard passe à moins de `wide` radians de l'autocollant. */
@@ -147,10 +149,12 @@ export const buildPapers = ({ group, light, poster, mess, shut, stall }: Kit) =>
     const urinal = (i: number) => AISLE.from + 0.55 + i * 0.82, add = (look: Look, w: Wall, size: [number, number], box: number[], off: number, spin: number) => stickers.push(stick({ look, w, size, map, part: uvs(box), roll: 0.0045, far: off, spin, grime: true, cut: { back, print: picture, box }, can: (me) => me.x < AISLE.right && eyed(me, w.at, 0.2) }));
     add('black', { at: [AISLE.right - 0.0735, 1.035, urinal(1) - 0.05], right: [0, 0, -1], out: [-1, 0, 0], tilt: -0.24, pitch: 0.17 }, [0.05, 0.03], BLACK, 0.4, -0.7); // sur la céramique, en haut
     add('suso', { at: [AISLE.left + 0.0785, 1.005, urinal(3) + 0.02], right: [0, 0, 1], out: [1, 0, 0], tilt: 0.1, pitch: 0.1 }, [0.1, 0.0456], CUT, 0.42, 0.8);
-    for (const [i, door] of shut.entries()) { // côté couloir, sur les portes qui ne s'ouvrent pas
-      const w: Wall = { at: [0, i ? 1.52 : 1.4, 0], right: [0, 0, 0], out: [0, 0, 0], tilt: i ? -0.13 : 0.16 };
-      stickers.push(stick({ look: 'suso', w, size: [0.22, 0.1], map, part: uvs(CUT), roll: 0.013, far: 0.34, spin: i ? 0.7 : -0.5, cut: { back, print: picture, box: CUT }, on: { door, along: door.width * 0.43 },
-        can: (me) => !door.open && (me.x - w.at[0]) * door.out > 0.05 && eyed(me, w.at, 0.22) }));
+    const bench: Wall = { at: [0.33, 0.4712, 2.12], right: [0, 0, 1], out: [1, 0, 0], tilt: 0.16, pitch: Math.PI / 2 };
+    stickers.push(stick({ look: 'suso', w: bench, size: [0.22, 0.1], lit: 1.15, map, part: uvs(CUT), roll: 0.013, far: 0.42, spin: -0.5, cut: { back, print: picture, box: CUT }, can: (me) => me.z < STUB.z && eyed(me, bench.at, 0.26) }));
+    if (shut) { // côté couloir, sur une porte qui ne s'ouvre pas
+      const w: Wall = { at: [0, 1.52, 0], right: [0, 0, 0], out: [0, 0, 0], tilt: -0.13 };
+      stickers.push(stick({ look: 'suso', w, size: [0.22, 0.1], map, part: uvs(CUT), roll: 0.013, far: 0.34, spin: 0.7, cut: { back, print: picture, box: CUT }, on: { door: shut, along: shut.width * 0.43 },
+        can: (me) => !shut.open && (me.x - w.at[0]) * shut.out > 0.05 && eyed(me, w.at, 0.22) }));
     }
   }
 
@@ -188,7 +192,7 @@ export const buildPapers = ({ group, light, poster, mess, shut, stall }: Kit) =>
       }
       for (const s of stickers) s.follow?.(s.t < 0);
       for (const s of stickers) if (s.t >= 0 && s.t < AWAY) {
-        const was = s.t, t = s.t += dt, k = calm ? (t < AWAY - 0.7 ? 1 : 0) : soft(t / 0.9) * (1 - soft((t - AWAY + 0.95) / 0.95)); lead(me, s.from, s.near, k); low = (EYE - s.w.at[1]) * k;
+        const was = s.t, t = s.t += dt, k = calm ? (t < AWAY - 0.7 ? 1 : 0) : soft(t / 0.9) * (1 - soft((t - AWAY + 0.95) / 0.95)); lead(me, s.from, s.near, k); low = (EYE - s.eye) * k;
         if (was <= 1.35 && t > 1.35) { s.trace.visible = true; self.noise('tear', 0.35); }
         s.leaf.set(calm ? (t > 1.35 ? 1 : 0.13) : 0.13 + 0.87 * soft((t - 1.35) / (PEEL * 0.62)), calm ? (t > 1.35 ? 1 : 0) : Math.min(1, Math.max(0, (t - 2.1) / 0.75)), t);
         if (was < LAND && t >= LAND) { peeled.push(s.look); const same = (look: Look) => family(look) === family(s.look); self.landed(peeled.filter(same), stickers.filter((o) => same(o.look)).length); }
