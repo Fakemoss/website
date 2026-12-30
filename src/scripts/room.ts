@@ -7,7 +7,7 @@ import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import type { Altar } from './room-altar';
 import type { Ash, Visit } from './room-visit';
 import type { Butler } from './room-butler';
-import type { Papers } from './room-papers';
+import { type Look, type Papers, family } from './room-papers';
 import type { Laser } from './room-laser';
 import { buildSmoke } from './room-smoke';
 import letter from '../assets/room/letter.png?url';
@@ -18,7 +18,7 @@ import { type HeldPhone, type PhoneWords, buildPhone } from './room-phone';
 import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
 import { BLOCK, CLUB, EYE, FLYER, NOTE, NOTICE, ROW, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { smoke: string; key: string; water: string }; words: { open: string; close: string; locked: string; disturb: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
+interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { smoke: string; key: string; water: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; disturb: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
@@ -193,6 +193,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     step: [0.32, 0.34, (t, hiss, low) => { const u = t - 0.07; return (Math.sin(2 * Math.PI * (74 * t + 0.5 * (1 - Math.exp(-t * 80)))) * 0.9 + low * 1.5) * Math.exp(-t * 30) + (u < 0 ? 0 : ((hiss - low) * 0.1 + low * 0.5) * Math.exp(-u * 34)); }], // une semelle sur le sol mouillé : le talon, puis la pointe
     clink: [0.35, 0.035, (t) => (Math.sin(2 * Math.PI * 2350 * t) + 0.5 * Math.sin(2 * Math.PI * 3870 * t)) * Math.exp(-t * 26)],
     wash: [5.6, 0.12, (t, hiss, low) => { const u = t - 0.95; return u < 0 || u > 4.4 ? 0 : Math.min(1, u * 6) * Math.min(1, (4.4 - u) * 5) * ((hiss - low) * 0.42 + low * (1.3 + 0.7 * Math.sin(u * 19 + Math.sin(u * 7) * 2))); }],
+    shine: [1.1, 0.05, (t) => [1318.5, 1760].reduce((sum, f, i) => { const u = t - i * 0.13; return u < 0 ? sum : sum + Math.sin(2 * Math.PI * f * u) * Math.exp(-u * 5) * Math.min(1, u * 200); }, 0)],
     push: [0.5, 0.135, (t, _, low) => low * 2.2 * Math.sin(Math.PI * Math.min(1, t / 0.5)) + 0.25 * Math.sin(2 * Math.PI * 74 * t) * Math.exp(-t * 14)]
   };
   const noise = (what: Noise, much = 1, from = 0) => {
@@ -269,7 +270,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, visit, laser, butler, papers } = room); if (papers) papers.noise = noise; if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (laser) Object.assign(laser, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, visit, laser, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (laser) Object.assign(laser, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
     if (visit) Object.assign(visit, { noise, read, knock: (door: Door, hits: [number, number][] = [[0, 0.8], [0.47, 0.68], [0.98, 1]]) => knock(door, hits) }); visit?.litter(ash);
     if (finale) Object.assign(finale, { noise, flush: everywhere });
     void buildDog(SPOT.close, 4.95).then(async (d) => { if (signal.aborted) return; await renderer.compileAsync(d.night, eye); dog = d; finale!.ready = true; }).catch(() => {}); // sans lui, la fin saute ce passage
@@ -482,7 +483,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     }
     if (!away && tasks) for (const spot of [...tasks.spots(me), ...(altar?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15); // une tâche passe devant la porte où elle se trouve
     if (!away) for (const spot of [...(drink?.spots(me) ?? []), ...(visit?.spots(me) ?? []), ...(laser?.spots(me) ?? []), ...(butler?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
-    if (!away) for (const spot of papers?.spots(me) ?? []) aim(spot.x, spot.z, { word: spot.word, spot }, 0.25); // un autocollant regardé passe devant l'urinoir qui le porte
+    if (!away && !tasks?.still) for (const spot of papers?.spots(me) ?? []) aim(spot.x, spot.z, { word: spot.word, spot }, 0.25); // un autocollant regardé passe devant l'urinoir qui le porte
     if (!away && me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' }, note ? 0.4 : 0);
     if (tasks?.still || altar?.busy) facing = (facing as Thing | undefined)?.spot ? facing : undefined;
     if (drink?.busy || finale?.busy || visit?.still || visit?.busy || laser?.busy || butler?.busy || papers?.still) facing = undefined;
@@ -595,6 +596,15 @@ function enter(root: HTMLElement, kept?: Kept) {
     const text = n && !finale?.over ? `${n} / 3` : '';
     if (said.textContent !== text) said.textContent = text;
   };
+  // --- En haut à gauche : les autocollants d'une même série, quand on vient d'en décoller un. ---
+  const peels = $('peels'), heard = peels.querySelector('span')!, slots = peels.querySelector('div')!;
+  let showing = 0;
+  const landed = (looks: Look[], of: number) => {
+    const set = family(looks[0]), full = looks.length === of;
+    slots.replaceChildren(...Array.from({ length: of }, (_, i) => { const slot = document.createElement('i'); slot.className = looks[i] ? `${looks[i]} got${i === looks.length - 1 ? ' new' : ''}` : set === 'kiosk' ? 'red' : set; return slot; }));
+    peels.classList.toggle('full', full); heard.textContent = `${config.peels[set]}, ${looks.length} / ${of}`; showing = full ? 5 : 4;
+    if (full) setTimeout(() => { if (!signal.aborted) noise('shine'); }, 700);
+  };
   const count = () => {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
@@ -642,6 +652,8 @@ function enter(root: HTMLElement, kept?: Kept) {
       if (asking) { if (atDoor) me.z += (BODY + 0.4 - me.z) * (1 - Math.exp(-step * 4)); }
       else if (!passing && !tasks?.still && !altar?.still && !drink?.busy && !finale?.busy && !visit?.still && !visit?.busy && !laser?.busy && !butler?.busy && !papers?.still) walk(step);
       if (papers && !away && !passing) { if (papers.still) speed.ahead = speed.east = 0; papers.live(step, me, calm); }
+      if (papers?.busy) showing = 0; else if (!reading) showing = Math.max(0, showing - step);
+      peels.classList.toggle('on', showing > 0 && !reading && !away && !passing && !finale?.busy);
       if (visit && !away && !passing) { if (visit.still) speed.ahead = speed.east = 0; visit.live(performance.now() / 1000, step, me, !reading, calm); }
       if (laser && !away && !passing && !finale?.busy) { if (laser.busy) speed.ahead = speed.east = 0; laser.live(step, me, EYE, smoke.haze, calm); if (laser.held) speed.ahead = speed.east = 0; }
       if (butler && !away && !passing) butler.live(step, me, !!finale?.busy || !!visit?.alone, calm);

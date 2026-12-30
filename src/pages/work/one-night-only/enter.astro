@@ -5,6 +5,7 @@ import '../../../styles/pixel.css';
 import '@fontsource/gochi-hand/latin-400.css'; // l'écriture des deux mots
 import image from '../../../assets/room/room.png?url';
 import buried from '../../../assets/room/buried.jpg?url';
+import { STAR } from '../../../scripts/room-map';
 import { audio, getSite } from '../../../lib/content';
 const { room } = await getSite();
 // La vidéo du téléphone est facultative : sans elle, on ne peut pas le ramasser.
@@ -13,6 +14,10 @@ const [clip] = Object.values(import.meta.glob<string>('../../../assets/room/phon
 const [next] = Object.values(import.meta.glob<string>('../../../assets/room/phone-2.mp4', { eager: true, query: '?url', import: 'default' }));
 // Le flyer, à gauche de la sortie : facultatif.
 const [flyer] = Object.values(import.meta.glob<string>('../../../assets/room/flyer.webp', { eager: true, query: '?url', import: 'default' }));
+// Les autocollants, pour la petite rangée en haut à gauche : les mêmes images que dans la salle.
+const [papers] = Object.values(import.meta.glob<string>('../../../assets/room/paper.webp', { eager: true, query: '?url', import: 'default' }));
+const [stickers] = Object.values(import.meta.glob<string>('../../../assets/room/stickers.webp', { eager: true, query: '?url', import: 'default' }));
+const star = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><polygon points="${STAR}" fill="#956c88" stroke="#fff" stroke-width="9" stroke-linejoin="round" paint-order="stroke"/></svg>`)}`;
 const back = '/work/one-night-only/';
 // Les trois objets du compteur, un caractère par pixel : la cuvette, la bougie, le téléphone.
 const items = [
@@ -23,7 +28,7 @@ const items = [
 ];
 ---
 <Base title="One Night Only" noindex bare>
-  <div class="rest room" data-room={JSON.stringify({ flyer: !!flyer, tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, words: room.words, hints: { smoke: room.smoking, key: room.key, water: room.thirst }, phone: clip && { video: clip, next, words: room.phone }, error: room.error })}>
+  <div class="rest room" data-room={JSON.stringify({ flyer: !!flyer, tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, words: room.words, hints: { smoke: room.smoking, key: room.key, water: room.thirst }, peels: room.peels, phone: clip && { video: clip, next, words: room.phone }, error: room.error })}>
     <h1 class="sr">One Night Only</h1>
     <canvas role="img" aria-label={room.alt}></canvas>
     <section class="room-reader" data-reader role="dialog" hidden>
@@ -50,6 +55,7 @@ const items = [
       {items.map((rows) => <svg viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={rows[0].length * 2} height={rows.length * 2} shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d={rows.flatMap((row, y) => [...row.matchAll(/#+/g)].map((m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`)).join('')} /></svg>)}
       <span role="status"></span>
     </div>
+    <div class="room-peels" data-peels style={`--red: url(${papers}); --all: url(${stickers}); --star: url("${star}")`}><div aria-hidden="true"></div><span role="status"></span></div>
     <button class="room-leave" type="button" data-leave hidden>{room.leave}</button>
     <p class="room-hint" data-hint hidden><span class="by-mouse">{room.hint}</span><span class="by-touch">{room.hintTouch}</span></p>
     <p class="room-hint room-tip off" data-tip role="status" hidden>{room.smoking}</p>
@@ -110,6 +116,24 @@ const items = [
   .room-items span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @keyframes room-item { 0%, 45% { opacity: 0.22; } 22%, 70%, 100% { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .room-items svg:is(.on, .call) { animation: none; } .room-items svg.call { opacity: 0.7; } }
+  /* Trois petits autocollants : ceux qu'on a, et la forme de ceux qui restent. */
+  .room-peels { --w: 40px; position: absolute; left: calc(16px + env(safe-area-inset-left)); top: calc(19px + env(safe-area-inset-top)); pointer-events: none; opacity: 0; transition: opacity 0.5s; }
+  .room-peels.on { opacity: 1; }
+  .room-peels div { display: flex; align-items: center; gap: 6px; height: 24px; filter: drop-shadow(1px 1px 0 #0b1f15); }
+  .room-peels i { width: var(--w); background: var(--all) 0 0 / calc(var(--w) * 2) auto no-repeat; }
+  .room-peels .red { height: calc(var(--w) * 0.6); background: var(--red) calc(var(--w) * -3) 0 / calc(var(--w) * 4) auto no-repeat; }
+  .room-peels .black { height: calc(var(--w) * 0.6); }
+  .room-peels .suso { height: calc(var(--w) * 0.456); background-size: calc(var(--w) * 2.032) auto; background-position: calc(var(--w) * -1.032) 0; }
+  .room-peels .star { width: calc(var(--w) * 0.7); height: calc(var(--w) * 0.7); background: var(--star) 0 0 / 100% no-repeat; }
+  .room-peels i:not(.got) { filter: brightness(0) invert(1); opacity: 0.24; }
+  .room-peels.on .new { animation: room-peel 0.7s 0.15s backwards; }
+  .room-peels.on.full .got { animation: room-shine 1.3s 0.7s ease-in-out; }
+  .room-peels span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @keyframes room-peel { from { opacity: 0; transform: translateY(-5px); } }
+  @keyframes room-shine { 40% { filter: brightness(1.55) drop-shadow(0 0 5px rgb(255 244 205 / 0.9)); } }
+  @media (min-width: 700px) { .room-peels { --w: 60px; } .room-peels div { gap: 9px; height: 36px; } }
+  @media (max-width: 350px) { .room-peels { --w: 30px; left: 12px; } .room-peels div { gap: 4px; } }
+  @media (prefers-reduced-motion: reduce) { .room-peels.on :is(.new, .got) { animation: none !important; } }
   .room-leave { right: calc(16px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); min-height: 44px; padding: 0 8px; font: inherit; font-size: 24px; opacity: 0.85; }
   .room-leave:hover { color: #fff; opacity: 1; }
   .room-hint { left: 16px; right: 16px; bottom: calc(26px + env(safe-area-inset-bottom)); text-align: center; font-size: 24px; pointer-events: none; transition: opacity 1.2s 1.5s; }
