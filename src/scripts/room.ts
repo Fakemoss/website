@@ -7,7 +7,7 @@ import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import type { Altar } from './room-altar';
 import type { Ash, Visit } from './room-visit';
 import type { Butler } from './room-butler';
-import type { Look, Papers } from './room-papers';
+import { type Look, type Papers, family } from './room-papers';
 import type { Laser } from './room-laser';
 import { buildSmoke } from './room-smoke';
 import letter from '../assets/room/letter.png?url';
@@ -18,7 +18,7 @@ import { type HeldPhone, type PhoneWords, buildPhone } from './room-phone';
 import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
 import { BLOCK, CLUB, EYE, FLYER, NOTE, NOTICE, ROW, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { smoke: string; key: string; water: string }; peels: { kiosk: string; suso: string }; words: { open: string; close: string; locked: string; disturb: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
+interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { smoke: string; key: string; water: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; disturb: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
@@ -483,7 +483,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     }
     if (!away && tasks) for (const spot of [...tasks.spots(me), ...(altar?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15); // une tâche passe devant la porte où elle se trouve
     if (!away) for (const spot of [...(drink?.spots(me) ?? []), ...(visit?.spots(me) ?? []), ...(laser?.spots(me) ?? []), ...(butler?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
-    if (!away) for (const spot of papers?.spots(me) ?? []) aim(spot.x, spot.z, { word: spot.word, spot }, 0.25); // un autocollant regardé passe devant l'urinoir qui le porte
+    if (!away && !tasks?.still) for (const spot of papers?.spots(me) ?? []) aim(spot.x, spot.z, { word: spot.word, spot }, 0.25); // un autocollant regardé passe devant l'urinoir qui le porte
     if (!away && me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' }, note ? 0.4 : 0);
     if (tasks?.still || altar?.busy) facing = (facing as Thing | undefined)?.spot ? facing : undefined;
     if (drink?.busy || finale?.busy || visit?.still || visit?.busy || laser?.busy || butler?.busy || papers?.still) facing = undefined;
@@ -600,9 +600,9 @@ function enter(root: HTMLElement, kept?: Kept) {
   const peels = $('peels'), heard = peels.querySelector('span')!, slots = peels.querySelector('div')!;
   let showing = 0;
   const landed = (looks: Look[], of: number) => {
-    const suso = looks[0] === 'suso', full = looks.length === of;
-    slots.replaceChildren(...Array.from({ length: of }, (_, i) => { const slot = document.createElement('i'); slot.className = looks[i] ? `${looks[i]} got${i === looks.length - 1 ? ' new' : ''}` : suso ? 'suso' : 'red'; return slot; }));
-    peels.classList.toggle('full', full); heard.textContent = `${suso ? config.peels.suso : config.peels.kiosk}, ${looks.length} / ${of}`; showing = full ? 5 : 4;
+    const set = family(looks[0]), full = looks.length === of;
+    slots.replaceChildren(...Array.from({ length: of }, (_, i) => { const slot = document.createElement('i'); slot.className = looks[i] ? `${looks[i]} got${i === looks.length - 1 ? ' new' : ''}` : set === 'kiosk' ? 'red' : set; return slot; }));
+    peels.classList.toggle('full', full); heard.textContent = `${config.peels[set]}, ${looks.length} / ${of}`; showing = full ? 5 : 4;
     if (full) setTimeout(() => { if (!signal.aborted) noise('shine'); }, 700);
   };
   const count = () => {

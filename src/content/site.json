@@ -485,7 +485,7 @@
     "hintTouch": "Left thumb to walk, right thumb to look. Tap the words.",
     "smoking": "A cigarette could help...",
     "thirst": "Maybe I should drink water...",
-    "peels": { "kiosk": "Kiosk Radio", "suso": "Susobrino" },
+    "peels": { "kiosk": "Kiosk Radio", "suso": "Susobrino", "star": "Star" },
     "key": "There must be a key somewhere...",
     "error": "This device can't open the room.",
     "alt": "Green toilets seen in first person, with urinals, cubicles and four speakers",

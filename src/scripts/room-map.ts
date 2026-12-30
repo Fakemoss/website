@@ -66,3 +66,6 @@ export const levels = (x: number, z: number) => {
   const loud = Math.max(1, Math.hypot(...all));
   return all.map((v) => v / loud);
 };
+
+/** L'étoile violette, dans un carré de 100 ; le bord blanc fait 6. */
+export const STAR = '50,6 60.8,39 95,39 67.4,59.6 77.9,92.4 50,72.4 22.1,92.4 32.6,59.6 5,39 39.2,39';
