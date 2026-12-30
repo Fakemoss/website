@@ -8,8 +8,8 @@ import { BASIN, TAPS } from './room-map';
 type V = [number, number, number];
 /** Une cabine : sa façade, son fond, vers où elle s'ouvre, son milieu et ses cloisons. */
 export interface Place { front: number; back: number; out: number; mid: number; z0: number; z1: number }
-export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz' | 'bark' | 'rip' | 'gallop' | 'step' | 'draw' | 'flick' | 'alarm' | 'hum' | 'creak' | 'tray' | 'zap' | 'tear' | 'shine' | 'suso';
-export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'rip' | 'peel' | 'look' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink' | 'smoke' | 'unlock';
+export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz' | 'bark' | 'rip' | 'gallop' | 'step' | 'draw' | 'flick' | 'alarm' | 'hum' | 'creak' | 'tray' | 'zap' | 'tear' | 'shine' | 'suso' | 'groan' | 'glug';
+export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'rip' | 'peel' | 'look' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink' | 'smoke' | 'unlock' | 'turn';
 export interface Spot { word: TaskWord | 'read' | 'open' | 'take'; x: number; z: number; act: () => void }
 export interface Body { x: number; z: number; turn: number; tilt: number }
 interface Kit { group: Group; light: (at: V, normal: V) => V; mess: Place; seat: Place; bowl: Bowl; stalls: Bowl[]; doors: Door[] }

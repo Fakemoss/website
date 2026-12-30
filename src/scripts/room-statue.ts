@@ -78,6 +78,8 @@ export const skin = (form: Form, from: V, to: V, step: number) => {
 };
 const shape = (p: number[], normal: number[], index: number[]) => { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3)); g.setIndex(index); return g; };
 
+/** Le niveau de l'eau quand la salle se remplit, en mètres : le reflet s'arrête à la surface. */
+export const SEA = { value: 0.2 };
 /** Le regard de la tête : de combien elle tourne et se penche, en radians, autour du cou. Partagé avec son reflet dans l'eau. */
 const gaze = { value: new Vector2() };
 /** De combien le cou tourne au plus, sa vitesse au plus (par seconde) ; au-delà de `BEHIND`, on est derrière elle : elle attend là où elle en est. */
@@ -87,8 +89,8 @@ const NECK = 1.31, SLOW = 0.44, BEHIND = 2.3, NOD = 0.42;
 export const HAZE = { thick: { value: 0.062 }, tone: { value: new Color(0.035, 0.056, 0.083) } };
 const varnish = (color: string, gloss: number, grain: number, silver = 0, turns = false) => new ShaderMaterial({
   defines: turns ? { GAZE: '' } : {},
-  side: DoubleSide, uniforms: { base: { value: new Color(color) }, gloss: { value: gloss }, grain: { value: grain }, silver: { value: silver }, gaze, ...HAZE },
-  vertexShader: `varying vec3 at, n, look; varying float far; uniform vec2 gaze;
+  side: DoubleSide, uniforms: { base: { value: new Color(color) }, gloss: { value: gloss }, grain: { value: grain }, silver: { value: silver }, gaze, sea: SEA, ...HAZE },
+  vertexShader: `varying vec3 at, n, look; varying float far, dry; uniform vec2 gaze; uniform float sea;
     vec3 nod(vec3 v, float t) { const vec2 f = vec2(sin(.22), -cos(.22)); float d = dot(v.xz, f); return vec3(v.xz + f * (d * (cos(t) - 1.) + v.y * sin(t)), v.y * cos(t) - d * sin(t)).xzy; }
     vec3 veer(vec3 v, float t) { return vec3(v.x * cos(t) - v.z * sin(t), v.y, v.z * cos(t) + v.x * sin(t)); }
     void main() {
@@ -101,9 +103,9 @@ const varnish = (color: string, gloss: number, grain: number, silver = 0, turns 
         float k = smoothstep(${(HEAD[1] - 0.25).toFixed(3)}, ${(HEAD[1] - 0.09).toFixed(3)}, p.y); vec3 neck = vec3(${HEAD[0].toFixed(3)}, ${(HEAD[1] - 0.11).toFixed(3)}, ${HEAD[2].toFixed(3)});
         p.xyz = neck + veer(nod(p.xyz - neck, gaze.y * k), gaze.x * k); q = veer(nod(q, gaze.y * k), gaze.x * k);
       #endif
-      n = q; look = transpose(mat3(m)) * (cameraPosition - m[3].xyz) - p.xyz; far = length(look); gl_Position = projectionMatrix * viewMatrix * m * p;
+      n = q; look = transpose(mat3(m)) * (cameraPosition - m[3].xyz) - p.xyz; far = length(look); dry = m[1].y < 0. ? sea + .01 - (m * p).y : 1.; gl_Position = projectionMatrix * viewMatrix * m * p;
     }`,
-  fragmentShader: `varying vec3 at, n, look; varying float far; uniform vec3 base, tone; uniform float thick, gloss, grain, silver;
+  fragmentShader: `varying vec3 at, n, look; varying float far, dry; uniform vec3 base, tone; uniform float thick, gloss, grain, silver;
     float hash(vec3 p) { return fract(sin(dot(p, vec3(41.3, 289.1, 97.7))) * 43758.5); }
     float noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
     vec3 room(vec3 r) {
@@ -114,6 +116,7 @@ const varnish = (color: string, gloss: number, grain: number, silver = 0, turns 
       return c;
     }
     void main() {
+      if (dry < 0.) discard;
       float lump = noise(at * 46.), fine = noise(at * 150.);
       vec3 rough = vec3(noise(at * 70.), noise(at * 70. + 9.), noise(at * 70. + 21.)) - .5, N = normalize(normalize(n) + rough * grain), look1 = normalize(look);
       if (dot(N, look1) < 0.) N = reflect(N, look1);
