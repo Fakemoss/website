@@ -618,6 +618,7 @@ export function buildRoom(image: HTMLImageElement) {
   const laser: Laser | undefined = guarded && buildLaser({ group, light, place: guarded, door: doors.find((d) => d.mid === guarded!.mid && d.x > BLOCK.right + 1)!, doors, portrait: texture('portrait') });
   const shut: Wall = { x0: 0, x1: AISLE.right, z0: AISLE.to - 0.01, z1: AISLE.to + 0.1 }, butler: Butler | undefined = laser && buildButler({ group, light, line: texture('line'), door: laser.gateway }); if (laser) { walls.push(shut); laser.opened = () => { walls.splice(walls.indexOf(shut), 1); }; }
   const finale = tasks && buildFinale({ neons, doors });
-  const papers = mess && buildPapers({ group, light, poster: texture('poster'), mess });
+  const step = (BLOCK.to - BLOCK.from - 0.05) / BLOCK.cabins, first = BLOCK.from + 0.05, plain = ROW.from + ((ROW.to - ROW.from) / ROW.cabins) * (ROW.plain + 0.5);
+  const papers = mess && buildPapers({ group, light, poster: texture('poster'), mess, door: doors.find((d) => d.turn && d.x > BLOCK.right + 1 && Math.abs(d.mid - plain) < 0.1), nook: { front: BLOCK.right, back: BLOCK.left + 0.1, out: 1, mid: first + step / 2, z0: first, z1: first + step } });
   return { group, walls, doors, papers, finale, laser, butler, visit: call, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }
