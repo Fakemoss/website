@@ -5,7 +5,7 @@ import type { Body, Noise } from './room-tasks';
 
 const LIGHT = [1.25, 2.1]; // le briquet prend, la cigarette aussi
 /** Le nombre de bouffées. Puis, en secondes : le temps d'inspirer avant de souffler, celui que le nuage se défasse, et l'attente avant la suivante. */
-const PUFFS = 4, DRAW = 1.5, CLOUD = 4.3, REST = 0.8; // moins de trente secondes en tout, briquet compris
+const PUFFS = 4, DRAW = 1.5, CLOUD = 4.1, REST = 0.4; // moins de trente secondes en tout, briquet compris
 /** Ce qui dépasse des lèvres, neuve et consumée, en mètres. */
 const FRESH = 0.078, SPENT = 0.03, R = 0.0042;
 
