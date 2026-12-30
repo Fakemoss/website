@@ -10,6 +10,9 @@ import { CASE, buildCase } from './room-case';
 import { type Ring, grit, rod } from './room-smoke';
 
 type V = [number, number, number];
+/** Un mégot par terre. */
+export interface Ash { x: number; z: number; turn: number }
+const REPLY = 0.95; // le silence avant qu'on réponde
 interface Kit { group: Group; light: (at: V, normal: V) => V; feet: { x: number; z: number; out: number }; from: Door; place: Place; to: Door }
 const soft = (u: number) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
 
@@ -108,10 +111,13 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
   return { stub, dying, dim, butt, landing: 0, x: 0, z: 0, fromX: 0, fromZ: 0, turn: 0 };
   };
   const butts: ReturnType<typeof drop>[] = [];
+  const settle = (one: ReturnType<typeof drop>) => { const l = light([one.x, 0.05, one.z], [0, 1, 0]); one.butt.material.color.setRGB(...(l.map((k) => Math.min(1.1, 0.35 + k * 0.8)) as V)); one.stub.visible = true; one.dim.position.set(one.x, 0.003, one.z); one.dim.rotation.y = one.turn; };
 
   // --- Où l'on en est ---
   let taps = 0, t = -1, v = -1, near = false, away = false, walk = 9, picked = false, told = false, told0 = false, over = false, dip = 0, lit = 1, lips = -1, ashore = 0, gone = -1;
   let view: { from: Body; low: number; tight: number; to: Body & { low: number; tight: number }; t: number; long: number } | undefined, hold: Body | undefined, low = 0, tight = 0;
+  /** Quand on a toqué ; `reply` : le temps écoulé depuis qu'on nous répond, et l'écart entre deux coups. */
+  let struck: number[] = [], answer = -1, gap = 0.45, now = 0, silence = () => {};
   const done = new Set<string>(), once = (name: string, act: () => void) => { if (!done.has(name)) { done.add(name); act(); } };
   /** Le regard va doucement vers `goal`, par le plus court. */
   const lead = (me: Body, goal: Partial<Body> & { low: number; tight?: number }, long: number) => {
@@ -122,16 +128,18 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
   const self = {
     /** `loud` : 1 tout près, 0 au loin. `side` : de -1 à 1, d'où vient le bruit. */
     noise: (() => {}) as (what: Noise, loud?: number, side?: number) => void,
-    knock: (() => {}) as (door: Door) => void,
+    knock: (() => () => {}) as (door: Door, hits?: [number, number][]) => () => void,
     read: (() => {}) as (sheet: string) => void,
     /** Peut-on poser quelque chose par terre ici ? */
     clear: (() => true) as (x: number, z: number) => boolean,
     /** La cigarette, finie, tombe des lèvres. */
     fallen: (me: Body) => {
       const far = [0.6, 0.42, 0.25, 0].find((d) => self.clear(me.x + Math.sin(me.turn) * d, me.z + Math.cos(me.turn) * d)) ?? 0;
-      const one = drop(); butts.push(one); Object.assign(one, { fromX: me.x + Math.sin(me.turn) * Math.min(0.12, far), fromZ: me.z + Math.cos(me.turn) * Math.min(0.12, far), x: me.x + Math.sin(me.turn) * far, z: me.z + Math.cos(me.turn) * far, turn: me.turn + 0.9 + butts.length * 1.3 });
-      const l = light([one.x, 0.05, one.z], [0, 1, 0]); one.butt.material.color.setRGB(...(l.map((k) => Math.min(1.1, 0.35 + k * 0.8)) as V)); one.stub.visible = true; one.dim.position.set(one.x, 0.003, one.z); one.dim.rotation.y = one.turn;
+      const one = drop(); butts.push(one); Object.assign(one, { fromX: me.x + Math.sin(me.turn) * Math.min(0.12, far), fromZ: me.z + Math.cos(me.turn) * Math.min(0.12, far), x: me.x + Math.sin(me.turn) * far, z: me.z + Math.cos(me.turn) * far, turn: me.turn + 0.9 + butts.length * 1.3 }); settle(one);
     },
+    /** Ceux d'avant : recommencer la visite ne balaie pas le sol. */
+    get ash(): Ash[] { return butts.map(({ x, z, turn }) => ({ x, z, turn })); },
+    litter: (old: Ash[]) => { for (const { x, z, turn } of old) { const one = drop(); butts.push(one); Object.assign(one, { x, z, turn, fromX: x, fromZ: z, landing: 19.9 }); settle(one); } },
     /** Où sont les mégots, une fois par terre. */
     get butts() { return butts.filter((b) => b.landing > 1.4).map(({ stub: { position: p } }) => ({ x: p.x, y: p.y, z: p.z })); },
     /** On prend une cigarette dans l'étui. */
@@ -154,7 +162,7 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
     get state() { return { taps, t, v, picked, told, over, shoes: shoes[0].visible, mine: mine.map((m) => m.visible && +m.position.x.toFixed(2)) }; },
     /** On a toqué à la porte aux chaussures. */
     knocked: (me: Body) => {
-      taps++;
+      taps++; struck.push(now); answer = -1; from.turn?.(0); silence();
       if (taps === 2) { near = true; walk = 0; }
       if (taps === 3) { near = true; t = 0; lead(me, { x: feet.x + feet.out * 1.2, z: feet.z, turn: Math.atan2(-feet.out, 0), tilt: -0.5, low: 0.9, tight: 14 }, 1.5); }
     },
@@ -180,7 +188,17 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
       const far = Math.hypot(me.x - feet.x, me.z - feet.z);
       if (!near && !picked) { if (!away && far < 2.2) { away = true; walk = 0; } else if (away && far > 3.8) { away = false; walk = 0; } } else if (away === near) { away = !near; walk = 0; }
       if (picked && !away) { away = true; walk = 0; }
-      walk += dt;
+      walk += dt; now += dt;
+      // --- On a toqué une ou deux fois, puis plus rien : trois coups répondent de l'intérieur, au même rythme ---
+      if (taps > 0 && taps < 3 && far < 3) {
+        const quiet = now - struck[struck.length - 1];
+        if (answer < 0 && quiet > REPLY && struck.length) { gap = struck.length > 1 ? Math.max(0.25, Math.min(0.7, struck[struck.length - 1] - struck[struck.length - 2])) : 0.45; answer = 0; silence = self.knock(from, [0, 1, 2].map((i) => [i * gap, 0.72 + i * 0.08])); struck = [struck[struck.length - 1]]; }
+      }
+      if (answer >= 0) {
+        answer += dt; const i = Math.min(2, Math.floor(answer / gap)), u = answer - i * gap;
+        if (!calm) from.turn?.(0.011 * Math.exp(-u * 16) * Math.abs(Math.sin(u * 48))); // le battant tremble à peine
+        if (answer > gap * 2 + 0.4) { answer = -1; from.turn?.(0); struck = []; }
+      }
       shoes.forEach((shoe, i) => {
         // chaque pied attend son tour ; deux pas pour disparaître
         const steps = [0, 1].map((k) => { const u = calm ? 1 : Math.max(0, Math.min(1, (walk - 0.12 - (k * 2 + i) * 0.34) / 0.3)); if (near && u >= 1 && taps > 1) once(`near${k}${i}`, () => self.noise('step', 0.35)); return { u, e: soft(u) }; });

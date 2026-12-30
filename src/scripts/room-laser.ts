@@ -134,6 +134,8 @@ export const buildLaser = ({ group, light, place, door, doors, portrait }: Kit) 
     noise: (() => {}) as (what: Noise, loud?: number, side?: number) => void,
     /** La porte au portrait vient de céder. */
     opened: () => {}, gateway,
+    /** On a essayé la porte sans la clé. */
+    tried: () => {},
     /** On ne marche plus : repoussé, ou la main sur la serrure. */
     get busy() { return (a >= 0 && a < SHOVE) || (u >= 0 && u < GAPE); },
     /** Dans la cabine, tant qu'elle est gardée, la porte ne se referme pas sur nous. */
@@ -154,6 +156,7 @@ export const buildLaser = ({ group, light, place, door, doors, portrait }: Kit) 
     spots: (me: Body): Spot[] => {
       if (self.busy) return [];
       if (self.carried && me.x < AISLE.right && me.z > AISLE.to - 1.4) return [{ word: 'unlock', x: px + 0.15, z: AISLE.to, act: () => { u = 0; from = { ...me }; } }];
+      if (!taken && me.x < AISLE.right && me.z > AISLE.to - 1.4) return [{ word: 'open', x: px + 0.15, z: AISLE.to, act: () => { self.noise('rattle'); self.tried(); } }];
       return [];
     },
     live: (dt: number, me: Body, eye: number, haze: number, calm: boolean) => {
