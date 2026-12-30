@@ -2,7 +2,7 @@
 // Les boutons de la page, transparents, sont posés sur les touches dessinées : doigt, souris, clavier et lecteur d'écran.
 import { CanvasTexture, Mesh, MeshBasicMaterial, NearestFilter, OrthographicCamera, PlaneGeometry, SRGBColorSpace, Scene, type WebGLRenderer } from 'three';
 
-export interface PhoneWords { code: string; hint: string; unlock: string; play: string; down: string; erase: string; by: string; next?: string }
+export interface PhoneWords { code: string; hint: string; unlock: string; play: string; down: string; erase: string; by: string; next?: string; title?: string }
 type State = 'lock' | 'code' | 'ready' | 'play';
 type Rect = [number, number, number, number];
 interface Key { label: string; name: string; at: Rect; act: () => void }
@@ -14,6 +14,8 @@ const INK = '#e8f2ea', DIM = '#7f9a8c', GLASS = '#0a100e';
 const COLORS = ['050203', '1c0504', '340803', '4a1004', '701a08', '9c2a0a', 'cc4420', '5a2c0c', '8a4f20', 'b87436', 'e0a05a', 'ffdf8e', 'fff6d0', '1a2236', '4a6488', 'a8bcd0'].map((c) => [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16)));
 /** Ses couleurs à elle, pour la deuxième vidéo : sable, mer, peau. */
 const BEACH = ['171317', '2f2f38', '4f2b23', '182565', '424a5e', '69504c', '8e625c', '7b7679', 'b37f7b', '989192', 'b5a8a5', 'a0adbf', 'dfa19e', 'c2c1c7', 'f0c4bf', 'e4e6ed'].map((c) => [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16)));
+/** Combien de temps le titre de la deuxième vidéo reste affiché, en secondes. */
+const TITLE = 4.5;
 const DOTS = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v / 15 - 0.5) * 34), RATE = 12;
 // L'habillage d'un reel : cœur déjà aimé, commentaire, partage, signet.
 const ICONS: [string, string][] = [
@@ -40,9 +42,9 @@ export const buildPhone = ({ words, video: first, next: second, keys: board, cal
   let [W, H, bw, bh] = [0, 0, 0, 0], state: State = 'lock', held = false, near = false, rise = 0, dusk = 0, typed = '', shake = 0, open = false, stale = true, clock = '';
   let gone = false;
   /** Les vidéos du fil : on passe à la suivante en faisant glisser vers le haut. */
-  interface Clip { src: string; by: string; colors: number[][]; film?: HTMLVideoElement; speaker?: GainNode; coming?: Promise<void>; local: string; table?: Uint8Array; sprite: HTMLCanvasElement; beat: number }
+  interface Clip { src: string; by: string; title?: string; colors: number[][]; film?: HTMLVideoElement; speaker?: GainNode; coming?: Promise<void>; local: string; table?: Uint8Array; sprite: HTMLCanvasElement; beat: number }
   const clip = (src: string, by: string, colors: number[][]): Clip => ({ src, by, colors, local: '', sprite: document.createElement('canvas'), beat: -1 });
-  const feed = [clip(first, words.by, COLORS), ...(second ? [clip(second, words.next ?? words.by, BEACH)] : [])];
+  const feed = [clip(first, words.by, COLORS), ...(second ? [{ ...clip(second, words.next ?? words.by, BEACH), title: words.title }] : [])];
   /** Celle qu'on regarde, celle d'où l'on vient, et ce qu'il reste à glisser, de 1 ou -1 à 0. */
   let now = 0, past = 0, slide = 0;
 
@@ -127,7 +129,7 @@ export const buildPhone = ({ words, video: first, next: second, keys: board, cal
 
   // --- Le dessin ---
   /** Par-dessus la vidéo : les icônes à droite, le nom et l'avancement en bas. */
-  const reel = ({ film: shown, by: name }: Clip, x: number, y: number, w: number, h: number) => {
+  const reel = ({ film: shown, by: name, title }: Clip, x: number, y: number, w: number, h: number) => {
     const film = shown!, step = Math.round(h * 0.085), right = x + w - 9 - Math.round(w * 0.05), top = Math.round(y + h * 0.5);
     const icon = (rows: string, ox: number, oy: number, color: string) => { pen.fillStyle = color; rows.split('|').forEach((row, j) => [...row].forEach((c, i) => { if (c === '#') pen.fillRect(ox + i, oy + j, 1, 1); })); };
     ICONS.forEach(([color, rows], i) => { icon(rows, right + 1, top + i * step + 1, 'rgba(0,0,0,.6)'); icon(rows, right, top + i * step, color); });
@@ -135,6 +137,12 @@ export const buildPhone = ({ words, video: first, next: second, keys: board, cal
     block(left, low - 4, 9, 9, '#e0a05a'); block(left + 3, low - 2, 3, 3, '#4a1004', 0); block(left + 2, low + 2, 5, 3, '#4a1004', 0);
     pen.font = `${size}px "Jersey 10", monospace`; pen.textAlign = 'left'; pen.textBaseline = 'middle';
     for (const [color, by] of [['rgba(0,0,0,.7)', 1], ['#ffffff', 0]] as const) { pen.fillStyle = color; pen.fillText(name, left + 13 + by, low + 1 + by); }
+    if (title && film.currentTime < TITLE) { // son titre, illisible en gros pixels : redessiné net, par-dessus celui de l'image, sur deux lignes
+      const words = title.split(' '), cut = words.reduce((best, _, i) => { const off = Math.abs(words.slice(0, i).join(' ').length * 2 - title.length); return i && off < best[1] ? [i, off] : best; }, [1, 99])[0], lines = [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
+      pen.font = '20px "Jersey 10", monospace'; const big = Math.floor((20 * w * 0.8) / Math.max(...lines.map((l) => pen.measureText(l).width))), row = Math.round(big * 0.86), high = Math.max(Math.ceil(h * 0.1) + 2, row * 2 + 6), from = Math.round(y + h * 0.239 - high / 2);
+      block(x + Math.floor(w * 0.03), from, Math.ceil(w * 0.94), high, '#f4f4f0', 2);
+      pen.font = `${big}px "Jersey 10", monospace`; pen.textAlign = 'center'; pen.fillStyle = '#141414'; lines.forEach((l, i) => pen.fillText(l, Math.round(x + w / 2), Math.round(from + high / 2 + (i - 0.5) * row) + 1));
+    }
     pen.fillStyle = 'rgba(255,255,255,.3)'; pen.fillRect(x + 2, y + h - 2, w - 4, 1); pen.fillStyle = '#ffffff'; pen.fillRect(x + 2, y + h - 2, Math.round((w - 4) * Math.min(1, film.currentTime / (film.duration || 1))), 1);
   };
   /** L'image de la vidéo en pixels deux fois plus gros que ceux du jeu. */
