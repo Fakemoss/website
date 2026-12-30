@@ -90,6 +90,8 @@ export const buildSmoke = () => {
     /** Une cigarette aux lèvres. */
     get on() { return t >= 0; },
     get state() { return { t, puffs, burnt, puff: u.puff.value as number, glow, drop }; },
+    /** Ce qu'il y a de fumée devant les yeux : un peu tout le temps, beaucoup quand on souffle. */
+    get haze() { const p = u.puff.value as number; return t < 0 || raw ? 0 : Math.max(0.2, p >= 0 ? ease(p / 0.08) * (1 - ease((p - 0.45) / 0.55)) : 0); },
     /** Pour les essais : aller droit à la bouffée n. */
     skip: (n: number) => { puffs = n; burnt = (n / PUFFS) * 0.96; },
     /** `quiet` : on ne tire pas maintenant (on lit, la vue est guidée). `aside` : les mains passent devant la bouche, elle se baisse. `power` : ce qui reste de lumière. */

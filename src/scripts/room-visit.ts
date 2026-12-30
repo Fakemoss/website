@@ -110,7 +110,7 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
   const butts: ReturnType<typeof drop>[] = [];
 
   // --- Où l'on en est ---
-  let taps = 0, t = -1, v = -1, near = false, away = false, walk = 9, picked = false, told = false, over = false, dip = 0, lit = 1, lips = -1, ashore = 0, gone = -1;
+  let taps = 0, t = -1, v = -1, near = false, away = false, walk = 9, picked = false, told = false, told0 = false, over = false, dip = 0, lit = 1, lips = -1, ashore = 0, gone = -1;
   let view: { from: Body; low: number; tight: number; to: Body & { low: number; tight: number }; t: number; long: number } | undefined, hold: Body | undefined, low = 0, tight = 0;
   const done = new Set<string>(), once = (name: string, act: () => void) => { if (!done.has(name)) { done.add(name); act(); } };
   /** Le regard va doucement vers `goal`, par le plus court. */
@@ -158,12 +158,12 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
     },
     /** Un papier vient d'être reposé. */
     closed: (me: Body, sheet: string) => {
-      if (sheet === 'slip') { lead(me, { tilt: 0, low: 0 }, 0.9); if (to.hush) { to.hush = false; self.noise('lock', 0.8, 0.5); second.visible = cigarette.visible = crumbs.visible = true; } }
+      if (sheet === 'slip') { told0 = true; lead(me, { tilt: 0, low: 0 }, 0.9); if (to.hush) { to.hush = false; self.noise('lock', 0.8, 0.5); second.visible = cigarette.visible = crumbs.visible = true; } }
       if (sheet === 'second') told = true;
     },
     spots: (me: Body): Spot[] => {
       if (self.still) return [];
-      if (t >= TAKE && !picked) return Math.hypot(me.x - lying, me.z - feet.z) < 1.3 ? [{ word: 'pick', x: lying, z: feet.z, act: () => { picked = true; first.visible = false; from.taken = false; from.mute = true; near = false; walk = 0; self.noise('paper'); self.read('slip'); } }] : [];
+      if (t >= TAKE && !picked) return Math.hypot(me.x - lying, me.z - feet.z) < 1.3 ? [{ word: 'pick', x: lying, z: feet.z, act: () => { picked = true; first.visible = false; from.taken = false; from.mute = from.hush = true; near = false; walk = 0; self.noise('paper'); self.read('slip'); } }] : [];
       if (!inside(me) || (v >= 0 && !over)) return [];
       const found: Spot[] = [];
       if (second.visible && !told) found.push({ word: 'read', x: shelf, z: mid - 0.05, act: () => { self.noise('paper'); second.visible = false; kit.show(); self.read('second'); } });
@@ -186,6 +186,7 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
         shoe.position.x = feet.x - feet.out * behind; shoe.position.y = Math.max(...steps.map((s) => Math.sin(Math.PI * s.u))) * 0.018;
         if (picked && all >= 1) shoe.visible = false; // il n'y a plus personne
       });
+      if (picked && from.hush && told0 && !shoes.some((s) => s.visible)) { from.hush = from.mute = false; self.noise('lock', 0.5); } // la cabine est libre (room-laser.ts)
       // --- Le regard guidé ---
       if (view) {
         view.t = Math.min(1, view.t + dt / view.long); const k = calm ? (view.t < 0.5 ? 0 : 1) : soft(view.t);

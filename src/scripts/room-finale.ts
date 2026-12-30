@@ -27,7 +27,8 @@ const VIEW = { x: 4.95, z: 1.35, lift: 1.05, tilt: -0.17 };
 
 export const buildFinale = ({ neons, doors }: Kit) => {
   const tubes = neons.map((m) => m.material.color.clone());
-  const moving = doors.filter((d) => (d.turn || d.ajar) && !d.taken && !d.slam), from = new Map<Door, number>(), slams = new Map<Door, number>(), done = new Set<string>();
+  let moving: Door[] = [];
+  const from = new Map<Door, number>(), slams = new Map<Door, number>(), done = new Set<string>();
   const set = (d: Door, open: number) => { if (d.open === open) return; d.open = d.goal = open; (d.turn ?? d.ajar)!(open); };
   /** La dernière fois qu'une porte claque : quand le noir arrive sur elle. */
   const last = (d: Door, i: number) => DARK.find(([, z]) => d.mid > z)![0] - 0.02 + (i % 4) * 0.05;
@@ -47,7 +48,7 @@ export const buildFinale = ({ neons, doors }: Kit) => {
     /** L'installation se tait : 1 pour rien, 0 pour le silence. */
     get voices() { return !self.busy ? 1 : t < DARK[2][0] ? 0.3 : t < BACK + 0.6 ? 0 : soft((t - BACK - 0.6) / 1.4); },
     get water() { return !self.busy || t < DARK[2][0] ? 1 : 0; },
-    begin: (me: Body) => { if (t >= 0) return; t = 0; start = { ...me }; start.turn = Math.atan2(Math.sin(me.turn), Math.cos(me.turn)); for (const d of moving) from.set(d, d.open); },
+    begin: (me: Body) => { if (t >= 0) return; t = 0; moving = doors.filter((d) => (d.turn || d.ajar) && !d.taken && !d.slam); start = { ...me }; start.turn = Math.atan2(Math.sin(me.turn), Math.cos(me.turn)); for (const d of moving) from.set(d, d.open); },
     live: (dt: number, me: Body, calm: boolean) => {
       if (!self.busy) return;
       t = Math.min(END, t + dt);
