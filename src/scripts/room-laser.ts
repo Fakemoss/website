@@ -140,6 +140,8 @@ export const buildLaser = ({ group, light, place, door, doors, portrait }: Kit) 
     holds: (d: Door, me: Body) => d === door && !taken && inside(me),
     /** La clé n'est pas encore prise : les faisceaux gardent la cabine. */
     get armed() { return !taken; },
+    /** L'alarme vient de sonner, et on est repoussé dehors. */
+    get rung() { return a >= 0 && a < SHOVE; },
     get carried() { return taken && u < 0; },
     /** De combien l'image est rouge, et ce qui reste de lumière. */
     red: 0, get light() { return 1 - dark; },

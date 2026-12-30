@@ -570,7 +570,7 @@ function enter(root: HTMLElement) {
   let frame = 0;
   const smoke = buildSmoke(); smoke.noise = (what, loud) => noise(what, loud); void ready.then(() => { if (visit) { visit.smoke = smoke.begin; visit.lit = () => smoke.on; smoke.fallen = visit.fallen; visit.clear = (x, z) => clear(me, { x, z }, 0.05); // ni dans un mur, ni de l'autre côté d'une cloison ou d'une porte fermée
   } });
-  const tip = $('tip'); let told = -1; // « Smoking helps you see lasers » : quelques secondes à chaque cigarette allumée, tant que la clé n'est pas prise
+  const tip = $('tip'); let told = -1; // « A cigarette could help... » : quelques secondes après l'alarme, si on ne fume pas déjà
   let glow = 0.4; // la pénombre de l'écran titre, puis la lumière monte
   const opened = performance.now();
   const draw = () => {
@@ -618,7 +618,8 @@ function enter(root: HTMLElement) {
       renderer.autoClear = true;
     }
     hand?.live(Math.min(dt, 0.1), phone!.grip >= 1); hand?.render(renderer, small.width, small.height);
-told = !smoke.on || !laser?.armed ? -1 : reading ? told : Math.max(0, told) + dt; tip.classList.toggle('off', !(told > 0.8 && told < 6.5) || !!finale?.busy || away); if (told > 0) hint.classList.add('off');
+if (laser?.rung) told = smoke.on ? -1 : 0; else if (told >= 0 && !reading) told = smoke.on || !laser?.armed || told > 7 ? -1 : told + dt;
+      tip.classList.toggle('off', !(told > 0.3 && told < 6.5) || !!finale?.busy || away); if (told > 0) hint.classList.add('off');
       smoke.live(Math.min(dt, 0.1), me, small.width / small.height, eye.fov, reading || !!finale?.busy || !!visit?.still || !!altar?.busy || away, !!drink?.busy || !!hand?.held || !!tasks?.gulping, away ? 0.8 : (visit?.light ?? 1) * (1 - 0.85 * (finale?.dark ?? 0)), calm); smoke.render(renderer, flat);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
   };
