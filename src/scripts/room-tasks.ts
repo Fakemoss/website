@@ -9,7 +9,7 @@ type V = [number, number, number];
 /** Une cabine : sa façade, son fond, vers où elle s'ouvre, son milieu et ses cloisons. */
 export interface Place { front: number; back: number; out: number; mid: number; z0: number; z1: number }
 export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz' | 'bark' | 'rip' | 'gallop' | 'step' | 'draw' | 'flick' | 'alarm' | 'hum' | 'creak' | 'tray';
-export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'lock' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink' | 'smoke' | 'unlock';
+export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink' | 'smoke' | 'unlock';
 export interface Spot { word: TaskWord | 'read' | 'open' | 'take'; x: number; z: number; act: () => void }
 export interface Body { x: number; z: number; turn: number; tilt: number }
 interface Kit { group: Group; light: (at: V, normal: V) => V; mess: Place; seat: Place; bowl: Bowl; stalls: Bowl[]; doors: Door[] }
@@ -83,7 +83,7 @@ const makeTag = (text: string, seed: number, shade: V) => {
 
 export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Kit) => {
   /** Assigné par room.ts : les bruits, la chasse, et si la vue est trouble. */
-  const hooks = { noise: (_: Noise): (() => void) => () => {}, flush: (_: number) => {}, dizzy: () => false, candles: () => false, phone: () => false };
+  const hooks = { noise: (_: Noise): (() => void) => () => {}, flush: (_: number) => {}, dizzy: () => false, water: () => {}, candles: () => false, phone: () => false };
   const inside = (p: Place, me: Body) => (me.x - p.front) * p.out < 0 && me.z > p.z0 && me.z < p.z1;
 
   // --- 1. La cabine taguée, en désordre à l'arrivée. On range le sol, on tague la cloison ou on la frotte ; une fois propre, on peut tout resalir ---
@@ -147,15 +147,18 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
     level += dirty ? -1 : 1; if (level === 0 || level === 3) dirty = level === 3;
   };
 
-  // --- 2. La cabine où l'on s'assoit : il faut d'abord s'y enfermer ---
+  // --- 2. La cabine où l'on s'assoit : la porte claque derrière nous, et ne se rouvre qu'une fois le cochon venu ---
   const door = doors.find((d) => d.mid === seat.mid && d.out === seat.out)!;
   bowl.shy = true;
   const pig = buildPig({ group, light, back: seat.back, out: seat.out, mid: seat.mid, x: bowl.x });
-  /** La chasse partie, le cochon attend que l'eau soit claire. Une fois là, la cuvette est prise. */
-  let [rising, met, peek] = [-1, false, 0];
+  /** La chasse partie, le cochon attend que l'eau soit claire. Une fois là, la cuvette est prise. `peek` : le temps qu'il reste à le regarder, sans pouvoir bouger. */
+  const CLEAR = 4.6, LOOK = 3.4;
+  let [rising, met, peek] = [-1, false, 0], trap: 'set' | 'shutting' | 'shut' | 'open' = 'set', click = -1, aimed = 0;
   const chair = { x: seat.back + seat.out * 0.5, z: seat.mid }, foot = { x: seat.back + seat.out * 0.96, z: seat.mid };
   const sit = { on: false, low: 0, pushes: 0, wiped: false, plop: -1, tense: 0, rest: 0 };
   let glide: { from: Body; to: Body; t: number; low: [number, number]; quick?: number; then?: () => void } | undefined, relieved = false;
+  /** D'ici, on le voit en entier, avec son cri. */
+  const view = { x: door.x - seat.out * 0.48, z: seat.mid, turn: (-seat.out * Math.PI) / 2, tilt: -0.36 };
   const go = (me: Body, to: Body, low: number) => { to.turn += Math.PI * 2 * Math.round((me.turn - to.turn) / (Math.PI * 2)); glide = { from: { x: me.x, z: me.z, turn: me.turn, tilt: me.tilt }, to, t: 0, low: [sit.low, low] }; };
   const rise = (me: Body, turn: number, tilt = 0) => { sit.on = false; go(me, { ...foot, turn, tilt }, 0); };
 
@@ -202,7 +205,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
     if (wash.t < 0) return;
     if (!glide) wash.t += dt;
     if (wash.t > WASH) return dry(me);
-    if (wash.drink && wash.sips < 3 && wash.t > 0.35 + wash.sips * 1.2) { wash.sips++; hooks.noise('sip'); }
+    if (wash.drink && wash.sips < 3 && wash.t > 0.35 + wash.sips * 1.2) { wash.sips++; hooks.noise('sip'); if (wash.sips === 3) hooks.water(); }
     const t = wash.t, run = soft(t / 0.25) * (1 - soft((t - WASH + 0.7) / 0.25)), left = 1 - soft((t - WASH + 0.5) / 0.5), time = calm ? 0.4 : t;
     tap.visible = t > 0;
     jet.scale.set(run * (1 + (calm ? 0 : 0.14 * Math.sin(t * 39))), Math.max(0.01, soft(t / 0.16)), run); core.scale.copy(jet.scale); core.position.x = calm ? 0 : Math.sin(t * 27) * 0.002;
@@ -220,11 +223,18 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
     get still() { return sit.on || peek > 0 || !!glide || !!pee.at || wash.t >= 0; },
     get pig() { return pig.since; },
     get rinsing() { return wash.t; },
+    /** Penché sur le lavabo, du premier mouvement au dernier. */
+    get drinking() { return wash.drink; },
     get gulping() { return wash.drink && wash.t > 0.9; },
     get pouring() { return pee.at ? pee.t : -1; },
     get state() { return { level, dirty, letters, cared, relieved, locked: !!door.bolt }; },
-    /** Enfermé : la porte ne propose « Open » qu'une fois la chasse tirée. */
-    shut: (d: Door, me: Body) => d === door && inside(seat, me) && !door.goal && (!relieved || door.open > 0),
+    /** Dans cette cabine, la porte se referme toute seule : pas de « Close » tant qu'elle ne l'a pas fait. */
+    shut: (d: Door, me: Body) => d === door && inside(seat, me) && (trap === 'set' || trap === 'shutting'),
+    /** Enfermé : la porte dit « Locked ». */
+    holds: (d: Door) => d === door && !!door.bolt,
+    /** Elle claque, et le verrou tombe un instant après. */
+    hurried: (d: Door) => d === door && trap === 'shutting',
+    banged: (d: Door, me: Body) => { if (d !== door || trap !== 'shutting') return; hooks.noise('slam'); if (!inside(seat, me)) { trap = 'set'; return; } trap = 'shut'; door.bolt = true; click = 0.32; },
     /** Ce qu'on peut faire d'ici. */
     spots: (me: Body): Spot[] => {
       if (glide || pee.at || peek > 0 || wash.t >= 0) return [];
@@ -240,7 +250,6 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
         } });
       }
       if (inside(seat, me)) {
-        if (!door.open && !door.goal && !door.bolt && !relieved) found.push({ word: 'lock', x: door.x, z: door.mid, act: () => { hooks.noise('lock'); door.bolt = true; } });
         if (door.bolt && !sit.wiped) found.push({ word: 'sit', x: seat.back + seat.out * 0.3, z: seat.mid, act: () => { sit.on = true; go(me, { ...chair, turn: (seat.out * Math.PI) / 2, tilt: -0.06 }, 0.58); } });
       }
       for (const u of stalls) if (u.out > 0 && u.shy && (me.x - u.front) * u.out < 0 && (me.x - u.x) * u.out > 0 && me.z > u.z0 && me.z < u.z1) found.push({ word: 'pee', x: u.x - u.out * 0.1, z: u.z, act: () => {
@@ -256,10 +265,14 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
       return found;
     },
     /** La chasse tirée après s'être essuyé termine la deuxième tâche. */
-    flushed: (which: Bowl) => { if (which === bowl && sit.wiped && !relieved) { relieved = true; door.bolt = false; bowl.shy = bowl.taken = true; rising = 0; } },
+    flushed: (which: Bowl) => { if (which === bowl && sit.wiped && !relieved) { relieved = true; bowl.shy = bowl.taken = true; rising = 0; } },
     /** `moving` : on essaie de marcher. `free` : on est dans la pièce, sans rien lire. */
     live: (dt: number, me: Body, moving: boolean, free: boolean, calm: boolean) => {
       hold -= dt; sit.rest -= dt;
+      // --- Entré pour de bon, hors du passage de la porte : elle claque. Ressorti à temps, elle n'enferme personne ---
+      if (trap === 'set' && door.open > 0 && inside(seat, me) && Math.abs(me.x - door.x) > 0.42) { trap = 'shutting'; door.goal = 0; }
+      else if (trap === 'shutting' && !inside(seat, me)) trap = 'set';
+      if (click >= 0) { click -= dt; if (click < 0) hooks.noise('lock'); }
       for (const list of Object.values(falls)) for (const f of list) {
         const end = f.down ? f.wait + f.last : 0;
         if (f.t === end) continue;
@@ -285,7 +298,10 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
         if (glide.t >= 1) { const { then } = glide; glide = undefined; then?.(); }
       } else if (sit.on && moving) rise(me, me.turn);
       else if (pee.at && moving) done();
-      else if (peek > 0) { peek = moving || Math.sin(me.turn) * -seat.out < 0.8 ? 0 : peek - dt; if (peek <= 0) go(me, { ...foot, turn: me.turn, tilt: Math.max(-0.5, me.tilt) }, 0); }
+      else if (peek > 0) { // on ne regarde que lui ; puis le verrou se rouvre
+        peek -= dt; Object.assign(me, { x: view.x, z: view.z, tilt: view.tilt, turn: aimed });
+        if (peek <= 0) { trap = 'open'; door.bolt = false; hooks.noise('lock'); go(me, { ...view, tilt: -0.6 }, 0); }
+      }
       else if (moving) dry(me);
       rinse(dt, me, calm);
       pour(dt, me, calm);
@@ -293,12 +309,9 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
       if (sit.plop >= 0) { sit.plop += dt; if (sit.plop > 0.9) { sit.plop = -1; sit.rest = 0.7; hooks.noise('plop'); bowl.stain!(1); } }
       if (rising >= 0 && pig.since < 0) {
         rising += dt;
-        if (rising > 5.2) {
-          pig.come(); hooks.noise('plop');
-          if (free && !moving && !glide && inside(seat, me)) { // le bruit fait se pencher ; bouger redresse
-            const [x, z] = [bowl.x + seat.out * 0.66, seat.mid];
-            peek = 4.5; go(me, { x, z, turn: (-seat.out * Math.PI) / 2, tilt: -0.5 }, 0.6);
-          }
+        if (rising > CLEAR && free && !glide) { // d'où qu'on regarde, la vue se tourne vers lui
+          pig.come(); hooks.noise('plop'); dry(me); done();
+          peek = LOOK; go(me, { ...view }, 0.68); aimed = glide!.to.turn;
         }
       }
       pig.live(dt, me, calm);

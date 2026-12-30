@@ -5,7 +5,7 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import type { Altar } from './room-altar';
-import type { Visit } from './room-visit';
+import type { Ash, Visit } from './room-visit';
 import type { Butler } from './room-butler';
 import type { Laser } from './room-laser';
 import { buildSmoke } from './room-smoke';
@@ -17,7 +17,7 @@ import { type HeldPhone, type PhoneWords, buildPhone } from './room-phone';
 import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
 import { BLOCK, CLUB, EYE, NOTE, NOTICE, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { phone?: { video: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; words: { open: string; close: string; locked: string; disturb: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
+interface Config { phone?: { video: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { smoke: string; key: string }; words: { open: string; close: string; locked: string; disturb: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
@@ -26,8 +26,15 @@ const REACH = 1.35; // à cette distance, on peut toucher une porte
 const SWING = 0.9; // secondes pour ouvrir ou fermer
 const DAZE = 30; // secondes de vue trouble, une fois le téléphone reposé
 const FADE = 10; // dernières secondes : néons et son baissent
+const LINE = 10; // secondes qu'une ligne prend sur la visite ; un verre d'eau les rend
+const HAZE = [0, 0.8, 1.05, 1.3]; // une, deux, trois lignes : la vue se trouble un peu plus, jamais au-delà
+/** Ce qui passe d'une visite à la suivante quand on recommence : le son déjà autorisé par le visiteur, pour l'iPhone. */
+interface Kept { sound: AudioContext; limit: AudioNode; voices: { audio: HTMLAudioElement; gain: GainNode; side: StereoPannerNode }[]; rush?: AudioBuffer; barking?: AudioBuffer }
+/** Les mégots tombés, d'une visite à l'autre. Partir pour de bon les efface. */
+let ash: Ash[] = [];
 
-function enter(root: HTMLElement) {
+function enter(root: HTMLElement, kept?: Kept) {
+  const fresh = root.cloneNode(true) as HTMLElement; // la page d'avant, pour pouvoir recommencer
   const config: Config = JSON.parse(root.dataset.room!);
   const $ = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!;
   const stop = new AbortController(), { signal } = stop;
@@ -41,7 +48,10 @@ function enter(root: HTMLElement) {
 
   // --- Les menus : le curseur suit la souris, le doigt et les flèches ---
   const pick = (all: HTMLButtonElement[], which: HTMLButtonElement) => { for (const b of all) b.classList.toggle('on', b === which); };
-  const other = (all: HTMLButtonElement[]) => all.find((b) => b !== document.activeElement && !b.disabled && !b.hidden)?.focus({ preventScroll: true });
+  const other = (all: HTMLButtonElement[], e: KeyboardEvent) => {
+    const free = all.filter((b) => !b.disabled && !b.hidden), at = free.indexOf(document.activeElement as HTMLButtonElement), by = ['ArrowUp', 'KeyW'].includes(e.code) ? -1 : 1;
+    free[at < 0 ? 0 : (at + by + free.length) % free.length]?.focus({ preventScroll: true });
+  };
 
   // --- Partir ---
   const back = () => {
@@ -49,26 +59,31 @@ function enter(root: HTMLElement) {
     const known = (history.state as { index?: number } | null)?.index;
     if (known) history.back(); else void navigate(config.back, { history: 'replace' });
   };
-  const vanish = (wait: number) => {
+  const vanish = (wait: number, then = back) => {
     if (over) return;
     over = true; playing = false;
     document.exitPointerLock?.();
     black.classList.add('on'); black.style.transitionDuration = `${wait}ms`;
     master?.gain.setTargetAtTime(0, sound!.currentTime, wait / 5000);
-    setTimeout(back, wait);
+    setTimeout(then, wait);
   };
   root.querySelector('[data-no]')!.addEventListener('click', back, { signal });
-  leave.addEventListener('click', () => vanish(500), { signal });
+  leave.addEventListener('click', () => { leave.blur(); if (playing && !reading && !passing) wonder(); }, { signal });
 
   // --- Son : quatre lecteurs au fil de l'eau, chacun son volume et son côté ---
-  let sound: AudioContext | undefined, master: GainNode | undefined;
-  const voices: { audio: HTMLAudioElement; gain: GainNode; side: StereoPannerNode }[] = [];
+  let sound: AudioContext | undefined, master: GainNode | undefined, limit: AudioNode | undefined, handed = false;
+  const voices: Kept['voices'] = [];
   const listen = () => {
     const session = (navigator as { audioSession?: { type: string } }).audioSession;
     if (session) session.type = 'playback'; // iPhone : le son ne dépend pas du bouton silencieux
-    sound = new AudioContext(); master = sound.createGain(); master.gain.value = 0; 
+    sound = kept?.sound ?? new AudioContext(); master = sound.createGain(); master.gain.value = 0;
+    if (kept) { // on recommence : les mêmes pistes, depuis le début
+      ({ limit, rush, barking } = kept); master.connect(limit); master.gain.setTargetAtTime(1, sound.currentTime, 0.7);
+      kept.voices.forEach((v, i) => { v.side.connect(master!); v.gain.gain.cancelScheduledValues(0); v.gain.gain.value = 0; v.audio.currentTime = 0; voices[i] = v; });
+      void sound.resume(); return sing();
+    }
     // quatre pistes fortes au même moment ne doivent pas saturer ; le dernier volume annule celui que le limiteur ajoute
-    const limit = new DynamicsCompressorNode(sound, { threshold: -3, knee: 0, ratio: 20, attack: 0.003, release: 0.25 });
+    limit = new DynamicsCompressorNode(sound, { threshold: -3, knee: 0, ratio: 20, attack: 0.003, release: 0.25 });
     master.connect(limit).connect(new GainNode(sound, { gain: 0.82 })).connect(sound.destination);
     master.gain.setTargetAtTime(1, sound.currentTime, 0.7);
     config.tracks.forEach((src, i) => {
@@ -108,7 +123,7 @@ function enter(root: HTMLElement) {
   };
   /** Des coups sur une porte verrouillée : [quand, force]. Le son est fabriqué ici : un bois creux, frappé du doigt. `near` : de notre côté, plus sec et plus clair. */
   const knock = (door: Door, hits: [number, number][], near = false) => {
-    if (!sound || !master) return;
+    if (!sound || !master) return () => {};
     const rate = sound.sampleRate, buffer = sound.createBuffer(1, rate * (hits[hits.length - 1][0] + 0.72), rate), data = buffer.getChannelData(0), [low, high, dry, skin] = near ? [152, 410, 38, 0.42] : [128, 331, 26, 0.3];
     for (const [at, force] of hits) for (let i = 0; i < rate * 0.3; i++) {
       const t = i / rate, thud = Math.sin(2 * Math.PI * (low * t + 1.1 * (1 - Math.exp(-t * 70)))) * Math.exp(-t * dry) + 0.45 * Math.sin(2 * Math.PI * high * t) * Math.exp(-t * 48) + skin * (Math.random() * 2 - 1) * Math.exp(-t * 320);
@@ -117,6 +132,7 @@ function enter(root: HTMLElement) {
     const source = sound.createBufferSource(), side = sound.createStereoPanner(), [dx, dz] = [door.x - me.x, door.mid - me.z];
     source.buffer = buffer; side.pan.value = Math.sin(Math.atan2(dx, dz) - me.turn) * 0.6;
     source.connect(side).connect(master); source.start();
+    return () => source.stop();
   };
   /** La porte qu'on force : à peine un appui sourd et un frottement de bois, très bas. Fabriqué ici aussi. */
   const nudge = (tight: number) => {
@@ -249,11 +265,11 @@ function enter(root: HTMLElement) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, visit, laser, butler } = room); if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { daze = DAZE; } }); if (laser) laser.noise = noise;
-    if (visit) Object.assign(visit, { noise, read, knock: (door: Door) => knock(door, [[0, 0.8], [0.47, 0.68], [0.98, 1]]) });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, visit, laser, butler } = room); if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); } }); if (laser) Object.assign(laser, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
+    if (visit) Object.assign(visit, { noise, read, knock: (door: Door, hits: [number, number][] = [[0, 0.8], [0.47, 0.68], [0.98, 1]]) => knock(door, hits) }); visit?.litter(ash);
     if (finale) Object.assign(finale, { noise, flush: everywhere });
-    void buildDog(SPOT.close, 4.95).then(async (d) => { await renderer.compileAsync(d.night, eye); dog = d; finale!.ready = true; }).catch(() => {}); // sans lui, la fin saute ce passage
-    if (tasks) Object.assign(tasks.hooks, { noise, flush: everywhere, dizzy: () => daze > 1, candles: () => altar?.lit === 0, phone: () => !!hand?.open }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; if (phone) phone.landed = () => noise('tap'); scene.add(room.group); });
+    void buildDog(SPOT.close, 4.95).then(async (d) => { if (signal.aborted) return; await renderer.compileAsync(d.night, eye); dog = d; finale!.ready = true; }).catch(() => {}); // sans lui, la fin saute ce passage
+    if (tasks) Object.assign(tasks.hooks, { noise, flush: everywhere, dizzy: () => (level > 0 && daze > 1) || lost.length > 0, water, candles: () => altar?.lit === 0, phone: () => !!hand?.open }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; if (phone) phone.landed = () => noise('tap'); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
   const keys = new Set<string>(), KEYS = { ahead: ['KeyW', 'ArrowUp'], behind: ['KeyS', 'ArrowDown'], west: ['KeyA'], east: ['KeyD'], turnWest: ['ArrowLeft'], turnEast: ['ArrowRight'] };
@@ -261,7 +277,7 @@ function enter(root: HTMLElement) {
   addEventListener('keydown', (e) => {
     if (asking) { // les flèches changent de choix, Échap fait rester
       if (e.key === 'Escape') { e.preventDefault(); remain(); }
-      else if (['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(e.code)) { e.preventDefault(); if (!e.repeat) other(ways); }
+      else if (['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(e.code)) { e.preventDefault(); if (!e.repeat) other(ways, e); }
       return;
     }
     if (hand?.held) { // les chiffres font le code, Échap repose le téléphone
@@ -273,7 +289,7 @@ function enter(root: HTMLElement) {
       if (e.key === 'Escape' || (!e.repeat && ['KeyE', 'Enter'].includes(e.code))) { e.preventDefault(); shut(); }
       return;
     }
-    if (e.key === 'Escape') { if (playing) vanish(500); else if (!over) back(); return; }
+    if (e.key === 'Escape') { if (playing) { if (!passing && !e.repeat) { e.preventDefault(); wonder(); } } else if (!over && !kept) back(); return; }
     if (!playing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (['KeyE', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) touch(); return; }
     if (Object.values(KEYS).flat().includes(e.code)) { keys.add(e.code); e.preventDefault(); }
@@ -347,12 +363,12 @@ function enter(root: HTMLElement) {
     for (const d of doors) {
       if (d.slam && d.open === d.goal) d.goal = 0; // on la referme de l'intérieur, à chaque fois
       if (!d.turn || d.open === d.goal) continue;
-      const [was, x, z] = [d.open, me.x, me.z], step = (dt / SWING) * (0.35 + 1.3 * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, d.open)))) * (d.slam && !d.goal ? 1.5 : laser?.hurried(d) ? 2.6 : 1);
+      const [was, x, z] = [d.open, me.x, me.z], step = (dt / SWING) * (0.35 + 1.3 * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, d.open)))) * (d.slam && !d.goal ? 1.5 : laser?.hurried(d) || tasks?.hurried(d) ? 2.6 : 1);
       d.open = d.goal > was ? Math.min(d.goal, was + step) : Math.max(d.goal, was - step);
       for (let i = 0; i < 4; i++) { bump(); collide(); }
       if (edge(d).far < BODY - 0.03) { d.open = was; me.x = d.slam ? x + d.out * dt * 2.5 : x; me.z = z; } else d.turn(d.open); // celle-là repousse
       if (d.slam && was && !d.open) noise('slam');
-      if (was && !d.open) laser?.banged(d);
+      if (was && !d.open) { laser?.banged(d); tasks?.banged(d, me); }
     }
   };
 
@@ -382,7 +398,16 @@ function enter(root: HTMLElement) {
   const shut = () => { reading = false; reader.hidden = true; root.classList.remove('reading'); if (open) visit?.closed(me, open); open = ''; };
   /** Le téléphone, une fois la ligne prise. On ne marche plus, le temps continue. */
   const mobile = $('phone');
-  let hand: HeldPhone | undefined, daze = 0;
+  let hand: HeldPhone | undefined;
+  // --- Les lignes : chacune prend dix secondes à la visite et trouble un peu plus la vue ; chaque verre d'eau en défait une ---
+  /** `daze` : ce qu'il reste de vue trouble ; `level` : de 0 à 3 ; `haze` : ce qu'on voit, qui suit doucement ; `lost` : le temps pris par chaque ligne ; `owed` : la ligne du téléphone attend qu'il soit reposé ; `spin` : ce que la montre a encore à défiler. */
+  let daze = 0, level = 0, haze = 0, owed = false, spin = 0; const lost: number[] = [];
+  const tell = (by: number) => {
+    spin = calm ? 0 : spin - by; clock.classList.remove('less', 'more'); void clock.offsetWidth; clock.classList.add(by < 0 ? 'less' : 'more');
+  };
+  const spend = () => { const take = Math.min(LINE, Math.max(0, left - FADE)); if (take < 0.5) return; lost.push(take); left -= take; tell(-take); };
+  const blur = () => { level = Math.min(HAZE.length - 1, level + 1); daze = DAZE; };
+  const water = () => { const back = lost.pop() ?? 0; if (back) { left += back; tell(back); } if (owed) owed = false; else level = Math.max(0, level - 1); if (!level) daze = 0; };
   const pickUp = () => {
     if (!config.phone || !phone) return;
     hand ??= buildPhone({ words: config.phone.words, video: config.phone.video, keys: $('keys'), calm, sound: () => sound, out: () => master, done: () => putDown() });
@@ -390,18 +415,30 @@ function enter(root: HTMLElement) {
     keys.clear(); push.id = gaze.id = -1; push.a = push.b = speed.ahead = speed.east = 0; place();
     document.exitPointerLock?.(); hand.lift();
   };
-  const putDown = () => { daze = DAZE; hand!.drop(); phone!.held = false; mobile.hidden = true; shut(); if (matchMedia('(pointer: fine)').matches) lock(); };
+  const putDown = () => { if (owed) { owed = false; blur(); } hand!.drop(); phone!.held = false; mobile.hidden = true; shut(); if (matchMedia('(pointer: fine)').matches) lock(); };
   $('down').addEventListener('click', putDown, { signal });
-  /** À la porte du club : on demande avant de laisser partir. On recule d'un pas pendant la question. */
-  const ask = $('ask'), ways = [...ask.querySelectorAll('button')];
-  const wonder = () => {
-    asking = reading = true; ask.hidden = false; root.classList.add('reading');
+  /** Avant de laisser partir, on demande : partir, rester, recommencer. À la porte du club (`atDoor`), on recule d'un pas pendant la question. */
+  const ask = $('ask'), ways = [...ask.querySelectorAll('button')], stayer = ask.querySelector<HTMLButtonElement>('[data-stay]')!;
+  let atDoor = false;
+  const wonder = (door = false) => {
+    atDoor = door; asking = reading = true; ask.hidden = false; root.classList.add('reading');
     keys.clear(); push.id = gaze.id = -1; push.a = push.b = speed.ahead = speed.east = 0; place();
-    document.exitPointerLock?.(); ways[0].focus({ preventScroll: true }); pick(ways, ways[0]);
+    document.exitPointerLock?.(); stayer.focus({ preventScroll: true }); pick(ways, stayer);
   };
   const remain = () => { asking = false; ask.hidden = true; shut(); if (matchMedia('(pointer: fine)').matches) lock(); };
-  ways[0].addEventListener('click', remain, { signal });
-  ways[1].addEventListener('click', () => { asking = false; ask.hidden = true; vanish(700); }, { signal });
+  stayer.addEventListener('click', remain, { signal });
+  ask.querySelector('[data-exit]')!.addEventListener('click', () => { asking = false; ask.hidden = true; vanish(700); }, { signal });
+  /** Recommencer : la page redevient neuve, le son déjà permis reste, et les mégots aussi. */
+  ask.querySelector('[data-again]')!.addEventListener('click', () => {
+    asking = false; ask.hidden = true;
+    vanish(500, () => {
+      if (signal.aborted) return;
+      ash = [...visit?.ash ?? []]; handed = !!sound;
+      for (const { audio, side } of voices.filter(Boolean)) { audio.pause(); side.disconnect(); }
+      master?.disconnect();
+      again(root, fresh, sound && { sound, limit: limit!, voices, rush, barking });
+    });
+  }, { signal });
   reader.addEventListener('click', (e) => {
     if (sheets.some((s) => s.contains(e.target as Node))) return;
     shut();
@@ -412,7 +449,7 @@ function enter(root: HTMLElement) {
   type Thing = { word: keyof Config['words']; door?: Door; bowl?: Bowl; spot?: Spot };
   let facing: Thing | undefined;
   const search = () => {
-    let best = 0.72;
+    let best = 0.72, note = false;
     facing = undefined;
     const aim = (x: number, z: number, found: Thing | undefined, lift = 0) => {
       const [dx, dz] = [x - me.x, z - me.z], far = Math.hypot(dx, dz), ahead = far < 0.05 ? 1 : (dx * Math.sin(me.turn) + dz * Math.cos(me.turn)) / far;
@@ -424,7 +461,7 @@ function enter(root: HTMLElement) {
       if (d.mute && me.x < d.x) aim(d.x, d.mid, undefined, 0.05);
       if (tasks?.shut(d, me) || (!d.turn && !d.taken) || (d.slam && d.open) || d.hush || laser?.holds(d, me)) continue; // une porte verrouillée ne dit rien, sauf s'il y a quelqu'un
       if ((me.x - d.x) * d.out < 0 && (!d.turn || me.z < d.z0 || me.z > d.z1)) continue; // pas à travers les cloisons
-      const found = { word: d.later ? 'later' : d.taken ? 'disturb' : d.wait ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
+      const found = { word: tasks?.holds(d) ? 'locked' : d.later ? 'later' : d.taken ? 'disturb' : d.wait ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
       aim(d.x, d.mid, found);
       if (d.turn) aim(d.x + (d.out * Math.sin(a) * d.width) / 2, d.z + (d.along * Math.cos(a) * d.width) / 2, found);
     }
@@ -432,24 +469,29 @@ function enter(root: HTMLElement) {
     if (!away && phone && !phone.gone && within(phone)) aim(phone.x, phone.z, { word: 'take' });
     if (!away && config.phone && phone?.free && !phone.held && !phone.grip && within(phone)) aim(phone.x, phone.z, { word: 'pick' }, 0.1);
     if (!away && me.z < NOTICE.z) aim(NOTICE.x, NOTICE.z, { word: 'read' });
-    if (!away && me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' });
+    if (!away && me.x < BLOCK.left && me.z < NOTE.z) { // regardé bien en face, il passe devant la porte au portrait et le majordome
+      const at = me.x + Math.tan(me.turn) * (NOTE.z - me.z), faced = Math.cos(me.turn) > 0.2 && Math.abs(at - NOTE.x) < NOTE.width / 2 + 0.07;
+      note = faced;
+    }
     if (!away && tasks) for (const spot of [...tasks.spots(me), ...(altar?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15); // une tâche passe devant la porte où elle se trouve
     if (!away) for (const spot of [...(drink?.spots(me) ?? []), ...(visit?.spots(me) ?? []), ...(laser?.spots(me) ?? []), ...(butler?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
+    if (!away && me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' }, note ? 0.4 : 0);
     if (tasks?.still || altar?.busy) facing = (facing as Thing | undefined)?.spot ? facing : undefined;
     if (drink?.busy || finale?.busy || visit?.still || visit?.busy || laser?.busy || butler?.busy) facing = undefined;
     const now = facing as Thing | undefined, word = now ? config.words[now.word] : '';
     act.classList.toggle('on', !!word);
     if (word && act.textContent !== word) { act.textContent = word; act.classList.toggle('dim', now!.word === 'locked'); }
   };
+  const refuse = () => { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no'); };
   const touch = () => {
     if (!playing || reading || passing || !facing) return;
     if (['force', 'again', 'harder', 'almost'].includes(facing.word)) return force();
     if (facing.spot) facing.spot.act();
     else if (facing.word === 'flush') { pull(facing.bowl!); tasks?.flushed(facing.bowl!); }
-    else if (facing.word === 'take') phone!.gone = true;
+    else if (facing.word === 'take') { phone!.gone = true; owed = true; spend(); }
     else if (facing.word === 'pick') pickUp();
     else if (facing.word === 'read' || facing.word === 'note') read(facing.word);
-    else if (facing.word === 'later') { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no'); noise('rattle'); }
+    else if (facing.word === 'later' || tasks?.holds(facing.door!)) { refuse(); noise('rattle'); }
     else if (facing.door?.turn && !facing.door.taken) facing.door.goal = facing.door.goal > (facing.door.flat ? 0.5 : 0) ? 0 : facing.door.slam ? 3 / 4 : 1; // celle du baiser ne s'ouvre qu'aux trois quarts
     else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
       knock(facing.door!, [[0, 0.5 + Math.random() * 0.08]], true); visit?.knocked(me); // on toque
@@ -523,7 +565,7 @@ function enter(root: HTMLElement) {
     me.step += gone;
     // passer une porte vers l'extérieur, c'est partir
     const outward = c * speed.ahead - s * speed.east;
-    if (!away && Math.abs(me.x - CLUB.x) < CLUB.width / 2 && outward < -0.3 && me.z < BODY + 0.05) wonder();
+    if (!away && Math.abs(me.x - CLUB.x) < CLUB.width / 2 && outward < -0.3 && me.z < BODY + 0.05) wonder(true);
     if (gone > 0.004) hint.classList.add('off');
   };
 
@@ -547,11 +589,13 @@ function enter(root: HTMLElement) {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
     if (!playing || document.hidden) return 0;
-    if (!away && !passing && !finale?.busy && !visit?.still) left -= dt; // les cinq minutes attendent pendant la visite
+    if (!away && !passing && !finale?.busy && !visit?.still && !tasks?.drinking) left -= dt; // les cinq minutes attendent pendant la visite, et pendant qu'on boit
     if (away && !passing) { stay -= dt; if (stay <= 0) pass(); }
-    if (finale?.busy) daze = Math.min(daze, 10) * Math.exp(-dt * 6); // on y voit clair d'un coup
-    else if (!hand?.held) daze = tasks?.gulping ? Math.max(0, Math.min(daze, 10) - dt * 3.6) : Math.max(0, daze - dt); // boire au lavabo éclaircit la vue
-    const s = Math.max(0, Math.ceil(away ? stay : left)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (finale?.busy) { daze = level = 0; owed = false; } // on y voit clair d'un coup
+    else if (!hand?.held && daze > 0) { daze = Math.max(0, daze - dt); if (!daze) level = 0; }
+    haze += (HAZE[level] * Math.min(1, daze / 10) - haze) * (1 - Math.exp(-dt * (finale?.busy ? 6 : 1.4))); // jamais de saut : elle glisse d'un niveau à l'autre
+    spin = Math.sign(spin) * Math.max(0, Math.abs(spin) - dt * Math.max(4, Math.abs(spin) * 3));
+    const s = Math.max(0, Math.ceil(away ? stay : left + spin)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (clock.textContent !== text) clock.textContent = text;
     const rest = away ? beyond!.dusk(age()) : Math.max(0, Math.min(1, left / FADE));
     print.uniforms.light.value = (rest * glow * (away ? 1 : (finale?.dim ?? 1) * (visit?.light ?? 1) * (laser?.light ?? 1))) ** 1.6;
@@ -570,7 +614,7 @@ function enter(root: HTMLElement) {
   let frame = 0;
   const smoke = buildSmoke(); smoke.noise = (what, loud) => noise(what, loud); void ready.then(() => { if (visit) { visit.smoke = smoke.begin; visit.lit = () => smoke.on; smoke.fallen = visit.fallen; visit.clear = (x, z) => clear(me, { x, z }, 0.05); // ni dans un mur, ni de l'autre côté d'une cloison ou d'une porte fermée
   } });
-  const tip = $('tip'); let told = -1; // « A cigarette could help... » : quelques secondes après l'alarme, si on ne fume pas déjà
+  const tip = $('tip'); let told = -1, hinted: 'smoke' | 'key' = 'smoke'; // « A cigarette could help... », quelques secondes après l'alarme, si on ne fume pas déjà ; ou qu'il faut une clé, quand on essaie la porte au portrait
   let glow = 0.4; // la pénombre de l'écran titre, puis la lumière monte
   const opened = performance.now();
   const draw = () => {
@@ -585,7 +629,7 @@ function enter(root: HTMLElement) {
       glow = Math.min(1, glow + dt * 0.6);
       const step = Math.min(dt, 0.1), moving = Math.hypot(push.a, push.b) > 0.35 || Object.values(KEYS).slice(0, 4).some(held) || held(['ArrowUp', 'ArrowDown']) > 0;
       if (!away) tasks?.live(step, me, moving, !reading && !passing, calm);
-      if (asking) me.z += (BODY + 0.4 - me.z) * (1 - Math.exp(-step * 4));
+      if (asking) { if (atDoor) me.z += (BODY + 0.4 - me.z) * (1 - Math.exp(-step * 4)); }
       else if (!passing && !tasks?.still && !altar?.still && !drink?.busy && !finale?.busy && !visit?.still && !visit?.busy && !laser?.busy && !butler?.busy) walk(step);
       if (visit && !away && !passing) { if (visit.still) speed.ahead = speed.east = 0; visit.live(performance.now() / 1000, step, me, !reading, calm); }
       if (laser && !away && !passing && !finale?.busy) { if (laser.busy) speed.ahead = speed.east = 0; laser.live(step, me, EYE, smoke.haze, calm); }
@@ -603,10 +647,10 @@ function enter(root: HTMLElement) {
     print.uniforms.red.value = away || finale?.busy ? 0 : laser?.red ?? 0;
     mirror.visible = me.z < BLOCK.from;
     print.uniforms.steps.value = away ? 46 : 22; // plus de nuances dans le noir
-    { // elle vient en une seconde et demie, et se dissipe sur les dix dernières
-      const now = performance.now() / 1000, haze = away || hand?.held ? 0 : Math.min(1, (DAZE - daze) / 1.5, daze / 10) * (calm ? 0.7 : 0.85 + 0.15 * Math.sin(now * 0.9));
-      print.uniforms.haze.value = haze; print.uniforms.time.value = calm ? -1 : now % 3600; print.uniforms.dot.value.set(1 / small.width, 1 / small.height);
-      print.uniforms.drift.value.set(calm ? 0 : Math.sin(now * 0.55) * 3 * haze, calm ? 0 : Math.sin(now * 0.37 + 1) * 1.1 * haze);
+    { // la vue trouble
+      const now = performance.now() / 1000, seen = away || hand?.held || haze < 0.004 ? 0 : haze * (calm ? 0.7 : 0.88 + 0.12 * Math.sin(now * 0.9));
+      print.uniforms.haze.value = seen; print.uniforms.time.value = calm ? -1 : now % 3600; print.uniforms.dot.value.set(1 / small.width, 1 / small.height);
+      print.uniforms.drift.value.set(calm ? 0 : Math.sin(now * 0.55) * 3 * seen, calm ? 0 : Math.sin(now * 0.37 + 1) * 1.1 * seen);
     }
     const broad = (innerWidth > innerHeight ? 68 : 84) + (away ? 0 : (finale?.wide ?? 0) - (visit?.tight ?? 0)); if (eye.fov !== broad) { eye.fov = broad; eye.updateProjectionMatrix(); }
     if (finale) { fog.near = finale.near - 0.7; fog.far = finale.near + 0.5; }
@@ -618,43 +662,48 @@ function enter(root: HTMLElement) {
       renderer.autoClear = true;
     }
     hand?.live(Math.min(dt, 0.1), phone!.grip >= 1); hand?.render(renderer, small.width, small.height);
-if (laser?.rung) told = smoke.on ? -1 : 0; else if (told >= 0 && !reading) told = smoke.on || !laser?.armed || told > 7 ? -1 : told + dt;
+      if (laser?.rung) { told = smoke.on ? -1 : 0; hinted = 'smoke'; } else if (told >= 0 && !reading) told = (hinted === 'smoke' && smoke.on) || !laser?.armed || told > 7 ? -1 : told + dt;
+      if (told > 0) { const text = config.hints[hinted]; if (tip.textContent !== text) tip.textContent = text; }
       tip.classList.toggle('off', !(told > 0.3 && told < 6.5) || !!finale?.busy || away); if (told > 0) hint.classList.add('off');
       smoke.live(Math.min(dt, 0.1), me, small.width / small.height, eye.fov, reading || !!finale?.busy || !!visit?.still || !!altar?.busy || away, !!drink?.busy || !!hand?.held || !!tasks?.gulping, away ? 0.8 : (visit?.light ?? 1) * (1 - 0.85 * (finale?.dark ?? 0)), calm); smoke.render(renderer, flat);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
   };
 
   const yes = root.querySelector<HTMLButtonElement>('[data-yes]')!;
-  yes.addEventListener('click', () => {
+  const begin = () => {
     if (playing || over) return;
     listen(); hear(true);
-    gate.inert = true; gate.classList.add('gone'); setTimeout(() => { gate.hidden = true; }, 650);
+    gate.inert = true; if (kept) gate.hidden = true; else { gate.classList.add('gone'); setTimeout(() => { gate.hidden = true; }, 650); }
     for (const el of [clock, leave, hint, tip, act, items]) el.hidden = false;
     pad.hidden = !matchMedia('(any-pointer: coarse)').matches;
     if (matchMedia('(pointer: fine)').matches) lock();
     last = performance.now(); playing = true;
-  }, { signal });
+  };
+  yes.addEventListener('click', begin, { signal });
   const choices = [yes, root.querySelector<HTMLButtonElement>('[data-no]')!];
+  if (kept) { gate.hidden = true; black.style.transitionDuration = '0ms'; black.classList.add('on'); }
   for (const all of [choices, ways]) for (const b of all) { b.addEventListener('focus', () => pick(all, b), { signal }); b.addEventListener('pointerenter', () => { if (!b.disabled) b.focus({ preventScroll: true }); }, { signal }); }
   gate.addEventListener('keydown', (e) => {
     if (!['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(e.code)) return;
-    e.preventDefault(); other(choices);
+    e.preventDefault(); other(choices, e);
   }, { signal });
-  void ready.then(() => { if (signal.aborted) return; yes.disabled = false; yes.focus({ preventScroll: true }); pick(choices, yes); draw(); });
+  void ready.then(() => { if (signal.aborted) return; if (kept) { begin(); draw(); requestAnimationFrame(() => { void black.offsetWidth; black.style.transitionDuration = '900ms'; black.classList.remove('on'); }); return; } yes.disabled = false; yes.focus({ preventScroll: true }); pick(choices, yes); draw(); });
 
   signal.addEventListener('abort', () => {
     cancelAnimationFrame(frame); clearInterval(guard);
     document.exitPointerLock?.();
-    for (const { audio } of [...voices.filter(Boolean), ...(trailer ? [trailer] : [])]) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    for (const { audio } of [...(handed ? [] : voices.filter(Boolean)), ...(trailer ? [trailer] : [])]) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
     hand?.close();
-    void sound?.close();
+    if (!handed) void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; }, get hand() { return hand; }, get phone() { return phone; }, get visit() { return visit; }, get laser() { return laser; }, get butler() { return butler; }, clear, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get visit() { return visit; }, get laser() { return laser; }, get butler() { return butler; }, clear, facing: () => facing?.word, away: () => away, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 
 let current: AbortController | undefined;
-const start = () => { current?.abort(); const root = document.querySelector<HTMLElement>('[data-room]'); current = root ? enter(root) : undefined; };
+/** Recommencer sans quitter la page : une salle neuve à la place de l'autre. */
+const again = (root: HTMLElement, fresh: HTMLElement, kept?: Kept) => { current?.abort(); root.replaceWith(fresh); current = enter(fresh, kept ?? undefined); };
+const start = () => { current?.abort(); ash = []; const root = document.querySelector<HTMLElement>('[data-room]'); current = root ? enter(root) : undefined; };
 document.addEventListener('astro:page-load', start);
 document.addEventListener('astro:before-swap', () => { current?.abort(); current = undefined; });

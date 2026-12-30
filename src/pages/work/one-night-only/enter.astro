@@ -19,7 +19,7 @@ const items = [
 ];
 ---
 <Base title="One Night Only" noindex bare>
-  <div class="rest room" data-room={JSON.stringify({ tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, words: room.words, phone: clip && { video: clip, words: room.phone }, error: room.error })}>
+  <div class="rest room" data-room={JSON.stringify({ tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, words: room.words, hints: { smoke: room.smoking, key: room.key }, phone: clip && { video: clip, words: room.phone }, error: room.error })}>
     <h1 class="sr">One Night Only</h1>
     <canvas role="img" aria-label={room.alt}></canvas>
     <section class="room-reader" data-reader role="dialog" hidden>
@@ -65,8 +65,9 @@ const items = [
     <section class="room-ask" data-ask role="dialog" aria-modal="true" aria-label={room.exit.text} hidden>
       <p>{room.exit.text}</p>
       <div class="room-menu">
-        <button type="button" data-stay>{room.exit.no}</button>
         <button type="button" data-exit>{room.exit.yes}</button>
+        <button type="button" data-stay>{room.exit.no}</button>
+        <button type="button" data-again>{room.exit.again}</button>
       </div>
     </section>
     <div class="room-black" data-black></div>
@@ -86,6 +87,11 @@ const items = [
   .room canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; }
   .room-clock, .room-hint, .room-leave { position: absolute; margin: 0; color: #eef2e6; text-shadow: 2px 2px 0 #0b1f15; }
   .room-clock { left: 0; right: 0; top: calc(14px + env(safe-area-inset-top)); text-align: center; font-size: 30px; pointer-events: none; opacity: 0.85; }
+  /* Une ligne prend du temps, l'eau en rend. */
+  .room-clock.less { animation: room-less 1.8s; }
+  .room-clock.more { animation: room-more 1.8s; }
+  @keyframes room-less { 0%, 55% { color: #ff5a45; opacity: 1; } }
+  @keyframes room-more { 0%, 55% { color: #8fe08a; opacity: 1; } }
   .room-items { position: absolute; left: 0; right: 0; top: calc(56px + env(safe-area-inset-top)); display: flex; justify-content: center; align-items: flex-end; gap: 14px; color: #eef2e6; pointer-events: none; opacity: 0; transition: opacity 1.4s; }
   .room-items.on { opacity: 0.85; }
   .room-items svg { opacity: 0.22; filter: drop-shadow(2px 2px 0 #0b1f15); transition: opacity 0.9s; }
@@ -181,7 +187,7 @@ const items = [
   .room-phone div button { outline: 0; }
   .room-phone div button:is(:focus-visible, :active) { background: rgb(238 242 230 / 0.12); }
   @media (hover: hover) { .room-phone div button:hover { background: rgb(238 242 230 / 0.12); } }
-  /* À la porte du club : partir ou rester. */
+  /* Partir, rester ou recommencer. */
   .room-ask { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; color: #eef2e6; text-shadow: 2px 2px 0 #0b1f15; background: rgb(14 12 12 / 0.5); animation: room-rise 0.3s both; }
   .room-ask p { max-width: 9em; margin: 0; font-size: clamp(40px, 11vw, 60px); line-height: 0.95; text-align: center; text-wrap: balance; }
   .room-ask .room-menu { margin: 0; }
