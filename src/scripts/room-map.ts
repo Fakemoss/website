@@ -16,6 +16,8 @@ export const AISLE = { left: 0, right: 2, from: 3.6, to: 8.4, urinals: 5 };
 export const BLOCK = { left: 2, right: 3.7, from: 3.6, to: 8.4, cabins: 5, free: [0, 2, 4], open: [0], flush: 0, guest: 4, feet: -1, acab: -1, sit: -1 };
 /** Longue rangée de droite, mêmes réglages. */
 export const ROW = { left: 6.2, right: 7.8, from: 2, to: 9.6, cabins: 8, free: [1, 2, 3, 4, 5, 6, 7], open: [2, 7], flush: -1, guest: -1, feet: 3, acab: 4, sit: 7, traces: 1, plain: 2, kiss: 5, visit: 6 };
+/** La chambre froide, derrière la porte au portrait. */
+export const COLD = { left: 0.06, right: 2, from: 8.52, to: 11.4, high: 2.38 };
 export const BASIN = { x: 1.55, z: 1.75, radius: 0.62 };
 /** Vers où pointent ses trois robinets. */
 export const TAPS = [1.1, 3.1, 5.2];

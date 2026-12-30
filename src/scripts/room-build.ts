@@ -7,13 +7,14 @@ import { buildKiss } from './room-kiss';
 import { buildVisit } from './room-visit';
 import { buildFinale } from './room-finale';
 import { buildTraces } from './room-traces';
+import { type Butler, buildButler } from './room-butler';
 import { type Laser, PORTRAIT, buildLaser } from './room-laser';
-import { AISLE, BASIN, BLOCK, CLUB, CURTAIN, EYE, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
+import { AISLE, BASIN, BLOCK, CLUB, COLD, CURTAIN, EYE, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
-/** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée ; `ajar` l'entrouvre à la fin des tâches, sauf si elle est occupée (`taken`). `bolt` : le verrou qu'on a mis. `later` : elle ne s'ouvre plus tant que le reste n'est pas fait. `hush` : verrouillée, elle ne dit rien, jusqu'à ce qu'on la débloque. `mute` : plus personne derrière ; devant elle, on ne propose rien, pas même la porte d'à côté. */
-export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean; later?: boolean; slam?: boolean; hush?: boolean; mute?: boolean }
+/** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée ; `ajar` l'entrouvre à la fin des tâches, sauf si elle est occupée (`taken`). `bolt` : le verrou qu'on a mis. `later` : elle ne s'ouvre plus tant que le reste n'est pas fait. `hush` : verrouillée, elle ne dit rien, jusqu'à ce qu'on la débloque. `mute` : plus personne derrière ; devant elle, on ne propose rien, pas même la porte d'à côté. `flat` : celle du fond des urinoirs, fermée le long de x, elle s'ouvre vers +z. */
+export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean; later?: boolean; slam?: boolean; hush?: boolean; mute?: boolean; flat?: boolean }
 /** Le téléphone posé près du papier : `gone` passe à vrai quand on a pris la ligne. `held` : on le prend en main ; `grip` : 0 sur l'étagère, 1 devant les yeux ; `hidden` : l'écran dessiné l'a remplacé.
  *  `view` : la hauteur des yeux, le champ, puis la taille et le décalage de l'écran dessiné, en parts de l'image. `landed` : il vient de se reposer. */
 export interface Phone { grip: number; hidden?: boolean; view?: { eye: number; fov: number; tall: number; low: number }; landed?: () => void; x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean; free?: boolean; held?: boolean }
@@ -95,9 +96,9 @@ export function buildRoom(image: HTMLImageElement) {
   // --- Sol, plafond, quatre murs ---
   quad('floor', [0, 0, 0], [W, 0, 0], [0, 0, D], [0, 1, 0]);
   quad('ceiling', [0, H, 0], [W, 0, 0], [0, 0, D], [0, -1, 0]);
-  panel('brick', W / 2, 0, 0, 1, W, 0, H); panel('brick', W / 2, D, 0, -1, W, 0, H);
+  panel('brick', W / 2, 0, 0, 1, W, 0, H); panel('brick', (AISLE.right + W) / 2, D, 0, -1, W - AISLE.right, 0, H);
   panel('brick', 0, D / 2, 1, 0, D, 0, H); panel('brick', W, D / 2, -1, 0, D, 0, H);
-  walls.push({ x0: -1, x1: 0, z0: -1, z1: D + 1 }, { x0: W, x1: W + 1, z0: -1, z1: D + 1 }, { x0: -1, x1: W + 1, z0: -1, z1: 0 }, { x0: -1, x1: W + 1, z0: D, z1: D + 1 });
+  walls.push({ x0: -1, x1: 0.05, z0: AISLE.to, z1: COLD.to + 1 }, { x0: -1, x1: BLOCK.right, z0: COLD.to, z1: COLD.to + 1 }, { x0: -1, x1: 0, z0: -1, z1: D + 1 }, { x0: W, x1: W + 1, z0: -1, z1: D + 1 }, { x0: -1, x1: W + 1, z0: -1, z1: 0 }, { x0: AISLE.right, x1: W + 1, z0: D, z1: D + 1 });
   panel('tag', 0.012, 1.42, 1, 0, 2.6, 1.08, 2.42); // le graffiti derrière le lavabo
   quad('drain', [1, 0.004, 3], [0.22, 0, 0], [0, 0, 0.22], [0, 1, 0]);
 
@@ -203,9 +204,9 @@ export function buildRoom(image: HTMLImageElement) {
   { // percé pour la porte
     const [a, b] = [PORTRAIT.x - PORTRAIT.width / 2, PORTRAIT.x + PORTRAIT.width / 2], [n, f] = [AISLE.to, AISLE.to + 0.12], end = AISLE.right + 0.1;
     box('brick', AISLE.left, a, 0, H, n, f, { shade: false }); box('brick', b, end, 0, H, n, f, { shade: false }); box('brick', a, b, PORTRAIT.height, H, n, f, { shade: false });
-    solids.push({ x0: AISLE.left, x1: end, y0: 0, y1: H, z0: n, z1: f }); walls.push({ x0: AISLE.left, x1: end, z0: n, z1: f });
+    solids.push({ x0: AISLE.left, x1: end, y0: 0, y1: H, z0: n, z1: f }); walls.push({ x0: AISLE.left, x1: a, z0: n, z1: f }, { x0: b, x1: end, z0: n, z1: f });
   }
-  walls.push({ x0: 0, x1: BLOCK.right, z0: AISLE.to, z1: D });
+  walls.push({ x0: AISLE.right, x1: BLOCK.right, z0: AISLE.to, z1: COLD.to }, { x0: COLD.left, x1: COLD.left + 0.33, z0: COLD.from + 1.25, z1: COLD.to }, { x0: COLD.right - 0.42, x1: COLD.right, z0: COLD.from + 0.85, z1: COLD.to }); // le mur, puis l'étagère et les jambons de la chambre froide
   // le mur du fond du couloir, creusé d'une embrasure pour la porte secrète
   {
     const [deep, a, b] = [SECRET.x - 0.55, SECRET.z - SECRET.width / 2, SECRET.z + SECRET.width / 2];
@@ -615,6 +616,7 @@ export function buildRoom(image: HTMLImageElement) {
   if (drink) moves.push((_, dt, me, calm) => drink.live(dt, me, calm));
   const call = feet && visit && buildVisit({ group, light, feet, from: doors.find((d) => d.taken && d.mid === feet!.z)!, place: visit, to: doors.find((d) => d.hush)! });
   const laser: Laser | undefined = guarded && buildLaser({ group, light, place: guarded, door: doors.find((d) => d.mid === guarded!.mid && d.x > BLOCK.right + 1)!, doors, portrait: texture('portrait') });
+  const shut: Wall = { x0: 0, x1: AISLE.right, z0: AISLE.to - 0.01, z1: AISLE.to + 0.1 }, butler: Butler | undefined = laser && buildButler({ group, light, line: texture('line'), door: laser.gateway }); if (laser) { walls.push(shut); laser.opened = () => { walls.splice(walls.indexOf(shut), 1); }; }
   const finale = tasks && buildFinale({ neons, doors });
-  return { group, walls, doors, finale, laser, visit: call, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  return { group, walls, doors, finale, laser, butler, visit: call, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }

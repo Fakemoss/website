@@ -142,6 +142,8 @@ export const buildVisit = ({ group, light, feet, from, place, to }: Kit) => {
     smoke: (() => {}) as (me: Body, unlit?: boolean) => void,
     /** On ne marche plus, le regard est guidé. */
     get still() { return !!view || (t >= 0 && t < TAKE) || (v >= 0 && v < FREE); },
+    /** Quelqu'un vient toquer : il ne doit y avoir personne d'autre. */
+    get alone() { return v >= 0 && !over; },
     /** De combien on se penche. */
     get low() { return low; },
     /** De combien l'image se resserre, en degrés. */
