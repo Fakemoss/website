@@ -485,12 +485,14 @@
     "hint": "Arrows or WASD to walk, mouse to look, click to touch",
     "hintTouch": "Left thumb to walk, right thumb to look. Tap the words.",
     "thirst": "Maybe I should drink water...",
+    "sick": "Uh oh... I'm getting sick",
+    "plug": "Could I plug this somewhere...",
     "taste": "Why does this taste like cum...",
     "peels": { "kiosk": "Kiosk Radio", "suso": "Susobrino", "star": "Star" },
     "key": "There must be a key somewhere...",
     "error": "This device can't open the room.",
     "alt": "Green toilets seen in first person, with urinals, cubicles and four speakers",
-    "words": { "open": "Open", "close": "Close", "locked": "Locked", "help": "Help", "give": "Give", "later": "Not yet. Come back later", "flush": "Flush", "read": "Read", "note": "Open", "take": "Take", "force": "Force", "again": "Again", "harder": "Harder", "almost": "Almost", "kick": "Kick", "unroll": "Unroll", "throw": "Throw", "spray": "Spray", "rip": "Rip", "peel": "Peel", "look": "Look", "sit": "Sit", "up": "Get up", "knock": "Knock", "dry": "Dry", "fill": "Fill", "push": "Push", "wipe": "Wipe", "pee": "Pee", "wash": "Wash", "blow": "Blow", "drink": "Drink", "smoke": "Smoke", "unlock": "Unlock", "turn": "Turn", "pick": "Pick up", "roll": "Roll up", "tidy": "Tidy", "scrub": "Scrub" },
+    "words": { "puke": "Puke", "open": "Open", "close": "Close", "locked": "Locked", "help": "Help", "give": "Give", "later": "Not yet. Come back later", "flush": "Flush", "read": "Read", "note": "Open", "take": "Take", "force": "Force", "again": "Again", "harder": "Harder", "almost": "Almost", "kick": "Kick", "unroll": "Unroll", "throw": "Throw", "spray": "Spray", "rip": "Rip", "peel": "Peel", "look": "Look", "sit": "Sit", "up": "Get up", "knock": "Knock", "dry": "Dry", "fill": "Fill", "plug": "Plug in", "push": "Push", "wipe": "Wipe", "pee": "Pee", "wash": "Wash", "blow": "Blow", "drink": "Drink", "smoke": "Smoke", "unlock": "Unlock", "turn": "Turn", "pick": "Pick up", "roll": "Roll up", "tidy": "Tidy", "scrub": "Scrub" },
     "flyer": "Horst Club, Sat. 14 → Sun. 15 Mar. Music: Aba Shanti-I, Daura, Davy, Elisethere & Pala10, Fake Moss (ambient), Francis99, Gilb’R, Lefto Early Bird’s Sunday Show, Loidis, DJ Marcelle, Sarah Wanita & v midi, Selmz & YAAri, Sixsixsixties, softi, Sookie, Stacks (live), DJ Subaru, Dj wiggles, Zip. Performance: Apolemia w/ Emil Cañita, Pierre Bayet & Carly Rae Heathcote. Kiosk Radio, Asiat Park",
     "note": {
       "title": "U=U",
@@ -518,11 +520,13 @@
       ],
       "note": "(+18)"
     },
+    "quest": "Secret quest",
     "slips": ["Do you have\na tampon?", "Thank you.\nI left something\nfor you 3 toilets\ndown."],
     "phone": { "code": "1312", "hint": "4 digits on a wall", "unlock": "Unlock", "play": "Play", "down": "Put down", "erase": "Delete", "by": "marbares_", "next": "sam.a.gram", "title": "Reconnecting with Nature" },
     "minutes": 5,
     "flush": "One Night Only - Flush.mp3",
     "beyond": "Buried - Trailer.mp3",
+    "drive": "Fake Moss - TMWYW.mp3",
     "tracks": ["One Night Only - Room 1.mp3", "One Night Only - Room 2.mp3", "One Night Only - Room 3 after hello.mp3", "One Night Only - Room 4 clearer.mp3"]
   },
   "warning": {
