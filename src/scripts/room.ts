@@ -526,6 +526,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const within = (t: Bowl | Phone) => (me.x - t.front) * t.out < 0 && (me.x - t.x) * t.out > 0 && me.z > t.z0 && me.z < t.z1;
   type Thing = { word: keyof Config['words']; door?: Door; bowl?: Bowl; spot?: Spot };
   let facing: Thing | undefined;
+  const barred = (d: Door) => !!d.hush && !!d.turn && !d.taken; // celle des cigarettes, jusqu'à la deuxième lettre
   const search = () => {
     let best = 0.72, note = false;
     facing = undefined;
@@ -537,9 +538,9 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (!away) for (const d of doors) {
       if (d.flat) { if (d.turn && !hell?.level) { const a = (d.open * Math.PI) / 2, found = { word: d.goal > 0.5 ? 'close' : 'open', door: d } as const; aim(d.x + d.width / 2, d.z, found); aim(d.x + (Math.cos(a) * d.width) / 2, d.z + (Math.sin(a) * d.width) / 2, found); } continue; }
       if (d.mute && me.x < d.x) aim(d.x, d.mid, undefined, 0.05);
-      if (tasks?.shut(d, me) || (!d.turn && !d.taken) || (d.slam && d.open) || d.hush) continue; // une porte verrouillée ne dit rien
+      if (tasks?.shut(d, me) || (!d.turn && !d.taken) || (d.slam && d.open) || (d.hush && !barred(d))) continue; // une porte verrouillée ne dit rien
       if ((me.x - d.x) * d.out < 0 && (!d.turn || me.z < d.z0 || me.z > d.z1)) continue; // pas à travers les cloisons
-      const found = { word: tasks?.holds(d) ? 'locked' : d.later ? 'later' : d.wait ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
+      const found = { word: tasks?.holds(d) || barred(d) ? 'locked' : d.later ? 'later' : d.wait ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
       aim(d.x, d.mid, found);
       if (d.turn) aim(d.x + (d.out * Math.sin(a) * d.width) / 2, d.z + (d.along * Math.cos(a) * d.width) / 2, found);
     }
@@ -576,7 +577,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     else if (facing.word === 'take') { phone!.gone = true; owed = true; spend(); }
     else if (facing.word === 'pick') pickUp();
     else if (facing.word === 'read' || facing.word === 'look' || facing.word === 'note') read(facing.word);
-    else if (facing.word === 'later' || tasks?.holds(facing.door!)) { refuse(); noise('rattle'); }
+    else if (facing.word === 'later' || tasks?.holds(facing.door!) || (facing.door && barred(facing.door))) { refuse(); noise('rattle'); }
     else if (facing.door?.turn && !facing.door.taken) facing.door.goal = facing.door.goal > (facing.door.flat ? 0.5 : 0) ? 0 : facing.door.slam ? 3 / 4 : 1; // celle du baiser ne s'ouvre qu'aux trois quarts
   };
   act.addEventListener('click', () => { act.blur(); touch(); }, { signal });
