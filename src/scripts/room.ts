@@ -695,12 +695,15 @@ function enter(root: HTMLElement, kept?: Kept) {
   let last = 0;
   /** Où l'on en est de la visite, ramené aux 59 secondes de l'extrait. */
   const age = () => 59 * (1 - Math.max(0, stay) / (trailer?.audio.duration || 60));
-  // --- À gauche : trois objets, un par chose à faire. Rien avant la première ; ils s'effacent après la fin. Sous la montre : ce qu'on a en poche. ---
+  // --- À gauche : trois objets, un par chose à faire. Rien avant la première ; puis ils ne se montrent qu'un moment, à chaque pas (`met` compte : la porte de la personne de dos, ouverte puis refermée). Sous la montre : ce qu'on a en poche. ---
   const items = $('items'), quest = $('quest'), said = quest.querySelector('span')!, drawn = [...quest.querySelectorAll('svg'), ...items.querySelectorAll('svg')], many = items.querySelector('b')!;
-  const tally = () => {
+  let stage = '000', shown = -1.5; // où en est la quête, et combien de temps elle se montre encore
+  const tally = (dt: number) => {
     if (!tasks) return;
     const { seat, candles, phone: opened, met } = tasks.quest, all = [seat, candles, opened], n = all.filter(Boolean).length, rubbers = stock?.pocket.condom ?? 0, carried = [!!keyring?.carried, !!drive?.carried, rubbers > 0];
-    items.classList.toggle('on', carried.some(Boolean) && !away && !reading); quest.classList.toggle('on', (n > 0 || met) && !finale?.over && !away && !reading);
+    items.classList.toggle('on', carried.some(Boolean) && !away && !reading); const now = [seat, candles ? 2 : met, opened].map(Number).join('');
+    if (now !== stage) { stage = now; shown = seat && opened && !candles ? 8 : 5; } else if (!away && !reading && !hand?.held) shown = Math.max(-1.5, shown - dt); // montrée quand elle avance, un peu plus quand il ne reste que les bougies
+    quest.classList.toggle('on', shown > 0 && !finale?.over && !away && !reading && !hand?.held);
     all.forEach((is, i) => drawn[i].classList.toggle('on', is));
     drawn[1].classList.toggle('half', met && !candles); carried.forEach((is, i) => drawn[3 + i]?.classList.toggle('on', is)); const count = rubbers ? `${rubbers}` : ''; if (many.textContent !== count) many.textContent = count; drawn[1].classList.toggle('call', seat && opened && !candles); // commencée ; puis elle appelle
     root.classList.toggle('show', !!finale?.busy && finale.time > 1.2);
@@ -730,7 +733,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (clock.textContent !== text) clock.textContent = text;
     const rest = away ? beyond!.dusk(age()) : Math.max(0, Math.min(1, left / FADE));
     print.uniforms.light.value = (rest * glow * (away ? 1 : (finale?.dim ?? 1) * (favour?.light ?? 1) * bench.light * (calm ? 1 - 0.4 * bench.lid : 1))) ** 1.6;
-    tally();
+    tally(dt);
     if (!away && !passing && left < FADE && mix) mix.fade.gain.setTargetAtTime(rest, sound!.currentTime, 0.1);
     if (left <= 0 && !away && !passing) vanish(700);
     return dt;
@@ -765,6 +768,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       else if (bench.on) { me.turn += (held(KEYS.turnEast) - held(KEYS.turnWest)) * 1.7 * step; speed.ahead = speed.east = 0; }
       if (papers && !away && !passing) { if (papers.still) speed.ahead = speed.east = 0; papers.live(step, me, calm); }
       if (papers?.busy) showing = 0; else if (!reading) showing = Math.max(0, showing - step);
+      if (shown > -1.5) peels.classList.add('under'); else if (!showing) peels.classList.remove('under');
       peels.classList.toggle('on', showing > 0 && !reading && !away && !passing && !finale?.busy);
       if (favour && !away && !passing) { if (favour.still) speed.ahead = speed.east = 0; favour.live(performance.now() / 1000, step, me, calm); }
       if (drive && !away && !passing) drive.live(step, me, EYE, calm);
