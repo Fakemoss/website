@@ -5,6 +5,8 @@ import { GUEST } from './room-guest';
 import { type Place, buildTasks } from './room-tasks';
 import { buildKiss } from './room-kiss';
 import { buildFavour } from './room-favour';
+import { buildBalloon } from './room-balloon';
+import { type Glass, buildClub } from './room-club';
 import { buildFinale } from './room-finale';
 import { buildTraces } from './room-traces';
 import { type Butler, buildButler } from './room-butler';
@@ -120,7 +122,7 @@ export function buildRoom(image: HTMLImageElement) {
   for (const z of [0.6, 1.55, 2.55]) box('plain', 0.18, 0.44, 0, 0.42, z, z + 0.06, { tint: '#2b302a', shade: false });
 
   /** Les verres de bière oubliés : où ils sont posés, et vers où regarde l'étiquette. */
-  const glasses: { at: V; to: [number, number] }[] = [{ at: [3.24, 1.5, 0.09], to: [0.15, 1] }, { at: [0.33, 0.47, 1.05], to: [1, 0.35] }];
+  const glasses: Glass[] = [{ at: [3.24, 1.5, 0.09], to: [0.15, 1] }, { at: [0.33, 0.47, 1.05], to: [1, 0.35] }];
   // --- Lavabo rond en inox et ses savons ---
   const { x: bx, z: bz, radius: R } = BASIN;
   shape('steel', lathe([[0.3, 0], [0.16, 0.12], [0.13, 0.55], [0.3, 0.72], [R, 0.84], [R, 0.93], [R - 0.05, 0.93], [R - 0.12, 0.82], [0.12, 0.76], [0.1, 1.02], [0.17, 1.06], [0.17, 1.12], [0, 1.13]], 16), move(bx, 0, bz), '#ffffff');
@@ -174,7 +176,7 @@ export function buildRoom(image: HTMLImageElement) {
       box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
       const shelf = back + nx * 0.1, turn = plain || kiss || called || stood ? 0 : visited++ % 5;
       if (kiss) walls.push({ x0: Math.min(front, back), x1: Math.max(front, back), z0, z1 }); // il n'y a plus de place
-      if (plain) glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25] }); // une bière oubliée
+      if (plain) glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25], z: [z0, z1] }); // une bière oubliée
       if (turn === 0 && !stood) roll(back + nx * 0.5, 0, z1 - 0.15, 0.5); // tombé par terre
       else if (turn === 1) { roll(shelf, 1.05, z0 + 0.17); phone = { x: back + nx * 0.115, z: mid - 0.015, z0, z1, out: nx, front, gone: false, grip: 0 }; }
       else if (turn === 2) { roll(shelf, 1.05, mid - 0.06); roll(shelf, 1.15, mid - 0.055); } // deux, empilés
@@ -428,16 +430,6 @@ export function buildRoom(image: HTMLImageElement) {
       glints.forEach((m, i) => { const u = (time / 4.5 + i * 0.382) % 1 / 0.2, k = calm || u > 1 ? 0 : Math.sin(Math.PI * u); m.visible = k * shine > 0; m.material.opacity = k * shine * 0.8; m.scale.setScalar(0.5 + k * 0.6); });
     });
   }
-  // Les verres, à moitié pleins : la bière et l'étiquette sont dans l'image, le haut du verre est transparent.
-  for (const { at, to } of glasses) {
-    const tall = 0.18, side = new CylinderGeometry(0.042, 0.033, tall, 10, 1, true).translate(0, tall / 2, 0), uv = side.attributes.uv, whole = new Group();
-    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); // le plan est en miroir, l'étiquette non
-    const [r, g, b] = light([at[0], at[1] + 0.1, at[2]], [to[0], 0, to[1]]), shade = new Color(Math.min(1, 0.3 + r * 0.7), Math.min(1, 0.3 + g * 0.6), Math.min(1, 0.3 + b * 0.6));
-    const foam = new Mesh(new CircleGeometry(0.0365, 10).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: new Color('#f3ecc9').multiply(shade), side: DoubleSide }));
-    foam.position.y = tall * 0.49;
-    whole.add(foam, new Mesh(side, new MeshBasicMaterial({ map: texture('beer'), color: shade, transparent: true, side: DoubleSide, alphaTest: 0.03 })));
-    whole.position.set(...at); whole.rotation.y = Math.atan2(-to[0], -to[1]); group.add(whole);
-  }
   // Le téléphone, le ticket roulé et la ligne. Prise, elle disparaît d'un bout à l'autre.
   if (phone) {
     const p: Phone = phone, whole = new Group(), long = 0.27, y = 1.05, tint = new Color(0.86, 0.96, 0.88);
@@ -623,7 +615,8 @@ export function buildRoom(image: HTMLImageElement) {
   const finale = tasks && buildFinale({ neons, doors });
   const papers = mess && seat && buildPapers({ stall: seat, group, light, poster: texture('poster'), mess, shut: doors.find((d) => d.ajar && d.x > BLOCK.right + 1) });
   const stock = buildDispensers(group, light); moves.push((_, dt, me, calm) => stock.live(dt, me, calm));
+  const club = buildClub(group, light, glasses, texture('beer')), balloon = buildBalloon(group);
   // Le chien l'a traversé : le rideau reste déchiré jusqu'à la fin de la visite.
   const { torn } = buildTorn(light); torn.visible = false; group.add(torn);
-  return { group, torn, stock, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  return { group, torn, stock, club, balloon, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }

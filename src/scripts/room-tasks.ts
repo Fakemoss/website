@@ -8,8 +8,8 @@ import { BASIN, TAPS } from './room-map';
 type V = [number, number, number];
 /** Une cabine : sa façade, son fond, vers où elle s'ouvre, son milieu et ses cloisons. */
 export interface Place { front: number; back: number; out: number; mid: number; z0: number; z1: number }
-export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz' | 'bark' | 'rip' | 'gallop' | 'step' | 'draw' | 'flick' | 'hum' | 'creak' | 'tray' | 'tear' | 'shine' | 'suso' | 'groan' | 'glug';
-export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'rip' | 'peel' | 'look' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink' | 'smoke' | 'unlock' | 'turn' | 'help' | 'give';
+export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz' | 'bark' | 'rip' | 'gallop' | 'step' | 'draw' | 'flick' | 'hum' | 'creak' | 'tray' | 'tear' | 'shine' | 'suso' | 'groan' | 'glug' | 'air' | 'splash' | 'pour';
+export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'rip' | 'peel' | 'look' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink' | 'smoke' | 'unlock' | 'turn' | 'help' | 'give' | 'up' | 'knock' | 'dry' | 'fill';
 export interface Spot { word: TaskWord | 'read' | 'open' | 'take'; x: number; z: number; act: () => void }
 export interface Body { x: number; z: number; turn: number; tilt: number }
 interface Kit { group: Group; light: (at: V, normal: V) => V; mess: Place; seat: Place; bowl: Bowl; stalls: Bowl[]; doors: Door[] }
@@ -83,7 +83,7 @@ const makeTag = (text: string, seed: number, shade: V) => {
 
 export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Kit) => {
   /** Assigné par room.ts : les bruits, la chasse, et si la vue est trouble. */
-  const hooks = { noise: (_: Noise): (() => void) => () => {}, flush: (_: number) => {}, dizzy: () => false, water: () => {}, candles: () => false, phone: () => false };
+  const hooks = { noise: (_: Noise, _much?: number, _from?: number, _more?: number): (() => void) => () => {}, full: () => 0, relieve: () => {}, flush: (_: number) => {}, dizzy: () => false, water: () => {}, candles: () => false, phone: () => false };
   const inside = (p: Place, me: Body) => (me.x - p.front) * p.out < 0 && me.z > p.z0 && me.z < p.z1;
 
   // --- 1. La cabine taguée, en désordre à l'arrivée. On range le sol, on tague la cloison ou on la frotte ; une fois propre, on peut tout resalir ---
@@ -163,18 +163,20 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
   const rise = (me: Body, turn: number, tilt = 0) => { sit.on = false; go(me, { ...foot, turn, tilt }, 0); };
 
   // --- Aux urinoirs de gauche (les autres sont adossés aux cabines) : un filet, vu d'en haut, qui faiblit puis s'arrête par à-coups. On ne voit que lui. S'éloigner l'arrête ---
-  const PEE = 5.4, BITS = 22, pee = { at: undefined as Bowl | undefined, t: 0, from: new Vector3(), hush: () => {} };
+  const PEE = 5.4, MORE = 1.7, BITS = 22, pee = { at: undefined as Bowl | undefined, t: 0, from: new Vector3(), hush: () => {} };
   const streamAt = new BufferAttribute(new Float32Array(BITS * 18), 3), streamColor = new BufferAttribute(new Float32Array(BITS * 18), 3), stream = new Mesh(new PlaneGeometry(), new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88, side: DoubleSide }));
   stream.geometry.deleteAttribute('uv'); stream.geometry.deleteAttribute('normal'); stream.geometry.setIndex(null); stream.geometry.setAttribute('position', streamAt); stream.geometry.setAttribute('color', streamColor);
   stream.frustumCulled = false; stream.visible = false; stream.renderOrder = 2; group.add(stream);
+  /** Les bières bues le font durer : le plein débit tient `longer` secondes de plus. */
+  let longer = 0; const held = (t: number) => (t < 2.6 ? t : Math.max(2.6, t - longer));
   /** Force du jet à l'instant t : il part, tient, faiblit, puis deux derniers à-coups. */
-  const flow = (t: number) => (t < 3.9 ? Math.min(1, t / 0.35) * (1 - 0.3 * soft((t - 2.6) / 1.3)) : 0.55 * Math.max(0, Math.sin((t - 3.9) * 4.19)) * (1 - (t - 3.9) / 1.9));
+  const flow = (s: number) => { const t = held(s); return t < 3.9 ? Math.min(1, t / 0.35) * (1 - 0.3 * soft((t - 2.6) / 1.3)) : 0.55 * Math.max(0, Math.sin((t - 3.9) * 4.19)) * (1 - (t - 3.9) / 1.9); };
   const done = () => { const u = pee.at; if (!u) return; pee.at = undefined; stream.visible = false; pee.hush(); u.shy = false; };
   const pour = (dt: number, me: Body, calm: boolean) => {
     const u = pee.at;
     if (!u) return;
     if (!glide) pee.t += dt;
-    if (pee.t > PEE || (!glide && Math.hypot(me.x - (u.x + u.out * 0.4), me.z - u.z) > 0.22)) return done();
+    if (pee.t > PEE + longer || (!glide && Math.hypot(me.x - (u.x + u.out * 0.4), me.z - u.z) > 0.22)) return done();
     me.tilt = Math.max(-0.62, me.tilt); // le départ du jet reste hors de l'image
     const force = flow(pee.t), wall = u.x - u.out * 0.25, sway = calm ? 0 : Math.sin(pee.t * 2.1) * 0.018, head = Math.min(1, pee.t / 0.3);
     stream.visible = force > 0.06; u.stain!(soft(pee.t / 3.6) * 0.9);
@@ -253,7 +255,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
         if (door.bolt && !sit.wiped) found.push({ word: 'sit', x: seat.back + seat.out * 0.3, z: seat.mid, act: () => { sit.on = true; go(me, { ...chair, turn: (seat.out * Math.PI) / 2, tilt: -0.06 }, 0.58); } });
       }
       for (const u of stalls) if (u.out > 0 && u.shy && (me.x - u.front) * u.out < 0 && (me.x - u.x) * u.out > 0 && me.z > u.z0 && me.z < u.z1) found.push({ word: 'pee', x: u.x - u.out * 0.1, z: u.z, act: () => {
-        Object.assign(pee, { at: u, t: 0, hush: hooks.noise('pee') });
+        longer = hooks.full() * MORE; Object.assign(pee, { at: u, t: 0, hush: hooks.noise('pee', 1, 0, longer) }); hooks.relieve();
         go(me, { x: u.x + u.out * 0.4, z: u.z, turn: (-u.out * Math.PI) / 2, tilt: -0.55 }, 0);
       } });
       if (Math.hypot(me.x - BASIN.x, me.z - BASIN.z) < 1.2) found.push({ word: hooks.dizzy() ? 'drink' : 'wash', x: BASIN.x, z: BASIN.z, act: () => {
