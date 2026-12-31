@@ -495,7 +495,7 @@
         { "name": "Take a seat", "text": "What happens if you stop moving?" },
         { "name": "Plug me", "text": "It could play something else." }
       ],
-      "more": ["Three things to finish. Nine stickers to peel.", "Something was left behind a door.", "Not every glass is worth drinking.", "One room is not on this map.", "You have five minutes."],
+      "more": ["Three things to finish. Nine stickers to peel.", "Something was left behind a door.", "Not every glass is worth drinking.", "Finish the three things, and someone will come for you.", "One room is not on this map.", "You have five minutes."],
       "full": {
         "after": { "label": "MAXHETE", "url": "/work/maxhete/", "text": "after the performance by Mario Barrantes Espinoza." },
         "credit": { "text": "Lucifer by Guillaume Geefs. Photo: Luc Viatour,", "label": "CC BY-SA 3.0", "url": "https://creativecommons.org/licenses/by-sa/3.0/" },
@@ -529,6 +529,14 @@
             { "name": "ACAB", "text": "Look down to tidy the floor. Look at the side wall to Spray ACAB, letter by letter, or Scrub it off. Once tidy, you can make a mess again." },
             { "name": "Take a seat", "text": "Sit on the bench and stop moving. After ten seconds the light goes down, your eyes close, and you hear speakers 2, 3 and 4 together. Turn your head to wake up." }
           ] },
+          {
+            "name": "Hell",
+            "text": ["MAXHETE walks slowly and follows you everywhere. He stops very close, but he never touches you. A water balloon puts out his candle for a few seconds.", "Hide in a toilet and close the door: he burns it down. If the pendrive was still hanging there, look on the floor."],
+            "spots": [
+              { "name": "The purple curtain", "text": "It burns once the last candle is out. Everything becomes Hell until your time runs out. You always get at least one minute." },
+              { "name": "Lucifer", "text": "He guards the portrait door. The butler is gone, only his tray is left on the floor." }
+            ]
+          },
           { "name": "Nine stickers", "text": ["Look right at one and Peel it. The series appears at the top left for a moment."], "marks": [
             { "mark": "kiosk", "text": "Kiosk Radio: on the hand dryer, next to the tag in ACAB, on the second urinal on the right." },
             { "mark": "suso", "text": "Susobrino: on the fourth urinal on the left, on the bench, on a door that never opens." },

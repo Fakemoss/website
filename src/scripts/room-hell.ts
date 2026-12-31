@@ -35,6 +35,7 @@ const NOISE = `
 `;
 const CX = CURTAIN.x.toFixed(3), HALF = (CURTAIN.width / 2).toFixed(3), TALL = 2.2;
 const CURSE = `
+  if (kind > 6.5 && hell <= 0.) discard; // le sang n'arrive qu'avec l'Enfer
   if (burn > 0. && abs(vAt.x - ${CX}) < ${HALF} && vAt.y < ${TALL.toFixed(1)}) {
     if (kind > 4.5 && kind < 5.5) { // le rideau brûle par le bas
       float line = vAt.y - burn * 2.75 + .45 * fbm(vec2(vAt.x * 3.2, vAt.y * 1.6 + time * .1)) + .12 * vn(vAt.xy * 13.); if (line < 0.) discard;
@@ -47,7 +48,8 @@ const CURSE = `
     float front = hell * 1.35 - (1. - at.z / ${D.toFixed(1)}) - .1 * vn(flat_ * 2.6) - .05 * vn(flat_ * 11.), k = clamp(front / .07, 0., 1.), rim = smoothstep(.0, .015, front) * smoothstep(.085, .02, front) * step(hell, .999), far = length(vAt - cameraPosition);
     vec3 was = gl_FragColor.rgb; float l = dot(was, vec3(.3, .5, .2)); vec3 c;
     vec2 wall = vec2(at.x + at.z, at.y);
-    if (kind > 3.5 && kind < 4.5) c = ember(.35 + .45 * vn(at.zy * 5. + time * .35)); // les graffitis brûlent
+    if (kind > 6.5) { if (k <= 0.) discard; c = was * vec3(1.25, .8, .8) + vec3(.05, .0, .0); rim *= .4; gl_FragColor.a *= k; } // du sang frais
+    else if (kind > 3.5 && kind < 4.5) c = ember(.35 + .45 * vn(at.zy * 5. + time * .35)); // les graffitis brûlent
     else if (kind > 2.5 && kind < 3.5) c = heaven(dir); // le plafond n'est plus là
     else if (kind > 1.5 && kind < 2.5) { // le sol : une croûte noire, la lave entre les plaques
       vec2 p = at.xz * 1.55 + .22 * vec2(vn(at.xz * 5.), vn(at.zx * 5. + 9.)); float e = cracks(p), fine = cracks(p * 2.7 + 4.), breathe = .72 + .28 * sin(time * .7 + vn(at.xz) * 9.), near = exp(-dot(at.xz - foot.xz, at.xz - foot.xz) * 2.2), wide = .035 + .06 * vn(at.xz * .9 + 3.) + .03 * near;
@@ -67,7 +69,7 @@ const CURSE = `
         if (l < .3) { float e = cracks(vec2(at.x + at.z, at.y * .55) * 2.3 + soot * .9), some = smoothstep(.47, .6, soot + .22 * exp(-at.y * 2.4)); c += (ember(smoothstep(.05, .0, e) * .55) + vec3(.16, .015, .0) * exp(-e * 8.)) * some; } // le bois des portes a brûlé
       } else c = vec3(1.5, .2, .09) * l; // les néons
     }
-    c = mix(c, vec3(.16, .014, .008), kind > 2.5 && kind < 3.5 ? 0. : smoothstep(3., 13., far) * .55); // la fumée rouge, au loin
+    if (kind < 6.5) c = mix(c, vec3(.16, .014, .008), kind > 2.5 && kind < 3.5 ? 0. : smoothstep(3., 13., far) * .55); // la fumée rouge, au loin
     c *= 1. - gloom * (1. - k);
     gl_FragColor.rgb = mix(was, c, k) + ember(rim * (.3 + .6 * vn(flat_ * 14.)));
   }
@@ -77,10 +79,10 @@ const CURSE = `
   }
   gl_FragColor.rgb += ember(lick);`;
 
-/** Donne à toutes les matières simples d'un groupe la double vie de la pièce. `kind` : 1 un mur, 2 le sol, 3 le plafond, 0 tout le reste. */
+/** Donne à toutes les matières simples d'un groupe la double vie de la pièce. `kind` : 1 un mur, 2 le sol, 3 le plafond, 7 le sang du miroir, 0 tout le reste. */
 export const infect = (group: Group) => group.traverse((o) => {
   const m = (o as Mesh).material as MeshBasicMaterial | undefined; if (!m || !(m instanceof MeshBasicMaterial) || m.userData.cursed) return;
-  const scorch = m.userData.scorch = { value: 0 }; m.userData.cursed = true; const kind = { value: ({ brick: 1, floor: 2, ceiling: 3, neon: -1, tag: 4, curtain: 5, door: 6 } as Record<string, number>)[o.name] ?? 0 };
+  const scorch = m.userData.scorch = { value: 0 }; m.userData.cursed = true; const kind = { value: ({ brick: 1, floor: 2, ceiling: 3, neon: -1, tag: 4, curtain: 5, door: 6, blood: 7 } as Record<string, number>)[o.name] ?? 0 };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, { kind, scorch });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vOn;').replace('#include <project_vertex>', '#include <project_vertex>\nvAt = (modelMatrix * vec4(transformed, 1.)).xyz; vOn = position;');
