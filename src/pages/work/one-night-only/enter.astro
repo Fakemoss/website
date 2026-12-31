@@ -111,9 +111,9 @@ const path = (rows: string[]) => rows.flatMap((row, y) => [...row.matchAll(/#+/g
   .room-clock.more { animation: room-more 1.8s; }
   @keyframes room-less { 0%, 55% { color: #ff5a45; opacity: 1; } }
   @keyframes room-more { 0%, 55% { color: #8fe08a; opacity: 1; } }
-  /* Sous la montre : ce qu'on a en poche. À gauche, sous les autocollants : la quête, dès la première chose trouvée. */
+  /* Sous la montre : ce qu'on a en poche. À gauche : la quête, dès la première chose trouvée ; dessous, un moment, les autocollants. */
   .room-items { position: absolute; left: 0; right: 0; top: calc(56px + env(safe-area-inset-top)); display: flex; justify-content: center; align-items: flex-end; gap: 14px; color: #eef2e6; pointer-events: none; opacity: 0; transition: opacity 1.4s; }
-  .room-quest { position: absolute; left: calc(16px + env(safe-area-inset-left)); top: calc(53px + env(safe-area-inset-top)); display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 10px; width: 6em; font-size: 18px; color: #eef2e6; pointer-events: none; opacity: 0; transition: opacity 1.4s; }
+  .room-quest { position: absolute; left: calc(16px + env(safe-area-inset-left)); top: calc(19px + env(safe-area-inset-top)); display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 10px; width: 6em; font-size: 18px; color: #eef2e6; pointer-events: none; opacity: 0; transition: opacity 1.4s; }
   .room-quest p { width: 100%; margin: 0; line-height: 1; white-space: nowrap; text-shadow: 2px 2px 0 #0b1f15; }
   :is(.room-items, .room-quest).on { opacity: 0.85; }
   :is(.room-items, .room-quest) svg { opacity: 0.22; filter: drop-shadow(2px 2px 0 #0b1f15); transition: opacity 0.9s; }
@@ -135,9 +135,9 @@ const path = (rows: string[]) => rows.flatMap((row, y) => [...row.matchAll(/#+/g
   @keyframes room-item { 0%, 45% { opacity: 0.22; } 22%, 70%, 100% { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { :is(.room-items, .room-quest) svg:is(.on, .call) { animation: none; } .room-quest svg.call { opacity: 0.7; } }
   /* Trois petits autocollants : ceux qu'on a, et la forme de ceux qui restent. */
-  .room-peels { --w: 40px; position: absolute; left: calc(16px + env(safe-area-inset-left)); top: calc(19px + env(safe-area-inset-top)); pointer-events: none; opacity: 0; transition: opacity 0.5s; }
+  .room-peels { --w: 33px; position: absolute; left: calc(16px + env(safe-area-inset-left)); top: calc(78px + env(safe-area-inset-top)); pointer-events: none; opacity: 0; transition: opacity 0.5s; }
   .room-peels.on { opacity: 1; }
-  .room-peels div { display: flex; align-items: center; gap: 6px; height: 24px; filter: drop-shadow(1px 1px 0 #0b1f15); }
+  .room-peels div { display: flex; align-items: center; gap: 4px; height: 24px; filter: drop-shadow(1px 1px 0 #0b1f15); }
   .room-peels i { width: var(--w); background: var(--all) 0 0 / calc(var(--w) * 2) auto no-repeat; }
   .room-peels .red { height: calc(var(--w) * 0.6); background: var(--red) calc(var(--w) * -3) 0 / calc(var(--w) * 4) auto no-repeat; }
   .room-peels .black { height: calc(var(--w) * 0.6); }
@@ -149,8 +149,9 @@ const path = (rows: string[]) => rows.flatMap((row, y) => [...row.matchAll(/#+/g
   .room-peels span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @keyframes room-peel { from { opacity: 0; transform: translateY(-5px); } }
   @keyframes room-shine { 40% { filter: brightness(1.55) drop-shadow(0 0 5px rgb(255 244 205 / 0.9)); } }
-  @media (min-width: 700px) { .room-quest { top: calc(67px + env(safe-area-inset-top)); } .room-peels { --w: 60px; } .room-peels div { gap: 9px; height: 36px; } }
-  @media (max-width: 350px) { .room-quest { left: 12px; } .room-items { gap: 9px; padding-left: 30px; } .room-peels { --w: 30px; left: 12px; } .room-peels div { gap: 4px; } }
+  @media (min-width: 700px) { .room-peels { --w: 60px; } .room-peels div { gap: 9px; height: 36px; } }
+  @media (max-width: 389px) { .room-peels { --w: 28px; } }
+  @media (max-width: 350px) { .room-quest { left: 12px; } .room-items { gap: 9px; padding-left: 30px; } .room-peels { left: 12px; } }
   @media (prefers-reduced-motion: reduce) { .room-peels.on :is(.new, .got) { animation: none !important; } }
   .room-leave { right: calc(16px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); min-height: 44px; padding: 0 8px; font: inherit; font-size: 24px; opacity: 0.85; }
   .room-leave:hover { color: #fff; opacity: 1; }
