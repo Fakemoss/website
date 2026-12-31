@@ -33,18 +33,24 @@ const load = async () => {
   return { mesh, pose, pupil };
 };
 
+/** Le rideau déchiré : le noir derrière, et ses deux moitiés. Pour la course du chien, puis pour la salle, où il le reste (`light` : sa lumière). */
+export const buildTorn = (light?: (at: [number, number, number], normal: [number, number, number]) => number[]) => {
+  const torn = new Group(), hole = new Mesh(new PlaneGeometry(CURTAIN.width, TALL), new MeshBasicMaterial({ color: '#000000', side: DoubleSide })), cloth = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }); hole.position.set(CURTAIN.x, TALL / 2, D - 0.045); torn.add(hole);
+  const flaps = [-1, 1].map((s) => {
+    const f = new PlaneGeometry(HALF, TALL, 12, 26), q = f.getAttribute('position'), shade = new Float32Array(q.count * 3), violet = new Color('#4327a4');
+    for (let i = 0; i < q.count; i++) { const u = q.getX(i) / HALF + 0.5, y = q.getY(i), rag = 0.12 * Math.sin(y * 9) + 0.07 * Math.sin(y * 23 + s), l = 0.62 + 0.38 * Math.sin(u * 16 + 0.8); q.setXYZ(i, -s * u * (HALF + rag * u), y, 0.035 * Math.sin(u * 16)); const lamp = light?.([CURTAIN.x + s * HALF * (1 - u), y + TALL / 2, D - 0.1], [0, 0, -1]) ?? [1, 1, 1]; shade.set([violet.r * l * lamp[0], violet.g * l * lamp[1], violet.b * l * lamp[2]], i * 3); }
+    f.setAttribute('color', new BufferAttribute(shade, 3)); const m = new Mesh(f, cloth), hinge = new Group(); hinge.position.set(CURTAIN.x + s * HALF, TALL / 2, D - 0.06); hinge.add(m); torn.add(hinge); return { s, hinge };
+  });
+  cloth.color.setScalar(0.72); for (const { s, hinge } of flaps) hinge.rotation.y = -s * 0.75; // au repos
+  return { torn, flaps, cloth };
+};
+
 export const buildDog = async (ahead: number, x: number) => {
   const { mesh, pose, pupil } = await load();
   const night = new Scene(), room = new Group(); room.scale.z = -1; night.add(room); room.add(mesh);
   const lamp = new PointLight('#f2fff6', 0, 0, 1), back = new PointLight('#a9ffd6', 0, 0, 1), low = new HemisphereLight('#a8d8c6', '#1a2a22', 0); room.add(lamp, back); night.add(low);
   // --- Le rideau : le noir derrière, et ses deux moitiés déchirées qui battent ---
-  const hole = new Mesh(new PlaneGeometry(CURTAIN.width, TALL), new MeshBasicMaterial({ color: '#000000', side: DoubleSide })); hole.position.set(CURTAIN.x, TALL / 2, D - 0.045); room.add(hole);
-  const cloth = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
-  const flaps = [-1, 1].map((s) => {
-    const f = new PlaneGeometry(HALF, TALL, 12, 26), q = f.getAttribute('position'), shade = new Float32Array(q.count * 3), violet = new Color('#4327a4');
-    for (let i = 0; i < q.count; i++) { const u = q.getX(i) / HALF + 0.5, y = q.getY(i), rag = 0.12 * Math.sin(y * 9) + 0.07 * Math.sin(y * 23 + s), l = 0.62 + 0.38 * Math.sin(u * 16 + 0.8); q.setXYZ(i, -s * u * (HALF + rag * u), y, 0.035 * Math.sin(u * 16)); shade.set([violet.r * l, violet.g * l, violet.b * l], i * 3); }
-    f.setAttribute('color', new BufferAttribute(shade, 3)); const m = new Mesh(f, cloth), hinge = new Group(); hinge.position.set(CURTAIN.x + s * HALF, TALL / 2, D - 0.06); hinge.add(m); room.add(hinge); return { s, hinge };
-  });
+  const { torn, flaps, cloth } = buildTorn(); room.add(torn);
   // --- Les yeux dans le noir : la lumière renvoyée par le fond de l'œil, une amande claire et un halo ---
   const page = document.createElement('canvas'), ink = page.getContext('2d')!; page.width = page.height = 64;
   const halo = ink.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [at, a] of [[0, 1], [0.2, 0.95], [0.3, 0.3], [0.6, 0.07], [1, 0]]) halo.addColorStop(at, `rgba(255,255,255,${a})`); ink.fillStyle = halo; ink.fillRect(0, 0, 64, 64);

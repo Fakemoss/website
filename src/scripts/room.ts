@@ -32,7 +32,7 @@ const FADE = 10; // dernières secondes : néons et son baissent
 const LINE = 10; // secondes qu'une ligne prend sur la visite ; un verre d'eau les rend
 const HAZE = [0, 0.8, 1.05, 1.3]; // une, deux, trois lignes : la vue se trouble un peu plus, jamais au-delà
 /** Ce qui passe d'une visite à la suivante quand on recommence : le son déjà autorisé par le visiteur, pour l'iPhone. */
-interface Kept { sound: AudioContext; limit: AudioNode; voices: { audio: HTMLAudioElement; gain: GainNode; side: StereoPannerNode }[]; rush?: AudioBuffer; barking?: AudioBuffer; chant?: AudioBuffer }
+interface Kept { sound: AudioContext; mix: { fade: GainNode; music: AudioNode; rest: AudioNode }; voices: { audio: HTMLAudioElement; gain: GainNode; side: StereoPannerNode }[]; rush?: AudioBuffer; barking?: AudioBuffer; chant?: AudioBuffer }
 /** Les mégots tombés, d'une visite à l'autre. Partir pour de bon les efface. */
 let ash: Ash[] = [];
 
@@ -44,7 +44,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const [canvas, gate, clock, leave, hint, pad, stick, black] = [root.querySelector('canvas')!, $('gate'), $('clock'), $('leave'), $('hint'), $('pad'), $('stick'), $('black')];
   const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, visit: Visit | undefined, laser: Laser | undefined, butler: Butler | undefined, papers: Papers | undefined, dog: Dog | undefined;
+  let torn: ReturnType<typeof buildRoom>['torn'] | undefined, walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, visit: Visit | undefined, laser: Laser | undefined, butler: Butler | undefined, papers: Papers | undefined, dog: Dog | undefined;
   let playing = false, over = false, reading = false, asking = false, away = false, passing = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
@@ -67,33 +67,38 @@ function enter(root: HTMLElement, kept?: Kept) {
     over = true; playing = false;
     document.exitPointerLock?.();
     black.classList.add('on'); black.style.transitionDuration = `${wait}ms`;
-    master?.gain.setTargetAtTime(0, sound!.currentTime, wait / 5000);
+    mix?.fade.gain.setTargetAtTime(0, sound!.currentTime, wait / 5000);
     setTimeout(then, wait);
   };
   root.querySelector('[data-no]')!.addEventListener('click', back, { signal });
   leave.addEventListener('click', () => { leave.blur(); if (playing && !reading && !passing) wonder(); }, { signal });
 
   // --- Son : quatre lecteurs au fil de l'eau, chacun son volume et son côté ---
-  let sound: AudioContext | undefined, master: GainNode | undefined, limit: AudioNode | undefined, handed = false;
+  let sound: AudioContext | undefined, handed = false;
+  /** Les quatre pistes ont leur propre chemin (`music`) : aucun autre bruit (`master`) ne peut les faire baisser. `mix.fade` : tout ensemble, pour entrer et partir. */
+  let master: GainNode | undefined, music: GainNode | undefined, mix: Kept['mix'] | undefined;
   const voices: Kept['voices'] = [];
   const listen = () => {
     const session = (navigator as { audioSession?: { type: string } }).audioSession;
     if (session) session.type = 'playback'; // iPhone : le son ne dépend pas du bouton silencieux
-    sound = kept?.sound ?? new AudioContext(); master = sound.createGain(); master.gain.value = 0;
+    sound = kept?.sound ?? new AudioContext(); master = sound.createGain(); music = sound.createGain();
     if (kept) { // on recommence : les mêmes pistes, depuis le début
-      ({ limit, rush, barking, chant } = kept); master.connect(limit); master.gain.setTargetAtTime(1, sound.currentTime, 0.7);
-      kept.voices.forEach((v, i) => { v.side.connect(master!); v.gain.gain.cancelScheduledValues(0); v.gain.gain.value = 0; v.audio.currentTime = 0; voices[i] = v; });
+      ({ mix, rush, barking, chant } = kept); master.connect(mix.rest); music.connect(mix.music); mix.fade.gain.cancelScheduledValues(0); mix.fade.gain.setTargetAtTime(1, sound.currentTime, 0.7);
+      kept.voices.forEach((v, i) => { v.side.connect(music!); v.gain.gain.cancelScheduledValues(0); v.gain.gain.value = 0; v.audio.currentTime = 0; voices[i] = v; });
       void sound.resume(); return sing();
     }
     // quatre pistes fortes au même moment ne doivent pas saturer ; le dernier volume annule celui que le limiteur ajoute
-    limit = new DynamicsCompressorNode(sound, { threshold: -3, knee: 0, ratio: 20, attack: 0.003, release: 0.25 });
-    master.connect(limit).connect(new GainNode(sound, { gain: 0.82 })).connect(sound.destination);
-    master.gain.setTargetAtTime(1, sound.currentTime, 0.7);
+    const fade = new GainNode(sound, { gain: 0 }), hold = () => { const limit = new DynamicsCompressorNode(sound!, { threshold: -3, knee: 0, ratio: 20, attack: 0.003, release: 0.25 }); limit.connect(new GainNode(sound!, { gain: 0.82 })).connect(fade); return limit; };
+    // les deux chemins ensemble : intacts jusqu'à 0,8, puis arrondis, jamais au-delà de 1
+    const curve = Float32Array.from({ length: 4097 }, (_, i) => { const x = (i / 2048 - 1) * 2, a = Math.abs(x); return a < 0.8 ? x : Math.sign(x) * (0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18)); });
+    fade.connect(new GainNode(sound, { gain: 0.5 })).connect(new WaveShaperNode(sound, { curve })).connect(sound.destination);
+    mix = { fade, music: hold(), rest: hold() }; music.connect(mix.music); master.connect(mix.rest);
+    fade.gain.setTargetAtTime(1, sound.currentTime, 0.7);
     config.tracks.forEach((src, i) => {
       if (!src) return;
       const audio = Object.assign(new Audio(src), { loop: true, preload: 'auto' }), gain = sound!.createGain(), side = sound!.createStereoPanner();
       gain.gain.value = 0;
-      sound!.createMediaElementSource(audio).connect(gain).connect(side).connect(master!);
+      sound!.createMediaElementSource(audio).connect(gain).connect(side).connect(music!);
       voices[i] = { audio, gain, side };
       void audio.play().catch(() => {});
     });
@@ -213,7 +218,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     }
     const [long, loud, make] = NOISES[what], rate = sound.sampleRate, buffer = sound.createBuffer(1, Math.ceil(rate * long), rate), data = buffer.getChannelData(0);
     let low = 0;
-    for (let i = 0; i < data.length; i++) { const hiss = Math.random() * 2 - 1; low += (hiss - low) * 0.12; data[i] = make(i / rate, hiss, low); }
+    for (let i = 0; i < data.length; i++) { const hiss = Math.random() * 2 - 1; low += (hiss - low) * 0.12; data[i] = make(i / rate, hiss, low) || 0; } // jamais de valeur invalide : elle couperait tout le chemin
     const source = sound.createBufferSource(), gain = sound.createGain();
     gain.gain.value = loud * much; source.buffer = buffer; source.connect(gain);
     if (from) { const side = sound.createStereoPanner(); side.pan.value = from; gain.connect(side).connect(master); } else gain.connect(master);
@@ -244,7 +249,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       gain!.gain.setTargetAtTime(away ? 0 : (finale?.water ?? 1) * force / (1 + far * far * 0.4), sound.currentTime, now ? 0.01 : 0.12); side!.pan.setTargetAtTime(Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.75, sound.currentTime, 0.1);
     }
     levels(me.x, me.z).forEach((near, i) => {
-      const level = away ? 0 : near * (finale?.voices ?? 1) * (visit?.voices ?? 1) * (butler?.inside(me) ? 0.45 : 1) * SPEAKERS[i].loud * (hand?.loud ? 0.35 : 1); // de l'autre côté, on n'entend plus l'installation
+      const level = away ? 0 : near * (finale?.voices ?? 1) * (butler?.inside(me) ? 0.8 : 1) * SPEAKERS[i].loud * (hand?.loud ? 0.8 : 1); // de l'autre côté, on n'entend plus l'installation
       const voice = voices[i];
       if (!voice) return;
       const [dx, dz] = [SPEAKERS[i].x - me.x, SPEAKERS[i].z - me.z], far = Math.hypot(dx, dz);
@@ -296,7 +301,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, visit, laser, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (laser) Object.assign(laser, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ torn, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, visit, laser, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (laser) Object.assign(laser, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
     if (visit) Object.assign(visit, { noise, read, knock: (door: Door, hits: [number, number][] = [[0, 0.8], [0.47, 0.68], [0.98, 1]]) => knock(door, hits) }); visit?.litter(ash);
     if (finale) Object.assign(finale, { noise, flush: everywhere });
     void buildDog(SPOT.close, 4.95).then(async (d) => { if (signal.aborted) return; await renderer.compileAsync(d.night, eye); dog = d; finale!.ready = true; }).catch(() => {}); // sans lui, la fin saute ce passage
@@ -468,8 +473,8 @@ function enter(root: HTMLElement, kept?: Kept) {
       if (signal.aborted) return;
       ash = [...visit?.ash ?? []]; handed = !!sound;
       for (const { audio, side } of voices.filter(Boolean)) { audio.pause(); side.disconnect(); }
-      master?.disconnect();
-      again(root, fresh, sound && { sound, limit: limit!, voices, rush, barking, chant });
+      master?.disconnect(); music?.disconnect();
+      again(root, fresh, sound && { sound, mix: mix!, voices, rush, barking, chant });
     });
   }, { signal });
   reader.addEventListener('click', (e) => {
@@ -544,7 +549,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     const view = Object.assign(new Image(), { src: config.beyond.image });
     if (config.beyond.audio && sound) {
       const audio = Object.assign(new Audio(config.beyond.audio), { preload: 'auto' }), gain = sound.createGain();
-      gain.gain.value = 0; muffle = new BiquadFilterNode(sound, { type: 'lowpass', frequency: 20000, Q: 0.5 }); sound.createMediaElementSource(audio).connect(gain).connect(muffle).connect(master!); trailer = { audio, gain };
+      gain.gain.value = 0; muffle = new BiquadFilterNode(sound, { type: 'lowpass', frequency: 20000, Q: 0.5 }); sound.createMediaElementSource(audio).connect(gain).connect(muffle).connect(music!); trailer = { audio, gain };
     }
     await view.decode(); matter = view;
   })().catch(() => { coming = undefined; });
@@ -554,6 +559,35 @@ function enter(root: HTMLElement, kept?: Kept) {
     for (const { audio } of voices.filter(Boolean)) if (document.hidden || away || over) audio.pause(); else play(audio);
     if (trailer && away) { if (document.hidden || over) trailer.audio.pause(); else play(trailer.audio); }
   };
+  // --- La garde : les quatre pistes passent avant tout le reste. Une piste en pause, bloquée ou figée repart, calée sur les autres. ---
+  const watch = [0, 1, 2, 3].map(() => ({ at: -1, stuck: 0, full: 0, dry: 0 })); let beat = -1;
+  /** Relance ce qui s'est tu. `touch` : dans un geste du visiteur, ce que l'iPhone exige parfois. */
+  const revive = (touch = false) => {
+    if (!sound || !playing || over || document.hidden) return;
+    if (sound.state !== 'running') { beat = -1; void sound.resume().catch(() => {}); if (!touch) return; } // un appel, Siri, une autre application
+    else if (!touch) { // il se dit en marche, mais son horloge est arrêtée
+      if (sound.currentTime === beat) { const resume = () => void sound!.resume().catch(() => {}); void sound.suspend().then(resume, resume); }
+      beat = sound.currentTime;
+    }
+    if (passing) return;
+    if (away) { if (trailer?.audio.paused && !trailer.audio.ended) void trailer.audio.play().catch(() => {}); return; }
+    const guide = voices.find((v, i) => v && !v.audio.paused && !watch[i].stuck && watch[i].at >= 0)?.audio;
+    voices.forEach(({ audio }, i) => {
+      const w = watch[i], quiet = audio.paused || audio.ended, was = w.stuck;
+      const join = () => { const gap = guide && guide !== audio ? Math.abs(guide.currentTime - audio.currentTime) : 0; if (gap > 0.15 && gap < audio.duration - 1) audio.currentTime = guide!.currentTime; };
+      if (!touch) {
+        const full = audio.buffered.length ? audio.buffered.end(audio.buffered.length - 1) : 0;
+        w.stuck = !quiet && audio.currentTime !== w.at ? 0 : w.stuck + 1; w.dry = w.stuck && full === w.full ? w.dry + 1 : 0; w.at = audio.currentTime; w.full = full;
+        if (was > 1 && !w.stuck) join(); // elle repart : de nouveau avec les autres
+      }
+      if (audio.error || w.dry >= 8) { // le fichier s'est coupé en route : plus rien n'arrive
+        const back = audio.currentTime; w.dry = 0; audio.load();
+        audio.addEventListener('loadedmetadata', () => { audio.currentTime = guide?.currentTime ?? back; void audio.play().catch(() => {}); }, { once: true, signal });
+      } else if (quiet) { join(); void audio.play().catch(() => {}); }
+    });
+  };
+  const keeper = setInterval(() => revive(), 700);
+  for (const name of ['pointerup', 'keydown'] as const) addEventListener(name, () => { if (sound && (sound.state !== 'running' || voices.some((v) => v?.audio.paused))) revive(true); }, { signal });
   const pass = () => {
     passing = true; black.style.transitionDuration = '450ms'; black.classList.add('on');
     if (away) trailer?.gain.gain.setTargetAtTime(0, sound!.currentTime, 0.15);
@@ -568,7 +602,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       hear(true); hint.classList.add('off'); root.classList.toggle('beyond', away);
       eye.near = away ? 0.12 : 0.05; fit();
       if (away) {
-        master?.gain.setTargetAtTime(1, sound!.currentTime, 0.1); // même si l'on part dans les dernières secondes
+        mix?.fade.gain.setTargetAtTime(1, sound!.currentTime, 0.1); // même si l'on part dans les dernières secondes
         stay = trailer?.audio.duration || 60;
         if (trailer) { trailer.audio.currentTime = 0; trailer.gain.gain.setTargetAtTime(1, sound!.currentTime, 0.05); }
       } else trailer?.audio.pause();
@@ -649,7 +683,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     const rest = away ? beyond!.dusk(age()) : Math.max(0, Math.min(1, left / FADE));
     print.uniforms.light.value = (rest * glow * (away ? 1 : (finale?.dim ?? 1) * (visit?.light ?? 1) * (laser?.light ?? 1))) ** 1.6;
     tally();
-    if (!away && !passing && left < FADE && master) master.gain.setTargetAtTime(rest, sound!.currentTime, 0.1);
+    if (!away && !passing && left < FADE && mix) mix.fade.gain.setTargetAtTime(rest, sound!.currentTime, 0.1);
     if (left <= 0 && !away && !passing) vanish(700);
     return dt;
   };
@@ -714,7 +748,8 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (!away && finale?.dark) { // le noir de la fin : la salle s'éteint
       night.material.opacity = finale.dark * 0.99;
       renderer.autoClear = false; renderer.render(shade, flat);
-      if (dog && finale.run >= 0) { dog.live(finale.run, finale.lit); renderer.render(dog.night, eye); }
+      if (dog && finale.run >= 0) { torn!.visible = true; // et il le reste
+        dog.live(finale.run, finale.lit); renderer.render(dog.night, eye); }
       renderer.autoClear = true;
     }
     hand?.live(Math.min(dt, 0.1), phone!.grip >= 1); hand?.render(renderer, small.width, small.height);
@@ -747,14 +782,14 @@ function enter(root: HTMLElement, kept?: Kept) {
   void ready.then(() => { if (signal.aborted) return; if (kept) { begin(); draw(); requestAnimationFrame(() => { void black.offsetWidth; black.style.transitionDuration = '900ms'; black.classList.remove('on'); }); return; } yes.disabled = false; yes.focus({ preventScroll: true }); pick(choices, yes); draw(); });
 
   signal.addEventListener('abort', () => {
-    cancelAnimationFrame(frame); clearInterval(guard);
+    cancelAnimationFrame(frame); clearInterval(guard); clearInterval(keeper);
     document.exitPointerLock?.();
     for (const { audio } of [...(handed ? [] : voices.filter(Boolean)), ...(trailer ? [trailer] : [])]) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
     hand?.close();
     if (!handed) void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get visit() { return visit; }, get laser() { return laser; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, away: () => away, get beyond() { return beyond; }, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get visit() { return visit; }, get laser() { return laser; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, away: () => away, get beyond() { return beyond; }, get mix() { return mix; }, get master() { return master; }, get music() { return music; }, get torn() { return torn; }, noise, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 
