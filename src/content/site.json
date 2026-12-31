@@ -485,7 +485,7 @@
       "close": "Close",
       "map": "Map of the toilets seen from above, with nine numbers. One room is blurred.",
       "spots": [
-        { "name": "The fountain", "text": "Good for your hands. Good for your head." },
+        { "name": "The fountain", "text": "Good for your hands. Good for your head. Something in your pocket could be filled here." },
         { "name": "Free, take some", "text": "You never know who might need one." },
         { "name": "Help", "text": "Someone is standing there. Why?" },
         { "name": "USE ME if you really need", "text": "Are you sure you want to go in?" },
