@@ -810,7 +810,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (!['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(e.code)) return;
     e.preventDefault(); other(choices, e);
   }, { signal });
-  void ready.then(() => { if (signal.aborted) return; if (kept) { begin(); draw(); requestAnimationFrame(() => { void black.offsetWidth; black.style.transitionDuration = '900ms'; black.classList.remove('on'); }); return; } yes.disabled = false; yes.focus({ preventScroll: true }); pick(choices, yes); draw(); });
+  void ready.then(() => { if (signal.aborted) return; if (kept) { begin(); draw(); requestAnimationFrame(() => { void black.offsetWidth; black.style.transitionDuration = '900ms'; black.classList.remove('on'); }); return; } yes.disabled = false; yes.focus({ preventScroll: true }); pick(choices, yes); draw(); }).catch(() => { if (signal.aborted) return; gate.querySelector('[data-text]')!.textContent = config.error; yes.hidden = true; }); // l'image n'est pas venue : on le dit, plutôt que de charger sans fin
 
   signal.addEventListener('abort', () => {
     cancelAnimationFrame(frame); clearInterval(guard); clearInterval(keeper);
