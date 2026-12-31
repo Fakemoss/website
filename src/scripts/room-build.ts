@@ -122,7 +122,7 @@ export function buildRoom(image: HTMLImageElement) {
   for (const z of [0.6, 1.55, 2.55]) box('plain', 0.18, 0.44, 0, 0.42, z, z + 0.06, { tint: '#2b302a', shade: false });
 
   /** Les verres de bière oubliés : où ils sont posés, et vers où regarde l'étiquette. */
-  const glasses: Glass[] = [{ at: [3.24, 1.5, 0.09], to: [0.15, 1] }, { at: [0.33, 0.47, 1.05], to: [1, 0.35] }];
+  const glasses: Glass[] = [{ at: [3.24, 1.5, 0.09], to: [0.15, 1] }, { at: [0.33, 0.47, 2.5], to: [1, -0.2] }];
   // --- Lavabo rond en inox et ses savons ---
   const { x: bx, z: bz, radius: R } = BASIN;
   shape('steel', lathe([[0.3, 0], [0.16, 0.12], [0.13, 0.55], [0.3, 0.72], [R, 0.84], [R, 0.93], [R - 0.05, 0.93], [R - 0.12, 0.82], [0.12, 0.76], [0.1, 1.02], [0.17, 1.06], [0.17, 1.12], [0, 1.13]], 16), move(bx, 0, bz), '#ffffff');

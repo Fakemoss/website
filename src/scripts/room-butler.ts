@@ -15,6 +15,8 @@ const bend = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const PACE = 0.95, HURRY = 1.3, STOP = 1.3, SPIN = 2.4;
 /** Une fois la porte ouverte : le temps qu'il met à se retourner. */
 const NOTICE = 0.9, FACE = 2.4;
+/** Une bombe à eau sur lui, en secondes : il reste figé, baisse les yeux, vide son plateau, nous regarde, secoue la tête et soupire. Puis combien de temps il goutte. */
+const SOAK = { still: 1.5, look: 1.7, tip: 3, up: 4.6, shake: 5.4, end: 8 }, DRIP = 34;
 /** Où il attend, et combien de lignes il porte. */
 const HOME = { x: 1.02, z: COLD.to - 0.55, turn: 0 }, LINES = 5;
 
@@ -166,11 +168,21 @@ export const buildButler = ({ group, light, line, door }: Kit) => {
   }
   const under = new Mesh(new PlaneGeometry(0.85, 0.7).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: blur, color: '#04110a', transparent: true, depthWrite: false, side: DoubleSide })); under.position.set(0, 0.014, 0.05); man.add(under);
 
+  // --- Trempé : ce qui goutte de lui, la flaque, les traces de pas ---
+  const water = new MeshBasicMaterial({ color: '#d3f1ea', transparent: true, opacity: 0.9 }), FROM: V[] = [[0, 1.5, 0.27], [0.2, 1.13, 0.55], [-0.2, 1.13, 0.55], [0.23, 1.02, 0.16], [-0.23, 1.02, 0.16], [0.03, 1.46, 0.24], [0.06, 0.42, -0.14], [-0.06, 0.42, -0.14]];
+  const beads = [...Array(44)].map((_, i) => { const m = new Mesh(new SphereGeometry(0.0055 + (i % 3) * 0.0015, 4, 3).scale(1, 1.7, 1), water); m.visible = false; man.add(m); return m; });
+  // une vraie flaque : un bord net et irrégulier, comme la tache des bombes à eau
+  const spot = pixels(48, 48, () => [255, 255, 255]); { const b = spot.image as HTMLCanvasElement, c = b.getContext('2d')!; c.clearRect(0, 0, 48, 48); c.fillStyle = '#fff'; c.beginPath(); for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2, q = 19 + 2.6 * Math.sin(a * 3 + 1) + 1.7 * Math.sin(a * 7); c.lineTo(24 + Math.cos(a) * q, 24 + Math.sin(a) * q); } c.fill(); }
+  const wetMark = () => new MeshBasicMaterial({ map: spot, color: '#06180f', transparent: true, opacity: 0, depthWrite: false, side: DoubleSide }), flat = (w: number, h: number) => new PlaneGeometry(w, h).rotateX(-Math.PI / 2);
+  const puddles = [0, 1, 2].map(() => { const m = new Mesh(flat(0.95, 0.85), wetMark()); m.visible = false; group.add(m); return { m, t: 99 }; }), prints = [...Array(22)].map(() => { const m = new Mesh(flat(0.12, 0.3), wetMark()); m.visible = false; group.add(m); return { m, t: 99 }; });
+  let hit = -1, wet = 0, pools = 0, trod = 0;
+  const mop = () => { hit = -1; wet = 0; for (const p of [...puddles, ...prints]) { p.t = 99; p.m.visible = false; } for (const b of beads) b.visible = false; };
+
   // --- Où il en est ---
   let state: 'wait' | 'turn' | 'follow' = 'wait', since = 0, speed = 0, gait = 0, heard = 0, next = 0, look = 0, stuck = 0, sniff = -1, clock = 0, hum = 0, was = 0, kept = 0, used = 0, busy = false, shine: V = [1, 1, 1];
   const him = { ...HOME }, trail: { x: number; z: number }[] = [];
-  const fill = () => { if (busy) return; used = 0; for (const r of rows) { r.visible = true; r.scale.z = 1; } };
-  const reset = () => { state = 'wait'; busy = false; sniff = -1; fill(); since = speed = gait = 0; trail.length = 0; Object.assign(him, HOME); };
+  const fill = () => { if (busy) return; used = 0; for (const r of rows) { r.visible = true; r.scale.z = 1; (r.material as MeshBasicMaterial).opacity = 1; } };
+  const reset = () => { state = 'wait'; busy = false; sniff = -1; fill(); mop(); since = speed = gait = 0; trail.length = 0; Object.assign(him, HOME); };
   const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
   const self = {
@@ -184,11 +196,14 @@ export const buildButler = ({ group, light, line, door }: Kit) => {
     /** Le visiteur est dans la chambre froide. */
     inside: (me: Body) => me.x < right && me.z > AISLE.to,
     get busy() { return busy; },
-    get state() { return { state, x: him.x, z: him.z, turn: him.turn, lines: rows.filter((r) => r.visible).length, trail: trail.length, shown: man.visible }; },
+    touches: (p: { x: number; y: number; z: number }, wide: number) => man.visible && p.y < 1.78 && Math.hypot(p.x - him.x, p.z - him.z) < wide,
+    /** Une bombe à eau l'atteint : les lignes sont perdues. Enfermé au froid, il regarnit. */
+    soak: () => { hit = 0; wet = 1; busy = false; sniff = -1; used = LINES; const p = puddles[pools++ % 3]; p.t = 0; p.m.position.set(him.x, 0.0125 + pools * 0.0002, him.z); p.m.rotation.y = grit(pools) * 6; self.noise('tray', 1.2); },
+    get state() { return { state, x: him.x, z: him.z, turn: him.turn, lines: rows.filter((r) => r.visible).length, trail: trail.length, shown: man.visible, hit, wet, prints: prints.filter((p) => p.m.visible).length }; },
     spots: (me: Body): Spot[] => {
       const at = { x: him.x + Math.sin(him.turn) * 0.42, z: him.z + Math.cos(him.turn) * 0.42 };
       if (him.z > AISLE.to && me.z < AISLE.to) return []; // du dehors, on peut refermer la porte sur lui
-      if (state !== 'follow' || busy || used >= LINES || !man.visible || !self.clear(me, him, 0) || Math.cos(Math.atan2(me.x - him.x, me.z - him.z) - him.turn) < 0.5) return [];
+      if (state !== 'follow' || busy || hit >= 0 || used >= LINES || !man.visible || !self.clear(me, him, 0) || Math.cos(Math.atan2(me.x - him.x, me.z - him.z) - him.turn) < 0.5) return [];
       return [{ word: 'take', ...at, act: () => { busy = true; sniff = 0; self.noise('tray', 0.6); } }];
     },
     /** `aside` : il doit ne pas être là (on toque à notre porte, ou c'est la fin) ; il retourne attendre au froid. */
@@ -200,10 +215,16 @@ export const buildButler = ({ group, light, line, door }: Kit) => {
       const flow = open < 0.05 ? 0 : 0.35 + 0.65 * open; (spill.material as MeshBasicMaterial).opacity = Math.min(1, open * 1.3) * 0.9;
       for (const { s, i, out } of mist) { const u = ((calm ? 3 : clock) / 7 + grit(i)) % 1; s.visible = cold.visible; s.scale.set(0.7 + u * 0.7, 0.3 + u * 0.16, 1); s.position.set(out ? 0.7 + grit(i + 30) * 0.65 + (u - 0.5) * 0.4 : left + 0.3 + grit(i + 9) * (wide - 0.6), 0.13 + u * 0.05, out ? AISLE.to + 0.35 - u * 1.5 : from + 0.3 + grit(i + 50) * (deep - 0.5) + u * 0.2); s.material.opacity = Math.min(1, u * 5) * (1 - u) * (out ? flow : 0.8) * 0.6; }
       if (self.inside(me)) { hum -= dt; if (hum <= 0) { hum = 1.95; self.noise('hum', 1.5); } } else hum = 0;
+      for (const [list, last, much] of [[puddles, 45, 0.55], [prints, 16, 0.5]] as const) for (const p of list) { if (p.t >= last) { p.m.visible = false; continue; } p.t += dt; p.m.visible = true; (p.m.material as MeshBasicMaterial).opacity = much * Math.min(1, 0.25 + p.t) * (1 - p.t / last); if (list === puddles) p.m.scale.setScalar(calm ? 1 : 0.35 + 0.65 * (1 - Math.exp(-p.t * 0.9))); }
       if (!man.visible) return;
       // --- Il attend, se retourne, puis suit ---
       const seen = self.clear(me, him, 0.02), before = { x: him.x, z: him.z }; let goal: { x: number; z: number } | undefined, turn = him.turn;
-      if (state === 'wait') { since = open > 0.55 && seen ? since + dt : 0; if (since > NOTICE) { state = 'turn'; since = 0; self.noise('tray', loud, pan); } }
+      if (hit >= 0) { // trempé : il ne marche plus, le temps de s'en remettre
+        const past = hit; hit += dt; const on = (at: number) => past < at && hit >= at; if (hit > SOAK.still && seen) turn = Math.atan2(me.x - him.x, me.z - him.z);
+        if (state === 'follow' && far(me, trail[trail.length - 1] ?? him) > 0.14) trail.push({ x: me.x, z: me.z });
+        if (on(SOAK.tip + 0.35)) self.noise('splash', 0.35 * loud, pan); if (on(SOAK.up)) self.noise('tray', 0.8 * loud, pan); if (on(SOAK.shake + 0.9)) self.noise('sigh', loud, pan);
+        if (hit > SOAK.end) { hit = -1; if (state === 'wait' || state === 'turn') state = 'follow'; }
+      } else if (state === 'wait') { since = open > 0.55 && seen ? since + dt : 0; if (since > NOTICE) { state = 'turn'; since = 0; self.noise('tray', loud, pan); } }
       else if (state === 'turn') { since += dt; turn = Math.atan2(me.x - him.x, me.z - him.z); if (since > FACE) { state = 'follow'; self.noise('tray', loud, pan); } }
       else {
         const last = trail[trail.length - 1] ?? him; if (far(me, last) > 0.14) trail.push({ x: me.x, z: me.z });
@@ -227,12 +248,23 @@ export const buildButler = ({ group, light, line, door }: Kit) => {
       trunk.position.y = 0.84 + k * (Math.abs(stride) * -0.008 * go + Math.sin(clock * 1.5) * 0.002); trunk.rotation.set(0.14 + 0.03 * go, 0, k * stride * 0.022 * go);
       top.rotation.set(-0.06 + k * 0.02 * Math.sin(clock * 0.9) + (busy ? 0.2 : 0), k * 0.05 * Math.sin(clock * 0.37), -k * stride * 0.02 * go);
       tray.rotation.set(-0.14 - 0.02 * go + k * 0.007 * Math.sin(clock * 31) * (0.35 + go), 0, k * (0.008 * Math.sin(clock * 27) * (0.35 + go) - stride * 0.02 * go));
+      if (wet > 0) {
+        wet = Math.max(0, wet - dt / DRIP); const h = hit < 0 ? 99 : hit, ease = (a: number, b: number) => { const u = Math.max(0, Math.min(1, (h - a) / (b - a))); return u * u * (3 - 2 * u); }, jolt = k * Math.exp(-h * 5), tip = ease(SOAK.tip, SOAK.tip + 0.6) * (1 - ease(SOAK.up - 0.6, SOAK.up)), down = ease(SOAK.look, SOAK.look + 0.7) * (1 - ease(SOAK.up, SOAK.up + 0.7)), no = ease(SOAK.shake, SOAK.shake + 0.3) * (1 - ease(SOAK.end - 0.7, SOAK.end));
+        trunk.rotation.x -= 0.16 * jolt; top.rotation.x += 0.42 * down - 0.22 * jolt + 0.1 * no; top.rotation.y += k * 0.3 * no * Math.sin((h - SOAK.shake) * 4.4); // un non très lent
+        tray.rotation.x += 0.62 * tip; tray.rotation.z += jolt * 0.35 * Math.sin(h * 34); tray.position.y = 0.302 + 0.03 * jolt * Math.abs(Math.sin(h * 21));
+        beads.forEach((b, i) => { // d'abord partout, puis du nez, des coudes et des basques ; et tout le plateau quand il le vide
+          const pour = tip > 0.5 && i % 2 === 0, w = clock * (pour ? 2.6 : 1.25 + (i % 5) * 0.13) + i * 0.618, u = w % 1, turnOf = Math.floor(w), [x, y, z] = pour ? [((i / 43) - 0.5) * 0.4, 1.05, 0.62] as V : FROM[(i + turnOf) % FROM.length], fall = y - 3.4 * u * u;
+          b.visible = k > 0 && fall > 0.02 && (pour || grit(i * 3 + turnOf) < (h < 2.5 ? 1 : wet * 0.75 - 0.05)); b.position.set(x + (grit(turnOf + i * 5) - 0.5) * 0.05, fall, z);
+        });
+      } else if (beads[0].parent && tray.position.y !== 0.302) { tray.position.y = 0.302; for (const b of beads) b.visible = false; }
+      if (used >= LINES && hit >= 0) for (const r of rows) if (r.visible) { const m = r.material as MeshBasicMaterial; m.opacity = Math.max(0, 1 - hit / 1.1); if (hit > 1.1) r.visible = false; } // l'eau emporte les lignes
       man.position.set(him.x, 0, him.z); man.rotation.y = him.turn;
-      if (Math.floor((gait * 9.5) / Math.PI) !== heard) { heard = Math.floor((gait * 9.5) / Math.PI); self.noise('step', 0.2 * loud, pan); }
+      if (Math.floor((gait * 9.5) / Math.PI) !== heard) { heard = Math.floor((gait * 9.5) / Math.PI); self.noise('step', 0.2 * loud, pan); if (wet > 0.12) { // il laisse des traces
+        self.noise('squelch', (0.35 + 0.65 * wet) * loud, pan); const p = prints[trod++ % prints.length], side = heard % 2 ? 0.09 : -0.09; p.t = 0; p.m.position.set(him.x + Math.cos(him.turn) * side, 0.0118, him.z - Math.sin(him.turn) * side); p.m.rotation.y = him.turn; p.m.scale.setScalar(0.6 + 0.4 * wet); } }
       next -= dt * (0.25 + go); if (next <= 0 && state !== 'wait') { next = 0.7 + grit(clock) * 0.9; self.noise('tray', (0.25 + 0.75 * go) * loud, pan); }
       // la lumière du lieu où il se trouve
       const x = Math.round(him.x * 4) / 4, z = Math.round(him.z * 4) / 4, l = him.z > AISLE.to ? frost([him.x, 1.2, him.z], [0, 0.7, -0.7]) : light([x, 1.3, z], [0, 1, 0]); shine = shine.map((v, i) => v + (Math.min(1.35, 0.4 + l[i] * 0.72) - v) * (1 - Math.exp(-dt * 4))) as V;
-      paint.color.setRGB(...shine); for (const r of rows) (r.material as MeshBasicMaterial).color.setRGB(...(shine.map((v) => Math.min(1.3, 0.35 + v)) as V));
+      paint.color.setRGB(...(shine.map((v) => v * (1 - 0.38 * Math.min(1, wet * 1.6))) as V)); for (const r of rows) (r.material as MeshBasicMaterial).color.setRGB(...(shine.map((v) => Math.min(1.3, 0.35 + v)) as V));
       // --- Une ligne qui disparaît ---
       if (sniff >= 0) { sniff += dt; const row = rows[used]; row.scale.z = calm ? 0.01 : Math.max(0.01, 1 - sniff / 1.1); if (sniff > 1.15) { row.visible = false; used++; sniff = -1; busy = false; self.taken(); } }
     }
