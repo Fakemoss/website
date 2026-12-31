@@ -497,6 +497,7 @@
       ],
       "more": ["Three things to finish. Nine stickers to peel.", "Something was left behind a door.", "Not every glass is worth drinking.", "One room is not on this map.", "You have five minutes."],
       "full": {
+        "credit": { "text": "Lucifer by Guillaume Geefs. Photo: Luc Viatour,", "label": "CC BY-SA 3.0", "url": "https://creativecommons.org/licenses/by-sa/3.0/" },
         "link": "I give up, tell me everything",
         "back": "Back to the hints",
         "map": "The same map with every spot, the nine stickers, the beers and the butler’s room.",

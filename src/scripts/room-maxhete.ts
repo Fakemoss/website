@@ -31,6 +31,11 @@ export const buildMaxhete = (group: Group, doors: Door[]) => {
         vec3 to = flame - vAt; float d = length(to); to /= d; float candle = lit * (.25 + .75 * max(0., dot(n, to))) * 1.5 / (.35 + d * d * 2.6), ground = (.35 + .65 * max(0., -n.y)) * exp(-vAt.y * 1.1), rim = pow(1. - max(0., dot(n, see)), 3.);
         vec3 c = vC * (vec3(.1, .03, .025) + vec3(2.1, 1.15, .5) * candle + vec3(1.2, .22, .05) * ground * rise) + vec3(1., .16, .04) * rim * (.2 + .8 * rise) * (.12 + vC.r); gl_FragColor = vec4(c, 1.); }` });
 
+  // la lame, chauffée : le fil rougeoie, de plus en plus vers la pointe qui traîne
+  const hot = matter.clone(); hot.uniforms = { ...uniforms, pulse: { value: 1 } };
+  hot.vertexShader = hot.vertexShader.replace('varying vec3 vAt,', 'varying float along; varying vec3 vAt,').replace('vC = color;', 'vC = color; along = position.y;');
+  hot.fragmentShader = hot.fragmentShader.replace('varying vec3 vAt,', 'varying float along; uniform float pulse; varying vec3 vAt,').replace('gl_FragColor = vec4(c, 1.);', `float up = smoothstep(.16, 1.3, along), edge = smoothstep(.75, .95, vC.r); if (along > .15) c += pulse * (vec3(.75, .13, .02) * (.25 + .75 * up) + edge * vec3(.95, .5, .14) * (.35 + .65 * up)); gl_FragColor = vec4(c, 1.);`);
+
   // --- Les morceaux : chacun part de l'origine et monte le long de y, puis va d'un point à l'autre ---
   const forge = () => {
     const p: number[] = [], c: number[] = [], n: number[] = [];
@@ -91,8 +96,9 @@ export const buildMaxhete = (group: Group, doors: Door[]) => {
     for (const s of [-1, 1]) for (let i = 0; i + 1 < shape.length; i++) { const [a, b] = [shape[i], shape[i + 1]], w = (r: number[], k: number): V => [k === 1 ? s * 0.006 : 0, r[0], r[1] + (r[2] - r[1]) * [0, 0.3, 1][k]]; for (const k of [0, 1]) p.push(...w(a, k), ...w(b, k), ...w(a, k + 1), ...w(a, k + 1), ...w(b, k), ...w(b, k + 1)); }
     g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.computeVertexNormals(); void c;
     f.add(g, undefined, ([, y, z]) => { const edge = z < -0.02 - y * 0.05; return edge ? '#fff0dc' : grit(Math.round(y * 44) + Math.round(z * 160) * 5) > 0.62 ? '#8a5a44' : '#c4aa9a'; });
-    f.add(new CylinderGeometry(0.018, 0.022, 0.18, 8), new Matrix4().makeTranslation(0, 0.05, 0), '#2a1710'); for (const y of [0, 0.05, 0.1]) f.add(new CylinderGeometry(0.024, 0.024, 0.016, 8), new Matrix4().makeTranslation(0, y, 0), '#8a5a30'); return f.mesh();
+    f.add(new CylinderGeometry(0.018, 0.022, 0.18, 8), new Matrix4().makeTranslation(0, 0.05, 0), '#2a1710'); for (const y of [0, 0.05, 0.1]) f.add(new CylinderGeometry(0.024, 0.024, 0.016, 8), new Matrix4().makeTranslation(0, y, 0), '#8a5a30'); const m = f.mesh(); m.material = hot; return m;
   })();
+  const ember = spark('#ff5a14', 0.42, man); ember.material.opacity = 0.3; // la pointe, chaude
   const shadow = new Mesh(new PlaneGeometry(1, 0.9).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: blur, color: '#080101', transparent: true, opacity: 0.8, depthWrite: false, side: DoubleSide })); shadow.position.y = 0.013; man.add(shadow);
 
   // --- Derrière lui : la boue, et les étincelles de la lame ---
@@ -189,7 +195,7 @@ export const buildMaxhete = (group: Group, doors: Door[]) => {
       { const from = chest.clone().addScaledVector(right, 0.178), hand = new Vector3(0.27, 0.98 - 0.24 * q + 0.012 * air + 0.015 * sway * go, 0.52 + 0.1 * q + 0.08 * reach), { mid, end } = joint(from, hand, ARM, FORE + 0.02, new Vector3(0.75, -0.7, -0.35)); place(arms[1], from, mid); place(fores[1], mid, end); candle.position.copy(end).add(new Vector3(0, 0.06, 0.02)); candle.rotation.set(0.06 * air, 0, -0.08 + 0.05 * sway * go); }
       const flame = candle.position.clone().add(new Vector3(0.004, 0.095, 0));
       { const from = chest.clone().addScaledVector(right, -0.178), hand = new Vector3(-0.3 - 0.04 * q, 0.6 + 0.03 * sway * go - 0.49 * q, -0.04 + 0.05 * go * sway + 0.46 * q), { mid, end } = joint(from, hand, ARM, FORE + 0.02, new Vector3(-0.6, 0.15, -1)); place(arms[0], from, mid); place(fores[0], mid, end);
-        const grip = end.clone().add(new Vector3(0, -0.015, 0)), drop = Math.max(0.02, grip.y - 0.022), flat = Math.sqrt(Math.max(0, BLADE * BLADE - drop * drop)), a = Math.PI + 0.24 - 0.1 * sway * go + 0.5 * q, end2 = new Vector3(grip.x + Math.sin(a) * flat, 0.022, grip.z + Math.cos(a) * flat); place(blade, grip, end2, new Vector3(0, 1, 0)); tip.copy(end2); }
+        const grip = end.clone().add(new Vector3(0, -0.015, 0)), drop = Math.max(0.02, grip.y - 0.022), flat = Math.sqrt(Math.max(0, BLADE * BLADE - drop * drop)), a = Math.PI + 0.24 - 0.1 * sway * go + 0.5 * q, end2 = new Vector3(grip.x + Math.sin(a) * flat, 0.022, grip.z + Math.cos(a) * flat); place(blade, grip, end2, new Vector3(0, 1, 0)); tip.copy(end2); const beat = calm ? 1 : 0.88 + 0.12 * Math.sin(clock * 2.1); hot.uniforms.pulse.value = beat; ember.position.copy(grip).lerp(end2, 0.9); ember.material.opacity = 0.32 * beat; }
       // la tête : baissée quand il marche ; accroupi, elle se lève vers nous et se penche
       const eyeY = 1.55, aim = Math.atan2(eyeY - neck.y - 0.15, Math.max(0.5, near)), side = Math.max(-0.6, Math.min(0.6, bend(Math.atan2(me.x - him.x, me.z - him.z) - him.turn))); tilt += (((still > SQUAT + 1 ? 0.42 * Math.sin(Math.floor((clock + 1) / 4.5) * 2.4) : 0) + 0.05 * sway * go) - tilt) * (1 - Math.exp(-dt * 1.3));
       const douse = wet >= 0 ? Math.min(1, wet * 6) * (1 - soft((wet - OUT) / 0.5)) : 0, stare = wet >= 0.4 && wet < OUT ? 1 : 0;
