@@ -16,7 +16,7 @@ import { buildPapers } from './room-papers';
 import { buildDrive } from './room-drive';
 import { type Key, PORTRAIT, buildKey } from './room-key';
 import { buildDispensers } from './room-dispenser';
-import { buildTorn } from './room-dog';
+import { buildMaxhete } from './room-maxhete';
 import { AISLE, BASIN, BLOCK, CLUB, COLD, CURTAIN, EYE, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
@@ -344,7 +344,7 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
       const [c, s] = [Math.cos(angle(open)), Math.sin(angle(open))], turn = ([x, y, z]: V): V => [x * c + z * s, y, -x * s + z * c];
       return n.flatMap((normal, i) => { const [x, y, z] = turn([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]); return light([x + door.x, y, z + door.z], turn(normal)); });
     });
-    const g = new BufferGeometry(), color = new BufferAttribute(new Float32Array(p.length), 3), mesh = new Mesh(g, paint);
+    const g = new BufferGeometry(), color = new BufferAttribute(new Float32Array(p.length), 3), mesh = Object.assign(new Mesh(g, paint.clone()), { name: 'door' }); // chacune son bois : MAXHETE peut en brûler une
     g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', color);
     mesh.position.set(door.x, 0, door.z); group.add(mesh); door.leaf = mesh;
     const turn = (open: number) => {
@@ -624,8 +624,7 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
   const stock = buildDispensers(group, light); moves.push((_, dt, me, calm) => stock.live(dt, me, calm));
   const club = buildClub(group, light, glasses, texture('beer')), balloon = buildBalloon(group), sick = buildSick(group, light, texture('beer'), dregs);
   const under = drives ? doors.find((d) => d.leaf && d.turn && Math.abs(d.x - BLOCK.right) < 0.1 && d.z0 < BLOCK.from + 0.1) : undefined, drive = under && buildDrive({ group, light, door: under }); // la porte des toilettes sous l'enceinte 2
-  // Le chien l'a traversé : le rideau reste déchiré jusqu'à la fin de la visite.
-  const { torn } = buildTorn(light); torn.visible = false; group.add(torn);
   infect(group); const hell = buildHell(group, [...basins, ...stalls]);
-  return { group, hell, torn, stock, club, balloon, sick, drive, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  const maxhete = finale && buildMaxhete(group, doors);
+  return { group, hell, maxhete, stock, club, balloon, sick, drive, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }

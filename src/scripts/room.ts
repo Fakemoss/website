@@ -17,14 +17,14 @@ import type { Balloon } from './room-balloon';
 import { buildBench } from './room-bench';
 import { buildSmoke } from './room-smoke';
 import letter from '../assets/room/letter.png?url';
-import { type Finale, SPOT } from './room-finale';
-import { type Dog, buildDog } from './room-dog';
+import type { Finale } from './room-finale';
+import type { Maxhete } from './room-maxhete';
 import type { Hell } from './room-hell';
 import type { Drink } from './room-traces';
 import { type HeldPhone, type PhoneWords, buildPhone } from './room-phone';
 import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
 import { FLICKS, scrubs } from './room-tasks';
-import { BLOCK, CLUB, EYE, FLYER, NOTE, NOTICE, ROW, SECRET, SPEAKERS, START, levels } from './room-map';
+import { AISLE, BLOCK, CLUB, EYE, FLYER, NOTE, NOTICE, ROW, SECRET, SPEAKERS, START, levels } from './room-map';
 
 interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; drive?: string; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { key: string; water: string; taste: string; plug: string; sick: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
@@ -43,7 +43,7 @@ const FADE = 10; // dernières secondes : néons et son baissent
 const LINE = 10; // secondes qu'une ligne prend sur la visite ; un verre d'eau les rend
 const HAZE = [0, 0.8, 1.05, 1.3]; // une, deux, trois lignes : la vue se trouble un peu plus, jamais au-delà
 /** Ce qui passe d'une visite à la suivante quand on recommence : le son déjà autorisé par le visiteur, pour l'iPhone. */
-interface Kept { sound: AudioContext; mix: { fade: GainNode; music: AudioNode; rest: AudioNode }; voices: { audio: HTMLAudioElement; own: GainNode; gain: GainNode; side: StereoPannerNode }[]; rush?: AudioBuffer; barking?: AudioBuffer; chant?: AudioBuffer }
+interface Kept { sound: AudioContext; mix: { fade: GainNode; music: AudioNode; rest: AudioNode }; voices: { audio: HTMLAudioElement; own: GainNode; gain: GainNode; side: StereoPannerNode }[]; rush?: AudioBuffer; chant?: AudioBuffer }
 /** Les mégots tombés, d'une visite à l'autre. Partir pour de bon les efface. */
 let ash: Ash[] = [];
 
@@ -55,7 +55,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const [canvas, gate, clock, leave, hint, pad, stick, black] = [root.querySelector('canvas')!, $('gate'), $('clock'), $('leave'), $('hint'), $('pad'), $('stick'), $('black')];
   const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let hell: Hell | undefined, sick: Sick | undefined, torn: ReturnType<typeof buildRoom>['torn'] | undefined, stock: ReturnType<typeof buildRoom>['stock'] | undefined, walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, favour: Favour | undefined, keyring: Key | undefined, club: Club | undefined, balloon: Balloon | undefined, drive: Drive | undefined, butler: Butler | undefined, papers: Papers | undefined, dog: Dog | undefined;
+  let hell: Hell | undefined, maxhete: Maxhete | undefined, sick: Sick | undefined, stock: ReturnType<typeof buildRoom>['stock'] | undefined, walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, favour: Favour | undefined, keyring: Key | undefined, club: Club | undefined, balloon: Balloon | undefined, drive: Drive | undefined, butler: Butler | undefined, papers: Papers | undefined;
   let playing = false, over = false, reading = false, asking = false, away = false, passing = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
@@ -94,7 +94,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (session) session.type = 'playback'; // iPhone : le son ne dépend pas du bouton silencieux
     sound = kept?.sound ?? new AudioContext(); master = sound.createGain(); music = sound.createGain();
     if (kept) { // on recommence : les mêmes pistes, depuis le début
-      ({ mix, rush, barking, chant } = kept); master.connect(mix.rest); music.connect(mix.music); mix.fade.gain.cancelScheduledValues(0); mix.fade.gain.setTargetAtTime(1, sound.currentTime, 0.7);
+      ({ mix, rush, chant } = kept); master.connect(mix.rest); music.connect(mix.music); mix.fade.gain.cancelScheduledValues(0); mix.fade.gain.setTargetAtTime(1, sound.currentTime, 0.7);
       kept.voices.forEach((v, i) => { v.own.gain.cancelScheduledValues(0); v.own.gain.value = 1; v.side.connect(music!); v.gain.gain.cancelScheduledValues(0); v.gain.gain.value = 0; v.audio.currentTime = 0; voices[i] = v; });
       void sound.resume(); return sing();
     }
@@ -114,14 +114,12 @@ function enter(root: HTMLElement, kept?: Kept) {
       void audio.play().catch(() => {});
     });
     void sound.resume();
-    const [barks] = Object.values(import.meta.glob<string>('../assets/room/dog.m4a', { query: '?url', import: 'default', eager: true })); // sans le fichier, le chien se tait
-    if (barks) void fetch(barks).then((r) => r.arrayBuffer()).then((data) => sound!.decodeAudioData(data)).then((b) => { barking = b; }).catch(() => {});
     const [voice] = Object.values(import.meta.glob<string>('../assets/room/suso.m4a', { query: '?url', import: 'default', eager: true })); // sans le fichier, la petite note habituelle
     if (voice) void fetch(voice).then((r) => r.arrayBuffer()).then((data) => sound!.decodeAudioData(data)).then((b) => { chant = b; }).catch(() => {});
     if (config.flush) void fetch(config.flush).then((r) => r.arrayBuffer()).then((data) => sound!.decodeAudioData(data)).then((b) => { rush = b; }).catch(() => {});
   };
   // --- La chasse, plus faible de loin. L'eau tourne quelques secondes ; le réservoir se remplit jusqu'à la fin du son ---
-  let rush: AudioBuffer | undefined, barking: AudioBuffer | undefined, chant: AudioBuffer | undefined;
+  let rush: AudioBuffer | undefined, chant: AudioBuffer | undefined;
   /** Les chasses en train de couler. `time` négatif : elle part un peu plus tard. */
   interface Running { bowl: Bowl; time: number; length: number; gain?: GainNode; side?: StereoPannerNode }
   const running: Running[] = [], BRIEF = 4.5;
@@ -169,7 +167,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     gain.gain.value = 0.2; source.buffer = buffer; source.connect(gain).connect(master); source.start();
   };
   /** Les petits bruits des tâches, tous très bas : durée, volume, puis le son à l'instant t. */
-  const NOISES: Record<Exclude<Noise, 'bark' | 'suso'>, [number, number, (t: number, hiss: number, low: number, more: number) => number]> = {
+  const NOISES: Record<Exclude<Noise, 'suso'>, [number, number, (t: number, hiss: number, low: number, more: number) => number]> = {
     kick: [0.6, 0.22, (t, hiss) => [0, 0.13, 0.31].reduce((sum, at, i) => { const u = t - at; return u < 0 ? sum : sum + (Math.sin(2 * Math.PI * (410 + i * 90) * u) * 0.6 + hiss * 0.3) * Math.exp(-u * (55 + i * 15)) * (1 - i * 0.28); }, 0)],
     paper: [0.75, 0.11, (t, hiss, low) => (hiss - low) * Math.max(0, Math.sin(t * 21) * 0.5 + 0.5) * Math.sin(Math.PI * Math.min(1, t / 0.75))],
     spray: [0.95, 0.07, (t, hiss, low) => (hiss - low) * Math.min(1, t * 30) * Math.min(1, (0.95 - t) * 9)],
@@ -199,11 +197,10 @@ function enter(root: HTMLElement, kept?: Kept) {
     boom: [2.2, 0.3, (t, hiss, low) => Math.min(1, t * 300) * (Math.sin(2 * Math.PI * (38 * t + 3.4 * (1 - Math.exp(-t * 16)))) * Math.exp(-t * 2.4) + 0.4 * Math.sin(2 * Math.PI * 131 * t) * Math.exp(-t * 9) + low * 1.5 * Math.exp(-t * 5) + hiss * 0.25 * Math.exp(-t * 45))], // un coup sourd, dans tout le bâtiment
     buzz: [0.62, 0.09, (t, hiss) => Math.min(1, t * 400) * Math.min(1, (0.62 - t) * 12) * (0.5 * Math.sign(Math.sin(2 * Math.PI * 100 * t)) * (0.6 + 0.4 * Math.sin(t * 61)) + 0.3 * Math.sin(2 * Math.PI * 1210 * t) * Math.exp(-t * 7) + hiss * 0.18 + hiss * Math.exp(-t * 60))], // un néon qui s'allume
     tear: [0.95, 0.17, (t, hiss, low) => (hiss - low * 0.6) * (0.35 + 0.65 * Math.abs(Math.sin(t * 190 + Math.sin(t * 37) * 6))) * Math.min(1, t * 30) * Math.max(0, 1 - t / 0.95) ** 1.3], // du papier
-    rip: [0.9, 0.3, (t, hiss, low) => Math.sin(2 * Math.PI * (44 * t + 4 * (1 - Math.exp(-t * 20)))) * Math.exp(-t * 7) + low * 2 * Math.exp(-t * 9) + (hiss - low) * (0.3 + 0.3 * Math.sin(t * 260 + 30 * t * t)) * Math.min(1, t * 200) * Math.exp(-t * 6)], // le tissu qui se déchire
-    gallop: [1.1, 0.3, (t, hiss, low) => { // les pattes et les griffes sur le carrelage, de plus en plus près
-      let s = 0; for (let i = 0; i < 12; i++) { const u = t - 0.2 - Math.floor(i / 4) * 0.27 - (i % 4) * 0.055; if (u > 0 && u < 0.09) s += (Math.sin(2 * Math.PI * (88 + (i % 2) * 24) * u) * 0.8 + low * 1.4 + (hiss - low) * 0.35 * (u < 0.012 ? 1 : 0.2)) * Math.exp(-u * 42); }
-      return s * (0.3 + 0.7 * t);
-    }],
+    blaze: [2.6, 0.2, (t, hiss, low) => Math.min(1, t * 2.6) * Math.max(0, 1 - t / 2.6) ** 1.4 * (low * 2.6 * (0.7 + 0.3 * Math.sin(t * 23 + Math.sin(t * 9) * 3)) + (hiss - low) * 0.16) + (Math.abs(hiss) > 0.9985 ? hiss * 1.2 * Math.min(1, t * 2) * (1 - t / 2.6) : 0)], // le feu qui prend d'un coup
+    crackle: [3, 0.055, (t, hiss, low) => { const edge = Math.min(1, t * 2.5) * Math.min(1, (3 - t) * 2.5); return edge * (low * 1.5 * (0.7 + 0.3 * Math.sin(t * 6.1)) + (Math.abs(hiss) > 0.9993 ? hiss * 4 : 0)); }], // le feu, en fond
+    scrape: [0.85, 0.05, (t, hiss, low) => { const u = t / 0.85, grain = 0.5 + 0.5 * Math.sin(t * 410 + Math.sin(t * 57) * 9); return Math.sin(Math.PI * u) ** 0.7 * ((hiss - low) * 0.3 * grain + 0.13 * Math.sin(2 * Math.PI * (1430 + 260 * u + 40 * Math.sin(t * 33)) * t) * grain + 0.08 * Math.sin(2 * Math.PI * 2710 * t) * grain); }], // la pointe de la machette sur le sol
+    whisper: [2.6, 0.12, (t, hiss, low) => { let s = 0; for (let i = 0; i < 6; i++) { const u = (t - 0.12 - i * 0.37 - 0.06 * Math.sin(i * 4.1)) / (0.24 + 0.09 * Math.sin(i * 2.3)); if (u > 0 && u < 1) s += Math.sin(Math.PI * u) ** 1.3 * ((hiss - low) * (i % 3 === 1 ? 0.5 : 0.2) + low * (i % 3 === 1 ? 0.6 : 1.7) * (0.75 + 0.25 * Math.sin(t * 190))) * (1 - i * 0.1); } return s; }], // un souffle, tout près : pas de vrais mots
     tray: [0.55, 0.026, (t) => [0, 0.05, 0.13, 0.17, 0.29].reduce((sum, at, i) => { const u = t - at; return u < 0 ? sum : sum + (Math.sin(2 * Math.PI * (2140 + i * 310) * u) + 0.6 * Math.sin(2 * Math.PI * (3470 - i * 190) * u) + 0.4 * Math.sin(2 * Math.PI * 1180 * u)) * Math.exp(-u * 34) * (1 - i * 0.15); }, 0)], // le plateau d'argent qui tremble
     hum: [2.1, 0.02, (t, hiss) => Math.sin(Math.PI * Math.min(1, t / 2.1)) ** 0.7 * (0.6 * Math.sin(2 * Math.PI * 118 * t) + 0.35 * Math.sin(2 * Math.PI * 236.6 * t) + 0.12 * Math.sin(2 * Math.PI * 1890 * t) * (0.6 + 0.4 * Math.sin(t * 40)) + hiss * 0.05)], // les moteurs de la chambre froide
     creak: [1.5, 0.07, (t, hiss, low) => { const u = t / 1.5, f = 58 * t + 34 * t * t + Math.sin(t * 7) * 1.6, pop = Math.max(0, Math.sin(2 * Math.PI * f)) ** 9; return Math.sin(Math.PI * u) * (pop * (0.8 * Math.sin(2 * Math.PI * 690 * t) + 0.5 * Math.sin(2 * Math.PI * 1130 * t) + hiss * 0.35) + low * 0.5); }], // de vieux gonds
@@ -240,10 +237,6 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (!sound || !master) return () => {};
     if (what === 'suso') { // la voix, quand les trois SUSOBRINO sont décollés
       const source = sound.createBufferSource(), gain = sound.createGain(); gain.gain.value = 0.23 * much; if (chant) { source.buffer = chant; source.connect(gain).connect(master); source.start(); }
-      return () => gain.gain.setTargetAtTime(0, sound!.currentTime, 0.05);
-    }
-    if (what === 'bark') { // un vrai chien : le grognement, deux aboiements dans la course, puis en plein visage au bout de 0,9 s
-      const source = sound.createBufferSource(), gain = sound.createGain(); gain.gain.value = 0.8; if (barking) { source.buffer = barking; source.connect(gain).connect(master); source.start(); }
       return () => gain.gain.setTargetAtTime(0, sound!.currentTime, 0.05);
     }
     const [long, loud, make] = NOISES[what], rate = sound.sampleRate, buffer = sound.createBuffer(1, Math.ceil(rate * (long + more)), rate), data = buffer.getChannelData(0);
@@ -344,14 +337,14 @@ function enter(root: HTMLElement, kept?: Kept) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive); ({ hell, sick, drive, torn, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: () => { load(); hinted = 'plug'; told = 0; }, start: () => { load(); if (!memory) return; if (memory.audio.readyState) memory.audio.currentTime = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (!memory) return; if (memory.audio.readyState) memory.audio.currentTime = 0; memory.on = true; } }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive); ({ hell, maxhete, sick, drive, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: () => { load(); hinted = 'plug'; told = 0; }, start: () => { load(); if (!memory) return; if (memory.audio.readyState) memory.audio.currentTime = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (!memory) return; if (memory.audio.readyState) memory.audio.currentTime = 0; memory.on = true; } }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
     if (favour) Object.assign(favour, { noise, read, knock: (door: Door, hits: [number, number][]) => knock(door, hits, true), has: () => !!stock?.pocket.tampon, spend: () => { stock!.pocket.tampon--; } }); favour?.litter(ash);
     if (stock) stock.noise = noise;
     if (sick) Object.assign(sick, { noise, under, free: (a: { x: number; z: number }, b: { x: number; z: number }) => clear(a, b, 0.01), said: () => { hinted = 'sick'; told = 0; scales(); } });
     if (club) Object.assign(club, { noise, knock: (at: { x: number; mid: number }, hits: [number, number][], near: boolean) => knock(at, hits, near, true) });
-    if (balloon) Object.assign(balloon, { noise, left: () => stock?.pocket.condom ?? 0, spend: () => { stock!.pocket.condom--; }, touches: (p: { x: number; y: number; z: number }) => !!butler?.touches(p, 0.25), struck: (p: { x: number; y: number; z: number }) => !!butler?.touches(p, 0.5) && (butler!.soak(), true) });
-    if (finale) Object.assign(finale, { noise, flush: everywhere });
-    void buildDog(SPOT.close, 4.95).then(async (d) => { if (signal.aborted) return; await renderer.compileAsync(d.night, eye); dog = d; finale!.ready = true; }).catch(() => {}); // sans lui, la fin saute ce passage
+    if (balloon) Object.assign(balloon, { noise, left: () => stock?.pocket.condom ?? 0, spend: () => { stock!.pocket.condom--; }, touches: (p: { x: number; y: number; z: number }) => !!butler?.touches(p, 0.25) || !!maxhete?.touches(p, 0.3), struck: (p: { x: number; y: number; z: number }) => maxhete?.touches(p, 0.6) ? (maxhete.soak(), true) : !!butler?.touches(p, 0.5) && (butler!.soak(), true) });
+    if (finale) Object.assign(finale, { noise, flush: everywhere, summon: () => maxhete?.stand(), release: () => { maxhete?.go(); left = Math.max(left, HELL); walls.push({ x0: 0.45, x1: 1.55, z0: AISLE.to - 0.62, z1: AISLE.to + 0.1 }); } }); // Lucifer garde la porte au portrait
+    if (maxhete) Object.assign(maxhete, { noise, clear, fit: part, scorch: hell!.scorch, sow: hell!.sow });
     if (tasks) Object.assign(tasks.hooks, { noise, full: () => club?.full ?? 0, relieve: () => club?.relieve(), flush: everywhere, dizzy: () => (level > 0 && daze > 1) || lost.length > 0, water, candles: () => altar?.lit === 0, phone: () => !!hand?.open }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; if (phone) phone.landed = () => noise('tap'); scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
@@ -521,7 +514,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       ash = [...favour?.ash ?? []]; handed = !!sound;
       for (const { audio, side } of voices.filter(Boolean)) { audio.pause(); side.disconnect(); }
       master?.disconnect(); music?.disconnect();
-      again(root, fresh, sound && { sound, mix: mix!, voices, rush, barking, chant });
+      again(root, fresh, sound && { sound, mix: mix!, voices, rush, chant });
     });
   }, { signal });
   reader.addEventListener('click', (e) => {
@@ -542,7 +535,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     };
     if (!away && me.x > SECRET.x && me.z > SECRET.z - 0.8 && !passing) aim(SECRET.x, SECRET.z, { word: strain < 0.08 ? 'force' : strain < 0.42 ? 'again' : strain < 0.72 ? 'harder' : 'almost' });
     if (!away) for (const d of doors) {
-      if (d.flat) { if (d.turn) { const a = (d.open * Math.PI) / 2, found = { word: d.goal > 0.5 ? 'close' : 'open', door: d } as const; aim(d.x + d.width / 2, d.z, found); aim(d.x + (Math.cos(a) * d.width) / 2, d.z + (Math.sin(a) * d.width) / 2, found); } continue; }
+      if (d.flat) { if (d.turn && !hell?.level) { const a = (d.open * Math.PI) / 2, found = { word: d.goal > 0.5 ? 'close' : 'open', door: d } as const; aim(d.x + d.width / 2, d.z, found); aim(d.x + (Math.cos(a) * d.width) / 2, d.z + (Math.sin(a) * d.width) / 2, found); } continue; }
       if (d.mute && me.x < d.x) aim(d.x, d.mid, undefined, 0.05);
       if (tasks?.shut(d, me) || (!d.turn && !d.taken) || (d.slam && d.open) || d.hush) continue; // une porte verrouillée ne dit rien
       if ((me.x - d.x) * d.out < 0 && (!d.turn || me.z < d.z0 || me.z > d.z1)) continue; // pas à travers les cloisons
@@ -587,6 +580,8 @@ function enter(root: HTMLElement, kept?: Kept) {
     else if (facing.door?.turn && !facing.door.taken) facing.door.goal = facing.door.goal > (facing.door.flat ? 0.5 : 0) ? 0 : facing.door.slam ? 3 / 4 : 1; // celle du baiser ne s'ouvre qu'aux trois quarts
   };
   act.addEventListener('click', () => { act.blur(); touch(); }, { signal });
+  /** Au moins ce temps en Enfer, en secondes, même quand la quête finit tard. */
+  const HELL = 60; let embers = 0.6;
   const speed = { ahead: 0, east: 0 };
   // --- La porte secrète. Chaque coup la fait céder un peu ; dès qu'on s'arrête, elle se referme. Là-bas, le temps de la pièce s'arrête. ---
   let notice = { seen: false }, secret = { give: 0, jolt: 0 }, strain = 0, since = 9;
@@ -790,7 +785,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       if (drive && !away && !passing) drive.live(step, me, EYE, calm);
       whisper(step);
       if (keyring && !away && !passing && !finale?.busy) { if (keyring.busy) speed.ahead = speed.east = 0; keyring.live(step, me, EYE, calm); }
-      if (butler && !away && !passing) butler.live(step, me, !!finale?.busy, calm);
+      if (butler && !away && !passing) butler.live(step, me, !!finale?.busy || !!hell?.level, calm);
       if (!away) { soak.live(step, me); hell?.live(step, me, calm); }
       yieldTo(Math.min(dt, 0.1));
       swing(Math.min(dt, 0.1));
@@ -805,7 +800,9 @@ function enter(root: HTMLElement, kept?: Kept) {
         club?.live(performance.now() / 1000, step, me, bench.low, (tasks?.rinsing ?? -1) > 1, moving && !reading, calm); balloon?.live(step, me, bench.low, !!hand?.held, calm);
       }
       root.classList.toggle('doze', bench.lid > 0.55 && !reading);
-      if (finale && !away) { if (tasks?.quest.candles && finale.time < 0) finale.begin(me); if (finale.busy) { speed.ahead = speed.east = 0; finale.live(step, me, calm); } }
+      if (finale && !away) { if (tasks?.quest.candles && finale.time < 0) finale.begin(me); if (finale.busy) { speed.ahead = speed.east = 0; finale.live(step, me, calm); if (hell) { hell.level = finale.hell; hell.dusk(finale.gloom, finale.fire, finale.burn); } if (maxhete) { maxhete.wake = finale.wake; maxhete.glow = finale.hell; } } }
+      if (maxhete && !away && !passing) maxhete.live(step, me, calm);
+      if (hell?.level && !away) { embers -= step; if (embers <= 0) { embers = 2.55; noise('crackle', hell.level); } }
       hear(); search();
       for (const r of [...running]) { r.time += dt; const over = r.time >= r.length; if (over) running.splice(running.indexOf(r), 1); if (r.time > 0) r.bowl.swirl(over ? 1 : r.time / r.length, r.time); }
     }
@@ -824,14 +821,12 @@ function enter(root: HTMLElement, kept?: Kept) {
       print.uniforms.drift.value.set(calm ? 0 : Math.sin(now * 0.55) * 3 * (seen === dozy ? 0 : seen), calm ? 0 : Math.sin(now * 0.37 + 1) * 1.1 * (seen === dozy ? 0 : seen));
     }
     const broad = (innerWidth > innerHeight ? 68 : 84) + (away ? 0 : (finale?.wide ?? 0) - (favour?.tight ?? 0)); if (eye.fov !== broad) { eye.fov = broad; eye.updateProjectionMatrix(); }
-    if (hell) (scene.background as Color).set(hell.level > 0.5 ? '#160303' : '#0b1f15');
+    if (hell) (scene.background as Color).set(hell.level > 0.5 ? '#160303' : finale?.gloom ? '#000000' : '#0b1f15');
     if (finale) { fog.near = finale.near - 0.7; fog.far = finale.near + 0.5; }
     renderer.setRenderTarget(small); renderer.render(away ? beyond!.scene : scene, eye);
     if (!away && finale?.dark) { // le noir de la fin : la salle s'éteint
       night.material.opacity = finale.dark * 0.99;
       renderer.autoClear = false; renderer.render(shade, flat);
-      if (dog && finale.run >= 0) { torn!.visible = true; // et il le reste
-        dog.live(finale.run, finale.lit); renderer.render(dog.night, eye); }
       renderer.autoClear = true;
     }
     hand?.live(Math.min(dt, 0.1), phone!.grip >= 1); hand?.render(renderer, small.width, small.height);
@@ -872,7 +867,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (!handed) void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { get hell() { return hell; }, me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get favour() { return favour; }, get keyring() { return keyring; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, away: () => away, get beyond() { return beyond; }, get mix() { return mix; }, get master() { return master; }, get music() { return music; }, get torn() { return torn; }, get stock() { return stock; }, get club() { return club; }, get balloon() { return balloon; }, get sick() { return sick; }, get drive() { return drive; }, get memory() { return memory; }, bench, noise, loudness: () => loudness, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { get hell() { return hell; }, get maxhete() { return maxhete; }, me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get favour() { return favour; }, get keyring() { return keyring; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, away: () => away, get beyond() { return beyond; }, get mix() { return mix; }, get master() { return master; }, get music() { return music; }, get stock() { return stock; }, get club() { return club; }, get balloon() { return balloon; }, get sick() { return sick; }, get drive() { return drive; }, get memory() { return memory; }, bench, noise, loudness: () => loudness, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 
