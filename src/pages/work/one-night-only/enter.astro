@@ -28,7 +28,7 @@ const items = [
 ];
 ---
 <Base title="One Night Only" noindex bare>
-  <div class="rest room" data-room={JSON.stringify({ flyer: !!flyer, tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, words: room.words, hints: { smoke: room.smoking, key: room.key, water: room.thirst, taste: room.taste }, peels: room.peels, phone: clip && { video: clip, next, words: room.phone }, error: room.error })}>
+  <div class="rest room" data-room={JSON.stringify({ flyer: !!flyer, tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, words: room.words, hints: { key: room.key, water: room.thirst, taste: room.taste }, peels: room.peels, phone: clip && { video: clip, next, words: room.phone }, error: room.error })}>
     <h1 class="sr">One Night Only</h1>
     <canvas role="img" aria-label={room.alt}></canvas>
     <section class="room-reader" data-reader role="dialog" hidden>
@@ -58,7 +58,7 @@ const items = [
     <div class="room-peels" data-peels style={`--red: url(${papers}); --all: url(${stickers}); --star: url("${star}")`}><div aria-hidden="true"></div><span role="status"></span></div>
     <button class="room-leave" type="button" data-leave hidden>{room.leave}</button>
     <p class="room-hint" data-hint hidden><span class="by-mouse">{room.hint}</span><span class="by-touch">{room.hintTouch}</span></p>
-    <p class="room-hint room-tip off" data-tip role="status" hidden>{room.smoking}</p>
+    <p class="room-hint room-tip off" data-tip role="status" hidden>{room.key}</p>
     <button class="room-act" type="button" tabindex="-1" data-act hidden></button>
     <div class="room-pad" data-pad aria-hidden="true" hidden><i data-stick></i></div>
     <section class="room-gate" data-gate role="dialog" aria-modal="true" aria-label={room.name}>

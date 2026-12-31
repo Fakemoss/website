@@ -74,11 +74,22 @@ const PRINT = {
   }
 };
 
+/** Un petit objet peint, éclairé d'en haut. */
+const plain = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
+const solid = (into: Group, geometry: BufferGeometry, tint: string) => { const { position: p, normal: k } = geometry.attributes, t = new Color(tint), c: number[] = []; for (let i = 0; i < p.count; i++) { const l = 0.62 + 0.3 * k.getY(i) + 0.25 * k.getZ(i); c.push(t.r * l, t.g * l * 1.03, t.b * l); } geometry.setAttribute('color', new BufferAttribute(new Float32Array(c), 3)); into.add(new Mesh(geometry, plain)); };
+/** Un tampon dans son papier, couché le long de x. */
+export const tampon = () => {
+  const g = new Group(); solid(g, new CylinderGeometry(0.0125, 0.0125, 0.1, 10).rotateZ(Math.PI / 2), '#f6f2e8'); solid(g, new CylinderGeometry(0.0129, 0.0129, 0.022, 10).rotateZ(Math.PI / 2).translate(0.012, 0, 0), '#4f8fb5');
+  for (const s of [-1, 1]) solid(g, new CylinderGeometry(0.0135, 0.008, 0.012, 10).rotateZ(s * Math.PI / 2).translate(s * 0.054, 0, 0), '#e4ddcd'); return g;
+};
+
 export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) => {
   const self = {
     noise: (() => {}) as (what: Noise, loud?: number) => void,
     spots: (me: Body): Spot[] => me.z > 1.96 ? [] : all.flatMap((one) => one.spots()),
     live: (dt: number, me: Body, calm: boolean) => { for (const one of all) one.live(dt, me, calm); },
+    /** Ce qu'on a en poche. */
+    pocket: { condom: 0, tampon: 0, pad: 0 },
     get taken() { return all.map((one) => one.taken); },
     get heaps() { return all.map((one) => one.heap); }
   };
@@ -94,7 +105,6 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
       for (let i = 0; i < p.count; i++) { const l = light([ROOM.width - p.getZ(i) - off[2], p.getY(i) + off[1], mid - p.getX(i) - off[0]], [-n.getZ(i), n.getY(i), -n.getX(i)]); c.push(t.r * (lift + l[0]), t.g * (lift + l[1]), t.b * (lift + l[2])); }
       g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3)); return g;
     };
-    const plain = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
     const add = (g: BufferGeometry, tint: string, lift?: number, into: Group = holder, off?: V) => { const m = new Mesh(lay(g, tint, lift, off), plain); into.add(m); return m; };
 
     // --- Le coffre : le tour d'un seul tenant, aux arêtes arrondies, et le dessus ---
@@ -135,13 +145,12 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
     // --- L'article : un étui carré avec le rond en relief, ou un tampon dans son papier et une serviette pliée ---
     const wrapper = foil(-1);
     const article = (n: number) => {
-      const g = new Group(), solid = (geometry: BufferGeometry, tint: string) => { const { position: p, normal: k } = geometry.attributes, t = new Color(tint), c: number[] = []; for (let i = 0; i < p.count; i++) { const l = 0.62 + 0.3 * k.getY(i) + 0.25 * k.getZ(i); c.push(t.r * l, t.g * l * 1.03, t.b * l); } geometry.setAttribute('color', new BufferAttribute(new Float32Array(c), 3)); g.add(new Mesh(geometry, plain)); };
+      const g = !rubber && n % 2 === 0 ? tampon() : new Group();
       if (rubber) { // les mêmes que ceux qui traînent dans la cabine, encore fermés
-        solid(new BoxGeometry(0.076, 0.076, 0.004), '#191a1e'); solid(new TorusGeometry(0.023, 0.0035, 6, 18).translate(0, 0, 0.001), '#2b2d33');
+        solid(g, new BoxGeometry(0.076, 0.076, 0.004), '#191a1e'); solid(g, new TorusGeometry(0.023, 0.0035, 6, 18).translate(0, 0, 0.001), '#2b2d33');
         for (const z of [0.0048, -0.0048]) { const g2 = new PlaneGeometry(0.078, 0.078), c = new Float32Array(12).fill(1.15); g2.setAttribute('color', new BufferAttribute(c, 3)); if (z < 0) g2.rotateY(Math.PI); g.add(new Mesh(g2.translate(0, 0, z), wrapper)); }
       }
-      else if (n % 2 === 0) { solid(new CylinderGeometry(0.0125, 0.0125, 0.1, 10).rotateZ(Math.PI / 2), '#f6f2e8'); solid(new CylinderGeometry(0.0129, 0.0129, 0.022, 10).rotateZ(Math.PI / 2).translate(0.012, 0, 0), '#4f8fb5'); for (const s of [-1, 1]) solid(new CylinderGeometry(0.0135, 0.008, 0.012, 10).rotateZ(s * Math.PI / 2).translate(s * 0.054, 0, 0), '#e4ddcd'); }
-      else { solid(new BoxGeometry(0.095, 0.075, 0.014), '#b9a2d8'); solid(new BoxGeometry(0.096, 0.004, 0.0145).translate(0, 0.008, 0), '#8f74b8'); solid(new BoxGeometry(0.02, 0.03, 0.0155).translate(0, 0.008, 0), '#f6f2e8'); }
+      else if (n % 2) { solid(g, new BoxGeometry(0.095, 0.075, 0.014), '#b9a2d8'); solid(g, new BoxGeometry(0.096, 0.004, 0.0145).translate(0, 0.008, 0), '#8f74b8'); solid(g, new BoxGeometry(0.02, 0.03, 0.0155).translate(0, 0.008, 0), '#f6f2e8'); }
       g.visible = false; g.scale.setScalar(1.15); g.rotation.order = 'YXZ'; holder.add(g); return g;
     };
     // --- Le tas : chacun se pose sur ceux d'avant, là où il tombe ---
@@ -201,7 +210,7 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
           drawer.position.z = face + 0.12 * (calm ? (t < FALL + 0.1 ? 1 : 0) : soft(t / TURN) * (1 - soft((t - FALL) / (NEXT - FALL))));
           if (before < FALL) { item.visible = true; item.position.set(0, tray + 0.024, face + 0.055 - (t < TURN && !calm ? 0.12 * (1 - soft(t / TURN)) : 0)); item.rotation.set(-1.5, 0, 0.12 * ((taken % 3) - 1)); }
         }
-        if (before < FALL && t >= FALL) { if (taken > KEEP) drop(item, taken - 1); else { going.push({ item, t: 0, from: item.position.clone(), lean: item.rotation.x }); self.noise('paper', 0.15); } }
+        if (before < FALL && t >= FALL) { if (taken > KEEP) drop(item, taken - 1); else { self.pocket[rubber ? 'condom' : taken % 2 ? 'tampon' : 'pad']++; going.push({ item, t: 0, from: item.position.clone(), lean: item.rotation.x }); self.noise('paper', 0.15); } }
         if (t > NEXT) { t = -1; drawer.position.z = face; }
       }
     };
