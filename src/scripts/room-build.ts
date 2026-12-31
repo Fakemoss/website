@@ -5,6 +5,7 @@ import { GUEST } from './room-guest';
 import { type Place, buildTasks } from './room-tasks';
 import { buildKiss } from './room-kiss';
 import { buildFavour } from './room-favour';
+import { buildSick, type Dregs } from './room-sick';
 import { buildBalloon } from './room-balloon';
 import { type Glass, buildClub } from './room-club';
 import { buildFinale } from './room-finale';
@@ -138,6 +139,7 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
 
   // --- Une cabine : façade vers (nx), porte, cuvette au fond ---
   let visited = 0; // les cabines où l'on entre, dans l'ordre : le papier n'est jamais posé au même endroit
+  const dregs: Dregs[] = [];
   const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean, taken: boolean, stood: boolean, sprayed: boolean, sat: boolean, plain: boolean, kiss: boolean, called: boolean) => {
     const nx = Math.sign(front - back), mid = (z0 + z1) / 2, w = z1 - z0 - 0.18, wall = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const;
     const [f0, f1] = wall(front, front - nx * 0.06), [i0, i1] = wall(front, back);
@@ -177,6 +179,7 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
       // sur l'étagère : la poubelle ; au mur, le distributeur
       box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
       const shelf = back + nx * 0.1, turn = plain || kiss || called || stood ? 0 : visited++ % 5;
+      if (flush) dregs.push({ at: [shelf, 1.05, z0 + 0.22], to: [nx, 0.2], z: [z0, z1] }); // le verre aux mégots, à côté de la cuvette
       if (kiss) walls.push({ x0: Math.min(front, back), x1: Math.max(front, back), z0, z1 }); // il n'y a plus de place
       if (plain) glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25], z: [z0, z1] }); // une bière oubliée
       if (turn === 0 && !stood) roll(back + nx * 0.5, 0, z1 - 0.15, 0.5); // tombé par terre
@@ -235,6 +238,7 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
     walls.push({ x0: nx > 0 ? x : x - 0.3, x1: nx > 0 ? x + 0.3 : x, z0: z - 0.18, z1: z + 0.18 });
   };
   const gap = 0.82;
+  { const z = AISLE.from + 0.55 + 3 * gap - 0.2; dregs.push({ at: [AISLE.right - 0.23, 0, z], to: [-1, 0.25], z: [z - 1.2, z + 1.2] }); } // et un autre par terre, presque sous un urinoir
   for (let i = 0; i < AISLE.urinals; i++) { const z = AISLE.from + 0.55 + i * gap; for (const [x, out] of [[AISLE.left, 1], [AISLE.right, -1]]) { urinal(x, z, out); stalls.push({ brief: true, shy: true, x: x + out * 0.25, z, z0: z - gap / 2, z1: z + gap / 2, out, front: x + out * 1.3, swirl: () => {} }); } }
   for (const x of [AISLE.left + 0.05, AISLE.right - 0.05]) { pipe([x, 1.48, AISLE.from + 0.2], [x, 1.48, AISLE.to - 0.3], 0.022, '#3f9a69'); pipe([x, 0.36, AISLE.from + 0.2], [x, 0.36, AISLE.to - 0.3], 0.04, '#24302a'); }
   // la chaîne, à droite de la porte
@@ -617,9 +621,9 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
   const finale = tasks && buildFinale({ neons, doors });
   const papers = mess && seat && buildPapers({ stall: seat, group, light, poster: texture('poster'), mess, shut: doors.find((d) => d.ajar && d.x > BLOCK.right + 1) });
   const stock = buildDispensers(group, light); moves.push((_, dt, me, calm) => stock.live(dt, me, calm));
-  const club = buildClub(group, light, glasses, texture('beer')), balloon = buildBalloon(group);
+  const club = buildClub(group, light, glasses, texture('beer')), balloon = buildBalloon(group), sick = buildSick(group, light, texture('beer'), dregs);
   const under = drives ? doors.find((d) => d.leaf && d.turn && Math.abs(d.x - BLOCK.right) < 0.1 && d.z0 < BLOCK.from + 0.1) : undefined, drive = under && buildDrive({ group, light, door: under }); // la porte des toilettes sous l'enceinte 2
   // Le chien l'a traversé : le rideau reste déchiré jusqu'à la fin de la visite.
   const { torn } = buildTorn(light); torn.visible = false; group.add(torn);
-  return { group, torn, stock, club, balloon, drive, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  return { group, torn, stock, club, balloon, sick, drive, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }
