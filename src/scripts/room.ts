@@ -19,7 +19,7 @@ import { type HeldPhone, type PhoneWords, buildPhone } from './room-phone';
 import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
 import { BLOCK, CLUB, EYE, FLYER, NOTE, NOTICE, ROW, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { smoke: string; key: string; water: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; disturb: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
+interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { smoke: string; key: string; water: string; taste: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; disturb: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
@@ -697,7 +697,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   let frame = 0;
   const smoke = buildSmoke(); smoke.noise = (what, loud) => noise(what, loud); void ready.then(() => { if (visit) { visit.smoke = smoke.begin; visit.lit = () => smoke.on; smoke.fallen = visit.fallen; visit.clear = (x, z) => clear(me, { x, z }, 0.05); // ni dans un mur, ni de l'autre côté d'une cloison ou d'une porte fermée
   } });
-  const tip = $('tip'); let told = -1, hinted: 'smoke' | 'key' | 'water' = 'smoke'; // « A cigarette could help... », quelques secondes après l'alarme, si on ne fume pas déjà ; ou qu'il faut une clé, quand on essaie la porte au portrait ; ou qu'il faudrait boire, après dix secondes de vue trouble
+  const tip = $('tip'); let told = -1, tasted = false, hinted: 'smoke' | 'key' | 'water' | 'taste' = 'smoke'; // « A cigarette could help... », quelques secondes après l'alarme, si on ne fume pas déjà ; ou qu'il faut une clé, quand on essaie la porte au portrait ; ou qu'il faudrait boire, après dix secondes de vue trouble
   let glow = 0.4; // la pénombre de l'écran titre, puis la lumière monte
   const opened = performance.now();
   const draw = () => {
@@ -754,7 +754,8 @@ function enter(root: HTMLElement, kept?: Kept) {
     }
     hand?.live(Math.min(dt, 0.1), phone!.grip >= 1); hand?.render(renderer, small.width, small.height);
       if (!level) thirst = -1; else if (thirst >= 0 && !reading && !away && !tasks?.drinking) { thirst += dt; if (thirst > THIRST && told < 0) { hinted = 'water'; told = 0; thirst = -1; } }
-      if (laser?.rung) { told = smoke.on ? -1 : 0; hinted = 'smoke'; } else if (told >= 0 && !reading) told = (hinted === 'smoke' && smoke.on) || (hinted === 'water' ? !level : !laser?.armed) || told > 7 ? -1 : told + dt;
+      if (!tasted && drink?.finished && told < 0 && !reading && !away) { tasted = true; hinted = 'taste'; told = 0; } // la dernière gorgée d'espresso martini
+      if (laser?.rung) { told = smoke.on ? -1 : 0; hinted = 'smoke'; } else if (told >= 0 && !reading) told = (hinted === 'smoke' && smoke.on) || (hinted === 'water' ? !level : hinted !== 'taste' && !laser?.armed) || told > 7 ? -1 : told + dt;
       if (told > 0) { const text = config.hints[hinted]; if (tip.textContent !== text) tip.textContent = text; }
       tip.classList.toggle('off', !(told > 0.3 && told < 6.5) || !!finale?.busy || away); if (told > 0) hint.classList.add('off');
       smoke.live(Math.min(dt, 0.1), me, small.width / small.height, eye.fov, reading || !!finale?.busy || !!visit?.still || !!altar?.busy || away, !!drink?.busy || !!hand?.held || !!tasks?.gulping, away ? 0.8 : (visit?.light ?? 1) * (1 - 0.85 * (finale?.dark ?? 0)), calm); smoke.render(renderer, flat);

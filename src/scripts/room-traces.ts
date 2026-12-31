@@ -107,6 +107,8 @@ export const buildTraces = ({ group, light, front, back, out, mid }: Kit) => {
   const self = {
     noise: ((_: Noise) => {}) as (what: Noise) => void,
     get gulps() { return gulps; },
+    /** Le verre est vide et reposé. */
+    get finished() { return t < 0 && gulps >= GULPS.length - 1; },
     /** Une gorgée : on ne marche pas, et aucun mot ne s'affiche. */
     get busy() { return t >= 0; },
     spots: (me: Body): Spot[] => t >= 0 || gulps >= GULPS.length - 1 || (me.x - front) * out > 0 || Math.abs(me.z - mid) > 0.45 ? [] : [{ word: 'drink', x, z, act: () => { t = 0; heard = false; } }],
