@@ -6,7 +6,7 @@ export interface PhoneWords { code: string; hint: string; unlock: string; play: 
 type State = 'lock' | 'code' | 'ready' | 'play';
 type Rect = [number, number, number, number];
 interface Key { label: string; name: string; at: Rect; act: () => void }
-interface Kit { words: PhoneWords; video: string; next?: string; last?: string; keys: HTMLElement; calm: boolean; sound: () => AudioContext | undefined; out: () => AudioNode | undefined; done: () => void }
+interface Kit { words: PhoneWords; video: string; next?: string; last?: string; keys: HTMLElement; calm: boolean; sound: () => AudioContext | undefined; out: () => AudioNode | undefined; done: () => void; /** Il échappe des mains : on a voulu faire défiler après la dernière vidéo. */ slipped: () => void }
 
 const INK = '#e8f2ea', DIM = '#7f9a8c', GLASS = '#0a100e';
 
@@ -18,6 +18,8 @@ const BEACH = ['171317', '2f2f38', '4f2b23', '182565', '424a5e', '69504c', '8e62
 const ACID = ['070205', '1a1114', '34150d', '2e2a26', '4a2410', '642314', '5a5a34', '8d531f', 'd8301a', 'e87a1c', '79785d', '9a9c2c', 'e6ea22', 'b2b38b', 'd9d49a', 'f2f3e6'].map((c) => [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16)));
 /** Combien de temps le titre de la deuxième vidéo reste affiché, en secondes. */
 const TITLE = 4.5;
+/** Le geste de trop, en secondes ; combien de temps l'écran reste mouillé ; ses gouttes : où, de quelle taille, et quand elles glissent. */
+const NUDGE = 0.2, WET = 7, DROPS = [[0.12, 0.1, 3, 2.2], [0.3, 0.32, 2, 3.4], [0.52, 0.07, 4, 1.2], [0.7, 0.24, 2, 2.9], [0.84, 0.13, 3, 1.8], [0.2, 0.56, 4, 3.1], [0.45, 0.45, 3, 2.4], [0.64, 0.62, 2, 4], [0.36, 0.78, 3, 3.7]];
 const DOTS = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v / 15 - 0.5) * 34), RATE = 12;
 // L'habillage d'un reel : cœur déjà aimé, commentaire, partage, signet.
 const ICONS: [string, string][] = [
@@ -37,18 +39,20 @@ const nearest = (colors: number[][]) => {
   return table;
 };
 
-export const buildPhone = ({ words, video: first, next: second, last: third, keys: board, calm, sound, out, done }: Kit) => {
+export const buildPhone = ({ words, video: first, next: second, last: third, keys: board, calm, sound, out, done, slipped }: Kit) => {
   const scene = new Scene(), camera = new OrthographicCamera(0, 1, 1, 0, -1, 1), canvas = document.createElement('canvas'), pen = canvas.getContext('2d')!;
   const face = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ transparent: true, depthTest: false })), veil = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false }));
   veil.renderOrder = 0; face.renderOrder = 1; scene.add(veil, face);
   let [W, H, bw, bh] = [0, 0, 0, 0], state: State = 'lock', held = false, near = false, rise = 0, dusk = 0, typed = '', shake = 0, open = false, stale = true, clock = '';
   let gone = false;
   /** Les vidéos du fil : on passe à la suivante en faisant glisser vers le haut. */
-  interface Clip { src: string; by: string; title?: string; colors: number[][]; film?: HTMLVideoElement; speaker?: GainNode; coming?: Promise<void>; local: string; table?: Uint8Array; sprite: HTMLCanvasElement; beat: number }
+  interface Clip { src: string; by: string; title?: string; colors: number[][]; film?: HTMLVideoElement; speaker?: GainNode; muffle?: BiquadFilterNode; coming?: Promise<void>; local: string; table?: Uint8Array; sprite: HTMLCanvasElement; beat: number }
   const clip = (src: string, by: string, colors: number[][]): Clip => ({ src, by, colors, local: '', sprite: document.createElement('canvas'), beat: -1 });
   const feed = [clip(first, words.by, COLORS), ...(second ? [{ ...clip(second, words.next ?? words.by, BEACH), title: words.title }] : []), ...(second && third ? [clip(third, words.last ?? words.by, ACID)] : [])];
   /** Celle qu'on regarde, celle d'où l'on vient, et ce qu'il reste à glisser, de 1 ou -1 à 0. */
   let now = 0, past = 0, slide = 0;
+  /** Le défilement de trop : depuis combien de temps l'image se soulève, sinon -1 ; et combien de secondes l'écran est encore mouillé. */
+  let nudge = -1, wet = 0, sink = 0;
 
   /** L'intérieur de l'écran, dans le téléphone. */
   const pane = (): Rect => wide() ? [9, 4, bw - 18, bh - 8] : [4, 9, bw - 8, bh - 18];
@@ -108,10 +112,15 @@ export const buildPhone = ({ words, video: first, next: second, last: third, key
     film.addEventListener('error', () => { if (!here()) return; if (now) { slide = 0; turn(-1); } else go('ready'); }); film.addEventListener('loadedmetadata', () => { if (held && feed[now] === c) refresh(); });
     film.addEventListener('playing', () => { const after = feed[feed.indexOf(c) + 1]; if (after) load(after); }); // la suivante se prépare pendant celle-ci
     const ctx = sound(), to = out();
-    if (ctx && to) ctx.createMediaElementSource(film).connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 420 })).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 4200 })).connect(c.speaker = new GainNode(ctx, { gain: near && feed[now] === c ? LOUD : 0 })).connect(to);
+    if (ctx && to) ctx.createMediaElementSource(film).connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 420 })).connect(c.muffle = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: CLEAR })).connect(c.speaker = new GainNode(ctx, { gain: near && feed[now] === c ? LOUD : 0 })).connect(to);
     void fetchFilm(c);
   };
-  const LOUD = 0.3, hush = () => { for (const c of feed) if (c.speaker) c.speaker.gain.value = c === feed[now] && near ? LOUD : 0; };
+  const LOUD = 0.3, CLEAR = 4200, hush = () => { for (const c of feed) if (c.speaker) { c.speaker.gain.cancelScheduledValues(0); c.muffle!.frequency.cancelScheduledValues(0); c.muffle!.frequency.value = CLEAR; c.speaker.gain.value = c === feed[now] && near ? LOUD : 0; } };
+  /** Il tombe : le son s'éloigne, puis l'eau l'étouffe. */
+  const drown = (c: Clip) => {
+    const t = sound()?.currentTime; if (!c.speaker || t === undefined) return;
+    c.speaker.gain.setValueAtTime(LOUD, t); c.speaker.gain.linearRampToValueAtTime(LOUD * 0.6, t + 0.8); c.muffle!.frequency.setValueAtTime(CLEAR, t + 0.75); c.muffle!.frequency.exponentialRampToValueAtTime(260, t + 0.9); c.speaker.gain.linearRampToValueAtTime(0, t + 1.7);
+  };
   const play = () => {
     const c = feed[now = past = 0]; slide = 0; load(c); hush(); go('play');
     const start = () => { if (!held || state !== 'play' || now) return; if (!c.local) { go('ready'); return; } c.film!.currentTime = 0; c.film!.play().catch(() => { if (held && state === 'play' && !now) go('ready'); }); };
@@ -119,7 +128,9 @@ export const buildPhone = ({ words, video: first, next: second, last: third, key
   };
   /** Glisser vers la suivante (1) ou la précédente (-1). Rien ne l'annonce ; tant qu'elle n'est pas arrivée, il ne se passe rien. */
   const turn = (by: number) => {
-    const to = now + by; if (state !== 'play' || !held || !near || slide || !feed[to]?.local) return;
+    const to = now + by; if (state !== 'play' || !held || !near || slide || nudge >= 0) return;
+    if (to === feed.length) { nudge = 0; return; } // il n'y a plus rien après : il glisse des mains
+    if (!feed[to]?.local) return;
     feed[now].film!.pause(); past = now; now = to; slide = calm ? 0 : by; hush(); stale = true;
     const { film } = feed[now]; if (by > 0) film!.currentTime = 0; // la première reprend où elle en était
     film!.play().catch(() => {});
@@ -147,6 +158,12 @@ export const buildPhone = ({ words, video: first, next: second, last: third, key
     }
     pen.fillStyle = 'rgba(255,255,255,.3)'; pen.fillRect(x + 2, y + h - 2, w - 4, 1); pen.fillStyle = '#ffffff'; pen.fillRect(x + 2, y + h - 2, Math.round((w - 4) * Math.min(1, film.currentTime / (film.duration || 1))), 1);
   };
+  /** Repêché : des gouttes restent sur l'écran, puis glissent et s'en vont. */
+  const drops = (x: number, y: number, w: number, h: number) => DROPS.forEach(([a, b, big, late], i) => {
+    const run = Math.max(0, WET - wet - late), ox = Math.round(x + a * w + Math.sin(run * 5 + i) * Math.min(1, run)), oy = Math.round(y + b * h + run * run * h * 0.16); if (oy > y + h) return;
+    pen.fillStyle = 'rgba(200,235,240,.38)'; pen.fillRect(ox + 1, oy, big, big + 2); pen.fillRect(ox, oy + 1, big + 2, big); if (run) pen.fillRect(ox + 1, oy - Math.min(16, Math.round(run * 14)), Math.max(1, big - 1), Math.min(16, Math.round(run * 14)));
+    pen.fillStyle = 'rgba(5,14,16,.45)'; pen.fillRect(ox + 1, oy + big + 1, big, 1); pen.fillStyle = '#ffffff'; pen.fillRect(ox + 1, oy + 1, 1, 1);
+  });
   /** L'image de la vidéo en pixels deux fois plus gros que ceux du jeu. */
   const pixels = (c: Clip, w: number, h: number) => {
     const film = c.film!, { sprite } = c, brush = sprite.getContext('2d', { willReadFrequently: true })!;
@@ -181,7 +198,7 @@ export const buildPhone = ({ words, video: first, next: second, last: third, key
     } else if (state === 'play' && (feed[now].film?.readyState ?? 0) > 1) {
       pen.imageSmoothingEnabled = false; pen.save(); pen.beginPath(); pen.rect(x, y, w, h); pen.clip();
       const one = (c: Clip, top: number) => { if ((c.film?.readyState ?? 0) < 2) return; pen.drawImage(pixels(c, w, h), x, top, w, h); if (!wide()) reel(c, x, top, w, h); };
-      const off = Math.round(h * Math.sign(slide) * Math.abs(slide) ** 2.2); if (slide) one(feed[past], y + off - Math.round(h * Math.sign(slide))); one(feed[now], y + off);
+      const off = Math.round(h * Math.sign(slide) * Math.abs(slide) ** 2.2); if (slide) one(feed[past], y + off - Math.round(h * Math.sign(slide))); one(feed[now], y + off - (nudge > 0 ? Math.round(h * 0.16 * Math.sin((Math.min(1, nudge / NUDGE) * Math.PI) / 2)) : 0)); if (wet > 0) drops(x, y, w, h);
       pen.restore();
     } else if (shown[0]) { const [kx, ky, kw, kh] = shown[0].at; type(shown[0].label, kx + kw / 2, ky + kh / 2, Math.round(Math.min(w, h) * 0.24), INK); }
     if (face.material.map) face.material.map.needsUpdate = true;
@@ -198,8 +215,13 @@ export const buildPhone = ({ words, video: first, next: second, last: third, key
     /** Laquelle joue : 0, la première. */
     get clip() { return now; },
     feed,
-    lift: () => { held = true; void document.fonts.load('20px "Jersey 10"').then(() => { stale = true; }); now = past = slide = 0; load(feed[0]); near = calm; rise = dusk = calm ? 1 : 0; if (!open) go('lock'); else if (calm) go('ready'); else play(); },
-    drop: () => { held = near = false; hush(); for (const c of feed) c.film?.pause(); board.replaceChildren(); },
+    /** `soaked` : on le sort de l'eau. */
+    lift: (soaked = false) => { held = true; clearTimeout(sink); nudge = -1; wet = soaked ? WET : 0; for (const c of feed) c.film?.pause(); void document.fonts.load('20px "Jersey 10"').then(() => { stale = true; }); now = past = slide = 0; load(feed[0]); near = calm; rise = dusk = calm ? 1 : 0; if (!open) go('lock'); else if (calm) go('ready'); else play(); },
+    /** `slip` : il tombe, la vidéo se noie avec lui. */
+    drop: (slip = false) => {
+      held = near = false; nudge = -1; hush(); board.replaceChildren(); clearTimeout(sink); const stop = () => { for (const c of feed) c.film?.pause(); };
+      if (slip) { drown(feed[now]); sink = window.setTimeout(stop, 1750); } else stop();
+    },
     /** Les chiffres du clavier. */
     key: (e: KeyboardEvent) => { if (state === 'code' && /^\d$/.test(e.key)) press(e.key); else if (state === 'code' && e.key === 'Backspace') press('<'); else if (state === 'play' && ['ArrowDown', 'ArrowUp'].includes(e.key)) turn(e.key === 'ArrowDown' ? 1 : -1); else return false; return true; },
     /** Taille et décalage du téléphone dessiné, en parts de la hauteur de l'image : celui de la pièce vient s'y placer. */
@@ -211,6 +233,8 @@ export const buildPhone = ({ words, video: first, next: second, last: third, key
       rise = Math.max(0, Math.min(1, rise + (held ? (near ? dt / 0.16 : 0) : -dt / 0.12)));
       dusk = Math.max(0, Math.min(1, dusk + (held ? (near ? dt / 0.45 : 0) : -dt / 0.35)));
       if (slide) { slide = Math.sign(slide) * Math.max(0, Math.abs(slide) - dt / 0.32); stale = true; }
+      if (nudge >= 0 && held) { nudge += dt; if (nudge > (calm ? 0 : NUDGE)) { nudge = -1; slipped(); } }
+      if (wet > 0 && held) wet -= dt;
       if (shake > 0) { shake -= dt; stale = true; if (shake <= 0) typed = ''; }
     },
     render: (renderer: WebGLRenderer, w: number, h: number) => {
@@ -224,7 +248,7 @@ export const buildPhone = ({ words, video: first, next: second, last: third, key
       face.position.set(x + bw / 2, H - y - bh / 2, 0);
       renderer.autoClear = false; renderer.render(scene, camera); renderer.autoClear = true;
     },
-    close: () => { gone = true; for (const { film, local } of feed) { if (film) { film.pause(); film.removeAttribute('src'); film.load(); } if (local) URL.revokeObjectURL(local); } }
+    close: () => { gone = true; clearTimeout(sink); for (const { film, local } of feed) { if (film) { film.pause(); film.removeAttribute('src'); film.load(); } if (local) URL.revokeObjectURL(local); } }
   };
 };
 export type HeldPhone = ReturnType<typeof buildPhone>;

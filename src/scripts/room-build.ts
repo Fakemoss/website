@@ -26,7 +26,7 @@ type V = [number, number, number];
 export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean; later?: boolean; slam?: boolean; hush?: boolean; mute?: boolean; flat?: boolean; leaf?: Mesh }
 /** Le téléphone posé près du papier : `gone` passe à vrai quand on a pris la ligne. `held` : on le prend en main ; `grip` : 0 sur l'étagère, 1 devant les yeux ; `hidden` : l'écran dessiné l'a remplacé.
  *  `view` : la hauteur des yeux, le champ, puis la taille et le décalage de l'écran dessiné, en parts de l'image. `landed` : il vient de se reposer. */
-export interface Phone { grip: number; hidden?: boolean; view?: { eye: number; fov: number; tall: number; low: number }; landed?: () => void; x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean; free?: boolean; held?: boolean }
+export interface Phone { grip: number; hidden?: boolean; view?: { eye: number; fov: number; tall: number; low: number }; landed?: () => void; /** Il est tombé dans la cuvette, ou il y tombe ; `plunged` : il touche l'eau. */ sunk?: boolean; plunged?: () => void; x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean; free?: boolean; held?: boolean }
 /** Une cuvette ou un urinoir dont la chasse marche. `brief` : elle ne coule que quelques secondes. `shy` : elle ne dit pas encore qu'on peut la tirer. `stain` : teinte l'eau, de 0 à 1. `taken` : quelqu'un y est, elle ne coule plus. */
 export interface Bowl { taken?: boolean; brief?: boolean; shy?: boolean; x: number; z: number; z0: number; z1: number; out: number; front: number; stain?: (much: number) => void; swirl: (progress: number, time: number) => void }
 interface Solid extends Wall { y0: number; y1: number }
@@ -170,8 +170,9 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
       /** Un rouleau de papier, debout ou couché ; `y` est ce sur quoi il est posé. */
       const roll = (x: number, y: number, z: number, lying = 0) => shape('plain', new CylinderGeometry(0.055, 0.055, 0.1, 10, 1), lying ? new Matrix4().makeTranslation(x, y + 0.055, z).multiply(new Matrix4().makeRotationY(lying)).multiply(new Matrix4().makeRotationX(Math.PI / 2)) : move(x, y + 0.05, z), '#f2f1ea');
       if (taken) {
-        const x = back + nx * 0.76, wall = { x0: x - 0.17, x1: x + 0.17, z0: mid - 0.27, z1: mid + 0.25 };
-        guest = { x, z: mid - 0.02, out: nx, wall }; walls.push(wall);
+        // tout près de la porte, pour qu'on l'aperçoive du couloir ; tant qu'elle est ouverte, on n'entre pas
+        const wall = { x0: front - 0.05, x1: front + 0.05, z0, z1 };
+        guest = { x: back + nx * 1.06, z: mid - 0.02, out: nx, wall }; walls.push(wall);
         // le couvercle relevé et le rouleau posé par terre
         shape('plain', new CylinderGeometry(0.19, 0.19, 0.02, 12, 1), new Matrix4().makeTranslation(back + nx * 0.06, 0.68, mid).multiply(new Matrix4().makeRotationZ(Math.PI / 2 - nx * 0.12)).multiply(new Matrix4().makeScale(1.25, 1, 1)), WHITE);
         roll(back + nx * 0.75, 0, z1 - 0.13);
@@ -455,11 +456,32 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
     // en main : il quitte l'étagère, se redresse et vient se placer là où l'écran sera dessiné ; le retour est le même chemin
     const device = new Group(), body = whole.children.filter((m) => m !== line && m !== ticket) as Mesh<BufferGeometry, MeshBasicMaterial>[], shades = body.map((m) => m.material.color.clone()), bright = [new Color('#1b8fa6'), new Color(1, 1, 1)];
     device.add(...body); device.position.copy(whole.position); device.quaternion.copy(whole.quaternion); group.add(device);
-    const home = device.position.clone(), flat0 = device.quaternion.clone(), hand = new Vector3(), upright = new Quaternion(), basis = new Matrix4(), [ahead, over, across] = [new Vector3(), new Vector3(), new Vector3()];
+    // la cuvette, dessous : un peu d'eau, sans chasse. Il y tombe quand on fait défiler une fois de trop, et reste de travers, à moitié dans l'eau
+    const shelf = { at: device.position.clone(), lie: device.quaternion.clone() }, pit = { at: new Vector3(p.x + p.out * 0.3, 0.452, p.z + 0.02), lie: (() => { const up = new Vector3(-p.out * 0.66, 0.7, 0.3).normalize(), face = new Vector3(p.out * 0.7, 0.7, 0); face.addScaledVector(up, -face.dot(up)).normalize(); return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(up, face, new Vector3().crossVectors(up, face))); })() }, dim = light([pit.at.x, 0.42, pit.at.z], [0, 1, 0]);
+    const pond = new Mesh(new CircleGeometry(0.125, 12), new MeshBasicMaterial({ color: new Color(0.5 * dim[0], 0.7 * dim[1], 0.7 * dim[2]) })); pond.rotation.x = -Math.PI / 2; pond.position.set(p.x + p.out * 0.305, 0.375, (p.z0 + p.z1) / 2); group.add(pond);
+    const wash = new MeshBasicMaterial({ color: '#c9f0e4', transparent: true, opacity: 0.85 }), beads = Array.from({ length: 14 }, (_, i) => { const m = new Mesh(new SphereGeometry(0.0075 + (i % 3) * 0.002, 5, 4), wash); m.visible = false; group.add(m); return { m, v: new Vector3() }; });
+    const splash = (much: number) => beads.forEach(({ m, v }, i) => { if (i >= beads.length * much) return; const a = i * 2.4; m.visible = true; m.position.set(pond.position.x + Math.cos(a) * 0.05, 0.4, pond.position.z + Math.sin(a) * 0.05); v.set(Math.cos(a) * (0.12 + (i % 4) * 0.09), 1.1 + (i % 5) * 0.28, Math.sin(a) * (0.12 + (i % 4) * 0.09)); });
+    let fall = -1, lain = 0, wasHeld = false; const from = { at: new Vector3(), lie: new Quaternion() }, roll = new Quaternion(), axis = new Vector3();
+    const home = shelf.at.clone(), flat0 = shelf.lie.clone(), hand = new Vector3(), upright = new Quaternion(), basis = new Matrix4(), [ahead, over, across] = [new Vector3(), new Vector3(), new Vector3()];
     moves.push((_, dt, me, calm) => {
+      for (const { m, v } of beads) if (m.visible) { v.y -= 9.8 * Math.min(dt, 0.05); m.position.addScaledVector(v, Math.min(dt, 0.05)); if (m.position.y < 0.36) m.visible = false; }
+      // --- Il échappe des mains ---
+      if (wasHeld && !p.held && p.sunk && fall < 0 && home.equals(shelf.at)) { fall = 0; from.at.copy(device.position); from.lie.copy(device.quaternion); axis.set(Math.cos(me.turn), 0.25, -Math.sin(me.turn)).normalize(); }
+      wasHeld = !!p.held;
+      if (fall >= 0) {
+        device.visible = true; fall = calm ? 1 : Math.min(1, fall + Math.min(dt, 0.1) / 0.72); const drift = 1 - (1 - fall) ** 1.6, sink = fall * fall;
+        device.position.set(from.at.x + (pit.at.x - from.at.x) * drift, from.at.y + (pit.at.y - from.at.y) * sink + 0.05 * Math.sin(Math.PI * Math.min(1, fall * 2.4)) * (fall < 0.42 ? 1 : 0), from.at.z + (pit.at.z - from.at.z) * drift);
+        device.quaternion.slerpQuaternions(from.lie, pit.lie, fall).premultiply(roll.setFromAxisAngle(axis, fall * Math.PI * 2));
+        if (!calm) { const far = Math.hypot(pit.at.x - me.x, pit.at.z - me.z), low = Math.max(-1.05, Math.atan2(0.45 - EYE, far)), off = Math.atan2(pit.at.x - me.x, pit.at.z - me.z) - me.turn, k = 1 - Math.exp(-Math.min(dt, 0.1) * 5); me.tilt += (low - me.tilt) * k; me.turn += Math.atan2(Math.sin(off), Math.cos(off)) * k * 0.6; } // le regard le suit
+        if (fall >= 1) { fall = -1; p.grip = lain = 0; home.copy(pit.at); flat0.copy(pit.lie); device.position.copy(home); device.quaternion.copy(flat0); body.forEach((m, i) => m.material.color.copy(shades[i])); if (!calm) splash(1); p.plunged?.(); }
+        return;
+      }
+      const under = home.equals(pit.at);
+      if (under && !p.grip) { lain += dt; const lit = lain > 6 ? 0 : calm ? 0.35 : lain > 2.1 && lain < 2.3 ? 0.1 : lain > 2.9 && lain < 3 ? 0.05 : 0.5 * (1 - Math.max(0, lain - 4.5) / 1.5); body.forEach((m, i) => m.material.color.copy(shades[i]).lerp(bright[i], i ? lit : 0)); if (!calm) { device.position.y = home.y + 0.004 * Math.sin(lain * 2.2) * Math.exp(-lain * 0.5); } } // l'écran éclaire encore un peu, hésite, puis s'éteint
       const before = p.grip;
       p.grip = calm ? (p.held ? 1 : 0) : Math.max(0, Math.min(1, p.grip + (p.held ? 1 : -1) * Math.min(dt, 0.1) / 0.85));
-      if (before && !p.grip) p.landed?.();
+      if (before && !p.grip) { if (under) p.plunged?.(); else p.landed?.(); }
+      if (under && !before && p.grip && !calm) splash(0.6);
       device.visible = !p.hidden;
       if (before || p.grip) {
         const k = p.grip * p.grip * (3 - 2 * p.grip), turn = Math.max(0, Math.min(1, (p.grip - 0.08) / 0.8)), v = p.view ?? { eye: EYE, fov: 68, tall: 0.8, low: 0 }, half = Math.tan((v.fov * Math.PI) / 360), far = long / (2 * half * v.tall), glass = far + 0.0145; // l'écran, pas le dos, à la bonne distance
@@ -471,7 +493,8 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
         device.quaternion.slerpQuaternions(flat0, upright, turn * turn * (3 - 2 * turn));
         body.forEach((m, i) => m.material.color.lerpColors(shades[i], bright[i], k));
       }
-      ticket.position.y = p.grip ? -0.002 : 0.012;
+      if (under && p.grip >= 1) { p.sunk = false; home.copy(shelf.at); flat0.copy(shelf.lie); } // repêché : on le reposera sur l'étagère
+      ticket.position.y = p.grip || p.sunk ? -0.002 : 0.012;
       if (!p.gone || !line.visible) return;
       line.scale.x = calm ? 0 : Math.max(0, line.scale.x - dt / 1.1); line.visible = line.scale.x > 0.02; p.free = !line.visible;
     });
@@ -514,10 +537,10 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
     const basis = new Matrix4().makeBasis(new Vector3(0, 0, out), new Vector3(0, 1, 0), new Vector3(-out, 0, 0)).setPosition(x, 0, z), holder = new Group();
     holder.matrixAutoUpdate = false; holder.matrix.copy(basis); holder.add(whole); group.add(holder);
     const door = doors.find((d) => z > d.z0 && z < d.z1 && d.out === out)!;
-    let [met, gone] = [false, false];
+    // La porte est à moitié ouverte quand on arrive : on l'aperçoit de dos. On ne peut que la refermer, et elle ne se rouvre qu'une fois le reste fait.
+    let gone = false; door.open = door.goal = 0.5; door.turn!(0.5);
     // À sa place, plus tard : le cercle, les bougies et son t-shirt (room-altar.ts).
-    const ritual = altar = buildAltar({ group, light, photo: map.image as HTMLCanvasElement, door, back: x - out * 0.76, out, mid: (door.z0 + door.z1) / 2, z0: door.z0, z1: door.z1 });
-    holder.visible = false; // on ne la découvre qu'en ouvrant la porte
+    const ritual = altar = buildAltar({ group, light, photo: map.image as HTMLCanvasElement, door, back: x - out * 1.06, out, mid: (door.z0 + door.z1) / 2, z0: door.z0, z1: door.z1 });
     moves.push((time, dt, me, calm) => {
       if (gone) {
         // elle reste fermée jusqu'à ce que les deux autres choses soient faites
@@ -527,8 +550,8 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
         return ritual.live(time, dt, calm);
       }
       const inside = (me.x - door.x) * out < 0 && me.z > door.z0 && me.z < door.z1;
-      met ||= door.open > 0.6;
-      if (met && !door.open && !inside) { gone = true; holder.visible = false; ritual.show(); if (tasks) tasks.quest.met = true; walls.splice(walls.indexOf(wall), 1); return; }
+      if (!door.goal) door.later = true; // dès qu'on la referme, plus moyen de revenir en arrière
+      if (!door.open && !inside) { gone = true; holder.visible = false; ritual.show(); if (tasks) tasks.quest.met = true; walls.splice(walls.indexOf(wall), 1); return; }
       holder.visible = door.open > 0 || inside;
       if (calm) return;
       whole.rotation.z = Math.sin(time * 0.7) * 0.007; whole.scale.y = 1 + Math.sin(time * 1.5) * 0.0025; top.rotation.x = Math.sin(time * 0.43) * 0.035; top.rotation.z = Math.sin(time * 0.31 + 1) * 0.02;
