@@ -187,7 +187,7 @@ export const buildButler = ({ group, light, line, door }: Kit) => {
   let crumbs: { x: number; z: number }[] = [{ x: HOME.x, z: HOME.z }], route: { x: number; z: number }[] = [], blocked = 0;
   const fill = () => { if (busy) return; used = 0; for (const r of rows) { r.visible = true; r.scale.z = 1; (r.material as MeshBasicMaterial).opacity = 1; } };
   /** Le plateau est plein : il repart nous chercher. */
-  const ready = () => { fill(); state = 'follow'; trail = [...crumbs, ...trail]; crumbs = [{ x: him.x, z: him.z }]; look = 0; };
+  const ready = () => { fill(); wet = 0; state = 'follow'; trail = [...crumbs, ...trail]; crumbs = [{ x: him.x, z: him.z }]; look = 0; };
   const reset = () => { state = 'wait'; busy = false; sniff = -1; fill(); mop(); since = speed = gait = 0; trail = []; route = []; crumbs = [{ x: HOME.x, z: HOME.z }]; blocked = 0; Object.assign(him, HOME); };
   const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -224,7 +224,7 @@ export const buildButler = ({ group, light, line, door }: Kit) => {
       for (const [list, last, much] of [[puddles, 45, 0.55], [prints, 16, 0.5]] as const) for (const p of list) { if (p.t >= last) { p.m.visible = false; continue; } p.t += dt; p.m.visible = true; (p.m.material as MeshBasicMaterial).opacity = much * Math.min(1, 0.25 + p.t) * (1 - p.t / last); if (list === puddles) p.m.scale.setScalar(calm ? 1 : 0.35 + 0.65 * (1 - Math.exp(-p.t * 0.9))); }
       if (!man.visible) { // enfermé, hors de vue : il regarnit quand même son plateau
         if (aside || him.z < AISLE.to) return; if (state !== 'wait' && state !== 'turn' && far(me, trail[trail.length - 1] ?? him) > 0.14) trail.push({ x: me.x, z: me.z });
-        kept += dt; if (kept > 3 && state !== 'wait' && used >= LINES) { hit = -1; for (const b of beads) b.visible = false; if (state === 'follow') fill(); else { Object.assign(him, { x: HOME.x, z: HOME.z }); ready(); } } return;
+        kept += dt; if (kept > 3 && state !== 'wait' && used >= LINES) { hit = -1; for (const b of beads) b.visible = false; if (state === 'follow') { fill(); wet = 0; } else { Object.assign(him, { x: HOME.x, z: HOME.z }); ready(); } } return;
       }
       // --- Il attend, se retourne, puis suit ---
       const seen = self.clear(me, him, 0.02), before = { x: him.x, z: him.z }; let goal: { x: number; z: number } | undefined, turn = him.turn;
@@ -245,7 +245,7 @@ export const buildButler = ({ group, light, line, door }: Kit) => {
         if (goal) turn = Math.atan2(goal.x - him.x, goal.z - him.z);
       } else if (state === 'load') { // de profil, tourné vers l'étagère, ligne après ligne
         if (far(me, trail[trail.length - 1] ?? him) > 0.14) trail.push({ x: me.x, z: me.z });
-        const before = since; since += dt; turn = -Math.PI / 2; const at = (i: number) => 1.1 + i * REFILL;
+        const before = since; since += dt; wet = Math.min(wet, Math.max(0, 1 - since / (0.8 + LINES * REFILL))); turn = -Math.PI / 2; const at = (i: number) => 1.1 + i * REFILL;
         rows.forEach((r, i) => { const m = r.material as MeshBasicMaterial; if (since > at(i)) { r.visible = true; m.opacity = 1; r.scale.z = Math.min(1, (since - at(i)) / 0.5); if (before <= at(i)) self.noise('tray', 0.45 * loud, pan); } });
         if (since > at(LINES) + 0.7) { ready(); }
       }
@@ -280,7 +280,7 @@ export const buildButler = ({ group, light, line, door }: Kit) => {
           const pour = tip > 0.5 && i % 2 === 0, w = clock * (pour ? 2.6 : 1.25 + (i % 5) * 0.13) + i * 0.618, u = w % 1, turnOf = Math.floor(w), [x, y, z] = pour ? [((i / 43) - 0.5) * 0.4, 1.05, 0.62] as V : FROM[(i + turnOf) % FROM.length], fall = y - 3.4 * u * u;
           b.visible = k > 0 && fall > 0.02 && (pour || grit(i * 3 + turnOf) < (h < 2.5 ? 1 : wet * 0.75 - 0.05)); b.position.set(x + (grit(turnOf + i * 5) - 0.5) * 0.05, fall, z);
         });
-      } else if (beads[0].parent && tray.position.y !== 0.302) { tray.position.y = 0.302; for (const b of beads) b.visible = false; }
+      } else { tray.position.y = 0.302; for (const b of beads) b.visible = false; }
       if (used >= LINES && hit >= 0) for (const r of rows) if (r.visible) { const m = r.material as MeshBasicMaterial; m.opacity = Math.max(0, 1 - hit / 1.1); if (hit > 1.1) r.visible = false; } // l'eau emporte les lignes
       man.position.set(him.x, 0, him.z); man.rotation.y = him.turn;
       if (Math.floor((gait * 9.5) / Math.PI) !== heard) { heard = Math.floor((gait * 9.5) / Math.PI); self.noise('step', 0.2 * loud, pan); if (wet > 0.12) { // il laisse des traces
