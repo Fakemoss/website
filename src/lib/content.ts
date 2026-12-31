@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs';
 import type { ImageMetadata } from 'astro';
 import content from '../content/site.json';
 
-/** « Need help? » : les indices, puis toutes les réponses (`full`). `mark` : la marque dessinée sur le plan. */
+/** « Tips » : les indices, puis toutes les réponses (`full`). `mark` : la marque dessinée sur le plan. */
 export interface Tips {
   link: string; close: string; map: string; spots: { name: string; text: string }[]; more: string[];
   full: { link: string; back: string; map: string; groups: { name: string; text?: string[]; spots?: { name: string; text: string }[]; marks?: { mark: 'kiosk' | 'suso' | 'star' | 'beer' | 'butts'; text: string }[] }[] };
