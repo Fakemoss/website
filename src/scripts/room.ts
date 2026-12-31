@@ -33,7 +33,7 @@ const PACE = 1.55; // mètres par seconde
 const BODY = 0.24; // rayon du corps
 const REACH = 1.35; // à cette distance, on peut toucher une porte
 const SWING = 0.9; // secondes pour ouvrir ou fermer
-const MEMORY = 0.25; // le morceau de la clé USB, bien plus dense que la piste 1 : un peu au-dessus de sa force moyenne
+const MEMORY = 0.13, FLOOR = 0.5; // le morceau de la clé USB : sa force contre l'enceinte 1, et la part qui reste partout dans la salle
 const THIRST = 10; // secondes de vue trouble avant de penser à boire
 const DAZE = 30; // secondes de vue trouble, une fois le téléphone reposé
 const FADE = 10; // dernières secondes : néons et son baissent
@@ -267,9 +267,14 @@ function enter(root: HTMLElement, kept?: Kept) {
     master!.gain.setTargetAtTime(bench.hush, sound.currentTime, 0.3); // sur le banc, il ne reste peu à peu que l'installation
     // assis, les pistes 2, 3 et 4 passent au mélange du milieu de la salle ; la 1 et le volume de l'ensemble ne changent pas
     const { mix: seated } = bench, here = levels(me.x, me.z), mid = levels(MIDDLE.x, MIDDLE.z), force = (l: number[]) => Math.hypot(...l.map((v, i) => (i ? v * SPEAKERS[i].loud : 0))), size = force(here) / force(mid);
+    const all = (finale?.voices ?? 1) * (butler?.inside(me) ? 0.8 : 1) * (hand?.loud ? 0.8 : 1);
+    if (memory) {
+      const [dx, dz] = [SPEAKERS[0].x - me.x, SPEAKERS[0].z - me.z], far = Math.hypot(dx, dz);
+      memory.space.gain.setTargetAtTime(away ? 0 : (FLOOR + (1 - FLOOR) / (1 + far * far * 0.12)) * all, sound.currentTime, now ? 0.01 : 0.12); memory.side.pan.setTargetAtTime(Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.6, sound.currentTime, 0.1);
+    }
     here.forEach((own, i) => {
       const near = i ? own + (mid[i] * size - own) * seated : own, ear = i ? { x: me.x + (MIDDLE.x - me.x) * seated, z: me.z + (MIDDLE.z - me.z) * seated } : me;
-      const level = away ? 0 : near * (finale?.voices ?? 1) * (butler?.inside(me) ? 0.8 : 1) * SPEAKERS[i].loud * (hand?.loud ? 0.8 : 1); // de l'autre côté, on n'entend plus l'installation
+      const level = away ? 0 : near * all * SPEAKERS[i].loud; // de l'autre côté, on n'entend plus l'installation
       const voice = voices[i];
       if (!voice) return;
       const [dx, dz] = [SPEAKERS[i].x - ear.x, SPEAKERS[i].z - ear.z], far = Math.hypot(dx, dz);
@@ -615,13 +620,13 @@ function enter(root: HTMLElement, kept?: Kept) {
       } else if (quiet) { join(); void audio.play().catch(() => {}); }
     });
   };
-  // --- La clé USB (room-drive.ts) : son morceau prend la place de la piste 1, dans le volume et le côté de l'enceinte 1. La piste 1 continue sans bruit ; elle revient si le morceau ne vient pas. ---
-  let memory: { audio: HTMLAudioElement; gain: GainNode; on: boolean; mute: number } | undefined;
+  // --- La clé USB (room-drive.ts) : son morceau prend la place de la piste 1, mais s'entend dans toute la salle : il n'est pas tenu à sa zone. La piste 1 continue sans bruit ; elle revient si le morceau ne vient pas. ---
+  let memory: { audio: HTMLAudioElement; gain: GainNode; space: GainNode; side: StereoPannerNode; on: boolean; mute: number } | undefined;
   const load = () => {
     if (memory || !sound || !config.drive || !voices[0]) return;
-    const audio = Object.assign(new Audio(config.drive), { preload: 'auto' }), gain = new GainNode(sound, { gain: 0 });
+    const audio = Object.assign(new Audio(config.drive), { preload: 'auto' }), gain = new GainNode(sound, { gain: 0 }), space = new GainNode(sound, { gain: 0 }), side = sound.createStereoPanner();
     audio.addEventListener('ended', () => { audio.currentTime = 0; if (!over && !away && !document.hidden) void audio.play().catch(() => {}); }, { signal }); // trop court : il reprend
-    sound.createMediaElementSource(audio).connect(gain).connect(voices[0].gain); memory = { audio, gain, on: false, mute: 9 };
+    sound.createMediaElementSource(audio).connect(gain).connect(space).connect(side).connect(music!); memory = { audio, gain, space, side, on: false, mute: 9 };
   };
   const whisper = (dt: number) => {
     if (!memory?.on || !sound || !drive) return;
@@ -691,13 +696,13 @@ function enter(root: HTMLElement, kept?: Kept) {
   /** Où l'on en est de la visite, ramené aux 59 secondes de l'extrait. */
   const age = () => 59 * (1 - Math.max(0, stay) / (trailer?.audio.duration || 60));
   // --- Sous la montre : trois objets, un par chose à faire. Rien avant la première ; ils s'effacent après la fin. ---
-  const items = $('items'), said = items.querySelector('span')!, drawn = [...items.querySelectorAll('svg')];
+  const items = $('items'), said = items.querySelector('span')!, drawn = [...items.querySelectorAll('svg')], many = items.querySelector('b')!;
   const tally = () => {
     if (!tasks) return;
-    const { seat, candles, phone: opened, met } = tasks.quest, all = [seat, candles, opened], n = all.filter(Boolean).length;
-    items.classList.toggle('on', ((n > 0 || met) && !finale?.over || !!keyring?.carried) && !away && !reading);
+    const { seat, candles, phone: opened, met } = tasks.quest, all = [seat, candles, opened], n = all.filter(Boolean).length, rubbers = stock?.pocket.condom ?? 0, carried = [!!keyring?.carried, !!drive?.carried, rubbers > 0];
+    items.classList.toggle('on', ((n > 0 || met) && !finale?.over || carried.some(Boolean)) && !away && !reading);
     all.forEach((is, i) => drawn[i].classList.toggle('on', is));
-    drawn[1].classList.toggle('half', met && !candles); drawn[3]?.classList.toggle('on', !!keyring?.carried); items.classList.toggle('quest', n > 0 || met); drawn[1].classList.toggle('call', seat && opened && !candles); // commencée ; puis elle appelle
+    drawn[1].classList.toggle('half', met && !candles); carried.forEach((is, i) => drawn[3 + i]?.classList.toggle('on', is)); const count = rubbers ? `${rubbers}` : ''; if (many.textContent !== count) many.textContent = count; items.classList.toggle('quest', n > 0 || met); drawn[1].classList.toggle('call', seat && opened && !candles); // commencée ; puis elle appelle
     root.classList.toggle('show', !!finale?.busy && finale.time > 1.2);
     const text = n && !finale?.over ? `${n} / 3` : '';
     if (said.textContent !== text) said.textContent = text;
@@ -835,7 +840,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   void ready.then(() => { if (signal.aborted) return; if (kept) { begin(); draw(); requestAnimationFrame(() => { void black.offsetWidth; black.style.transitionDuration = '900ms'; black.classList.remove('on'); }); return; } yes.disabled = false; yes.focus({ preventScroll: true }); pick(choices, yes); draw(); }).catch(() => { if (signal.aborted) return; gate.querySelector('[data-text]')!.textContent = config.error; yes.hidden = true; }); // l'image n'est pas venue : on le dit, plutôt que de charger sans fin
 
   signal.addEventListener('abort', () => {
-    memory?.gain.disconnect(); cancelAnimationFrame(frame); clearInterval(guard); clearInterval(keeper);
+    memory?.side.disconnect(); cancelAnimationFrame(frame); clearInterval(guard); clearInterval(keeper);
     document.exitPointerLock?.();
     for (const { audio } of [...(handed ? [] : voices.filter(Boolean)), ...(trailer ? [trailer] : []), ...(memory ? [memory] : [])]) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
     hand?.close();
