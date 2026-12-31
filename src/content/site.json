@@ -485,15 +485,15 @@
       "close": "Close",
       "map": "Map of the toilets seen from above, with nine numbers. One room is blurred.",
       "spots": [
+        { "name": "Take a seat", "text": "What happens if you stop moving?" },
         { "name": "The fountain", "text": "Good for your hands. Good for your head. Something in your pocket could be filled here." },
         { "name": "Free, take some", "text": "You never know who might need one." },
         { "name": "Help", "text": "Someone is standing there. Why?" },
+        { "name": "At your service", "text": "Every portrait hides someone." },
+        { "name": "Plug me", "text": "It could play something else." },
         { "name": "USE ME if you really need", "text": "Are you sure you want to go in?" },
         { "name": "Blurred lines", "text": "Four digits. They are written somewhere." },
-        { "name": "Final stop", "text": "Not yet. Come back later." },
-        { "name": "At your service", "text": "Every portrait hides someone." },
-        { "name": "Take a seat", "text": "What happens if you stop moving?" },
-        { "name": "Plug me", "text": "It could play something else." }
+        { "name": "Final stop", "text": "Not yet. Come back later." }
       ],
       "more": ["Three things to finish. Nine stickers to peel.", "Something was left behind a door.", "Not every glass is worth drinking.", "Finish the three things, and someone will come for you.", "One room is not on this map.", "You have five minutes."],
       "full": {
