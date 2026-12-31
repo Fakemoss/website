@@ -8,6 +8,17 @@ interface Kit { group: Group; light: (at: V, normal: V) => V; front: number; bac
 
 const LATEX = new Color('#dcb972'), MILK = new Color('#eee6cf');
 
+/** Un emballage noir au filet doré ; `tear` : la déchirure, ou -1 s'il est encore fermé. */
+export const foil = (tear: number) => {
+  const board = Object.assign(document.createElement('canvas'), { width: 20, height: 20 }), pen = board.getContext('2d')!;
+  pen.fillStyle = '#101114'; pen.fillRect(0, 0, 20, 20);
+  pen.fillStyle = '#7d662c'; for (const [x, y, w, h] of [[2, 17, 16, 1], [2, 4, 1, 13]]) pen.fillRect(x, y, w, h);
+  pen.fillStyle = '#b8933a'; for (const [x, y, w, h] of [[8, 8, 5, 2], [7, 12, 7, 1]]) pen.fillRect(x, y, w, h);
+  pen.fillStyle = '#b9c0bd'; // l'intérieur argenté, au bord de la déchirure
+  if (tear >= 0) for (let i = 0; i < 20; i++) { const cut = tear === 0 ? 7 - i + (i % 3) : tear === 1 ? 3 + ((i * 7) % 4) - (i >> 3) : 5 + ((i * 5) % 3) - i * 0.4, deep = Math.max(0, Math.round(cut)); if (!deep) continue; pen.fillRect(i, 0, 1, deep + 1); pen.clearRect(i, 0, 1, deep); }
+  return new MeshBasicMaterial({ map: Object.assign(new CanvasTexture(board), { magFilter: NearestFilter, colorSpace: SRGBColorSpace }), vertexColors: true, alphaTest: 0.5, side: DoubleSide });
+};
+
 export const buildTraces = ({ group, light, front, back, out, mid }: Kit) => {
   /** Éclaire une forme comme le reste de la pièce, et la teinte point par point. */
   const lay = (g: BufferGeometry, tint: (i: number) => Color, lift = 0.25) => {
@@ -54,15 +65,6 @@ export const buildTraces = ({ group, light, front, back, out, mid }: Kit) => {
   }
 
   // --- Les emballages : noirs, un filet doré, déchirés chacun autrement ---
-  const foil = (tear: number) => {
-    const board = Object.assign(document.createElement('canvas'), { width: 20, height: 20 }), pen = board.getContext('2d')!;
-    pen.fillStyle = '#101114'; pen.fillRect(0, 0, 20, 20);
-    pen.fillStyle = '#7d662c'; for (const [x, y, w, h] of [[2, 17, 16, 1], [2, 4, 1, 13]]) pen.fillRect(x, y, w, h);
-    pen.fillStyle = '#b8933a'; for (const [x, y, w, h] of [[8, 8, 5, 2], [7, 12, 7, 1]]) pen.fillRect(x, y, w, h);
-    pen.fillStyle = '#b9c0bd'; // l'intérieur argenté, au bord de la déchirure
-    for (let i = 0; i < 20; i++) { const cut = tear === 0 ? 7 - i + (i % 3) : tear === 1 ? 3 + ((i * 7) % 4) - (i >> 3) : 5 + ((i * 5) % 3) - i * 0.4, deep = Math.max(0, Math.round(cut)); if (!deep) continue; pen.fillRect(i, 0, 1, deep + 1); pen.clearRect(i, 0, 1, deep); }
-    return new MeshBasicMaterial({ map: Object.assign(new CanvasTexture(board), { magFilter: NearestFilter, colorSpace: SRGBColorSpace }), vertexColors: true, alphaTest: 0.5, side: DoubleSide });
-  };
   const foils = [0, 1, 2].map(foil), scrap = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
   [[0.7, -0.17, 0.5], [0.46, 0.24, 5.2], [-0.2, 0.16, 4.3]].forEach(([ahead, side, turn], i) => {
     const { x, z } = at(ahead, side), lie = (size: number, dx: number, dz: number, spin: number) => new PlaneGeometry(size, size * (size < 0.05 ? 0.35 : 1)).applyMatrix4(new Matrix4().makeRotationY(spin).multiply(new Matrix4().makeRotationX(-Math.PI / 2 + (i % 2 ? 0.07 : -0.05)))).translate(x + dx, 0.009 + (i % 3) * 0.002, z + dz);

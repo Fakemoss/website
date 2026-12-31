@@ -1,126 +1,206 @@
-// Les deux distributeurs gratuits, sur le mur nu entre la porte du club et le texte de l'œuvre : préservatifs, et protections périodiques. « Take » : le bouton tourne, un article tombe dans le bac et finit dans la poche. Trois de chaque ; ensuite il ne donne plus rien : les autres, qu'on voit derrière la vitre, sont pour le joueur suivant.
-import { BoxGeometry, BufferAttribute, type BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
+// Les deux distributeurs gratuits, sur le mur nu entre la porte du club et le texte de l'œuvre, d'après deux vieux appareils en tôle émaillée blanche, rouillés : préservatifs (deux molettes, deux fentes) et protections périodiques (un tiroir). « Take » : un article sort et finit dans la poche. Les trois premiers ; les suivants tombent par terre et s'entassent juste dessous, jusqu'à ce que l'appareil soit vide. Les marques et les textes sont inventés.
+import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Shape, ShapeGeometry, TorusGeometry, Vector3 } from 'three';
 import { EYE, ROOM } from './room-map';
 import type { Body, Noise, Spot } from './room-tasks';
+import { foil } from './room-traces';
 
 type V = [number, number, number];
-/** Combien on peut en prendre, et combien il y en a. */
-const EACH = 3, STOCK = 9;
-const WIDE = 0.46, TALL = 0.64, DEEP = 0.15, LOW = 1.06;
-/** Où ils sont, le long du mur. */
-const PLACES = { condoms: 1.3, period: 0.7 };
-/** Le bouton tourne, l'article tombe, on le regarde, il va dans la poche. */
-const TURN = 0.4, FALL = 0.7, REST = 1.05, POCKET = 1.95;
+/** Combien on en garde, et combien il y en a en tout. */
+const KEEP = 3, STOCK = 27;
+/** Où ils sont le long du mur, leur bas, leur hauteur, leur largeur, leur profondeur, l'arrondi des arêtes. */
+const CASES = { condoms: { mid: 1.23, low: 0.98, tall: 0.86, wide: 0.35, deep: 0.13, round: 0.008 }, period: { mid: 0.73, low: 0.93, tall: 0.94, wide: 0.33, deep: 0.13, round: 0.045 } };
+/** On tourne ou on tire, l'article sort, on le regarde, il va dans la poche. */
+const TURN = 0.45, FALL = 0.8, REST = 1.2, POCKET = 2.1;
 const soft = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
 
-/** Les lettres des étiquettes, en 5 × 7. */
-const GLYPHS: Record<string, string> = {
-  C: '01110100011000010000100001000101110', D: '11110100011000110001100011000111110', E: '11111100001000011110100001000011111', F: '11111100001000011110100001000010000', I: '01110001000010000100001000010001110', M: '10001110111010110101100011000110001',
-  N: '10001110011010110011100011000110001', O: '01110100011000110001100011000101110', P: '11110100011000111110100001000010000', R: '11110100011000111110101001001010001', S: '01111100001000001110000010000111110', T: '11111001000010000100001000010000100'
+/** Les lettres, au trait, dans une case de 1 de haut. */
+const STROKES: Record<string, [number, string]> = {
+  A: [0.64, 'M0 1L.32 0L.64 1M.12 .66H.52'], C: [0.6, 'M.6 .2A.32 .36 0 0 0 0 .36V.64A.32 .36 0 0 0 .6 .8'], D: [0.62, 'M0 0H.26A.36 .36 0 0 1 .62 .36V.64A.36 .36 0 0 1 .26 1H0Z'], E: [0.56, 'M.56 0H0V1H.56M0 .48H.46'], F: [0.56, 'M.56 0H0V1M0 .48H.46'],
+  G: [0.62, 'M.6 .2A.32 .36 0 0 0 0 .36V.64A.32 .36 0 0 0 .62 .72V.54H.34'], H: [0.6, 'M0 0V1M.6 0V1M0 .48H.6'], I: [0.02, 'M.01 0V1'], K: [0.6, 'M0 0V1M.58 0L0 .6M.2 .42L.6 1'], M: [0.72, 'M0 1V0L.36 .6L.72 0V1'], N: [0.6, 'M0 1V0L.6 1V0'], O: [0.62, 'M0 .3A.31 .3 0 0 1 .62 .3V.7A.31 .3 0 0 1 0 .7Z'],
+  P: [0.58, 'M0 1V0H.32A.27 .27 0 0 1 .32 .54H0'], R: [0.6, 'M0 1V0H.32A.26 .26 0 0 1 .32 .52H0M.3 .52L.6 1'], S: [0.58, 'M.56 .17A.29 .22 0 0 0 .29 0A.27 .24 0 0 0 .29 .49A.28 .255 0 0 1 .29 1A.29 .22 0 0 1 0 .83'], T: [0.62, 'M0 0H.62M.31 0V1'], U: [0.6, 'M0 0V.7A.3 .3 0 0 0 .6 .7V0'], W: [0.84, 'M0 0L.21 1L.42 .25L.63 1L.84 0'], Y: [0.6, 'M0 0L.3 .5L.6 0M.3 .5V1'],
+  '0': [0.62, 'M0 .3A.31 .3 0 0 1 .62 .3V.7A.31 .3 0 0 1 0 .7Z'], '¢': [0.5, 'M.48 .42A.24 .24 0 1 0 .48 .74M.26 .14V1']
 };
-const label = (lines: string[], paper: string, ink: string) => {
-  const board = Object.assign(document.createElement('canvas'), { width: 48, height: 40 }), pen = board.getContext('2d')!;
-  pen.fillStyle = paper; pen.fillRect(0, 0, 48, 40); pen.fillStyle = ink;
-  const high = lines.length * 7 + (lines.length - 1) * 4; let y = Math.round((40 - high) / 2);
-  for (const line of lines) { let x = Math.round((48 - line.length * 6 + 1) / 2); for (const letter of line) { [...GLYPHS[letter]].forEach((on, i) => { if (on === '1') pen.fillRect(x + (i % 5), y + Math.floor(i / 5), 1, 1); }); x += 6; } y += 11; }
-  // l'usure : les coins écaillés, quelques rayures et de la crasse
-  pen.fillStyle = '#5a645d'; for (const [x, y, w, h] of [[0, 0, 3, 1], [0, 1, 1, 2], [45, 39, 3, 1], [47, 37, 1, 2], [46, 0, 2, 1], [9, 39, 4, 1]]) pen.fillRect(x, y, w, h);
-  for (let i = 0; i < 90; i++) { const [x, y] = [(i * 37) % 48, (i * i * 7 + i * 13) % 40]; pen.fillStyle = i % 3 ? 'rgba(20,28,16,.13)' : 'rgba(255,255,240,.08)'; pen.fillRect(x, y, 1 + (i % 4), 1); }
-  return Object.assign(new CanvasTexture(board), { magFilter: NearestFilter, colorSpace: SRGBColorSpace });
+/** Écrit au centre de (`x`, `y`), en mètres ; `high` : hauteur, `heavy` : graisse, `lean` : penché. */
+const write = (pen: CanvasRenderingContext2D, text: string, x: number, y: number, high: number, ink: string, heavy = 0.16, lean = 0, gap = 0.3) => {
+  const wide = [...text].reduce((sum, c) => sum + (c === ' ' ? 0.35 : STROKES[c][0]) + gap, -gap);
+  pen.save(); pen.translate(x, y - high / 2); pen.scale(high, high); pen.transform(1, 0, -lean, 1, lean / 2 - wide / 2, 0); pen.strokeStyle = ink; pen.lineWidth = heavy; pen.lineCap = pen.lineJoin = 'round';
+  for (const c of text) { if (c !== ' ') pen.stroke(new Path2D(STROKES[c][1])); pen.translate((c === ' ' ? 0.35 : STROKES[c][0]) + gap, 0); }
+  pen.restore();
+};
+
+/** La tôle dépliée, côtés compris : l'émail, la rouille, puis ce qui est imprimé dessus. L'origine est en haut, au milieu de la face. */
+const PX = 400;
+const enamel = (across: number, tall: number, rust: number, print: (pen: CanvasRenderingContext2D) => void) => {
+  const board = Object.assign(document.createElement('canvas'), { width: Math.round(across * PX), height: Math.round(tall * PX) }), pen = board.getContext('2d')!;
+  let seed = 7 + rust * 100; const some = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  pen.scale(PX, PX); pen.translate(across / 2, 0); pen.fillStyle = '#d6d5c9'; pen.fillRect(-across / 2, 0, across, tall);
+  const smear = (x: number, y: number, w: number, h: number, ink: string, force: number) => { pen.save(); pen.translate(x, y); pen.scale(w, h); const g = pen.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(${ink},${force})`); g.addColorStop(0.6, `rgba(${ink},${force * 0.55})`); g.addColorStop(1, `rgba(${ink},0)`); pen.fillStyle = g; pen.fillRect(-1, -1, 2, 2); pen.restore(); };
+  for (let i = 0; i < 26 * rust; i++) smear((some() - 0.5) * across, some() * tall, 0.02 + some() * 0.05, 0.05 + some() * 0.16, '150,120,72', 0.1 + some() * 0.16); // jauni
+  for (let i = 0; i < 44 * rust; i++) { // les coulures
+    const x = (some() - 0.5) * across, y = some() < 0.6 ? 0 : some() * tall * 0.7, long = 0.05 + some() * 0.3; const g = pen.createLinearGradient(0, y, 0, y + long); g.addColorStop(0, `rgba(122,74,34,${0.16 + some() * 0.3})`); g.addColorStop(1, 'rgba(122,74,34,0)'); pen.fillStyle = g; pen.fillRect(x, y, 0.003 + some() * 0.007, long);
+  }
+  print(pen);
+  for (let i = 0; i < 260 * rust; i++) { const y = tall * (1 - some() ** 1.8), r = 0.0012 + some() ** 4 * 0.007; pen.fillStyle = some() < 0.5 ? '#5a2f17' : '#7c4a25'; pen.globalAlpha = 0.5 + some() * 0.5; pen.beginPath(); pen.ellipse((some() - 0.5) * across, y, r, r * (1 + some()), 0, 0, 7); pen.fill(); }
+  pen.globalAlpha = 1;
+  for (const [y, side] of [[0, 1], [tall, -1]]) for (let i = 0; i < 46; i++) { const x = (i / 45 - 0.5) * across, h = (0.003 + some() ** 3 * 0.035) * (0.5 + rust); smear(x, y + side * h * 0.3, 0.012, h, '104,56,26', 0.85); } // les bords mangés
+  return Object.assign(new CanvasTexture(board), { colorSpace: SRGBColorSpace, anisotropy: 4 });
+};
+const box = (pen: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill?: string, line?: string, thick = 0.003) => { pen.beginPath(); pen.roundRect(x - w / 2, y - h / 2, w, h, r); if (fill) { pen.fillStyle = fill; pen.fill(); } if (line) { pen.strokeStyle = line; pen.lineWidth = thick; pen.stroke(); } };
+/** Du texte trop petit pour être lu. */
+const fine = (pen: CanvasRenderingContext2D, x: number, y: number, w: number, rows: number, ink: string) => { pen.fillStyle = ink; for (let i = 0; i < rows; i++) pen.fillRect(x - (w * (0.94 - ((i * 3) % 4) * 0.09)) / 2, y + i * 0.0085, w * (0.94 - ((i * 3) % 4) * 0.09), 0.003); };
+const NAVY = '#232c72', CREAM = '#ece2bd';
+const PRINT = {
+  condoms: (pen: CanvasRenderingContext2D) => {
+    pen.fillStyle = 'rgba(70,72,62,.55)'; pen.fillRect(-0.175, 0.562, 0.35, 0.004); // le pli de la porte
+    box(pen, 0, 0.19, 0.3, 0.128, 0.064, CREAM, NAVY, 0.004); box(pen, 0, 0.19, 0.282, 0.11, 0.055, undefined, NAVY, 0.0022);
+    write(pen, 'FREE', 0, 0.165, 0.032, NAVY, 0.17); write(pen, 'CONDOMS', 0, 0.215, 0.038, NAVY, 0.25, 0.18, 0.32);
+    // deux petites affiches
+    box(pen, -0.078, 0.385, 0.138, 0.2, 0.004, '#17171a', '#c9c3a8'); write(pen, 'ONE', -0.078, 0.318, 0.028, '#e2c32c', 0.22); write(pen, 'NIGHT', -0.078, 0.358, 0.028, '#e2c32c', 0.22, 0, 0.26);
+    for (const [r, a] of [[0.036, 0.9], [0.026, 0.6], [0.014, 1]]) { pen.strokeStyle = `rgba(226,195,44,${a})`; pen.lineWidth = 0.004; pen.beginPath(); pen.arc(-0.078, 0.428, r, 0, 7); pen.stroke(); }
+    box(pen, 0.078, 0.385, 0.138, 0.2, 0.004, '#a3182a', '#c9c3a8'); write(pen, 'STAY', 0.078, 0.318, 0.026, '#f4ead2', 0.2); write(pen, 'SAFE', 0.078, 0.45, 0.03, '#17171a', 0.24);
+    pen.fillStyle = '#17171a'; pen.beginPath(); pen.arc(0.078, 0.385, 0.034, 0, 7); pen.fill(); pen.fillStyle = '#a3182a'; pen.beginPath(); pen.arc(0.093, 0.377, 0.03, 0, 7); pen.fill(); // un croissant de lune
+    box(pen, 0, 0.745, 0.16, 0.066, 0.004, CREAM, '#8b7f58', 0.002); write(pen, '0¢', 0, 0.732, 0.026, NAVY, 0.2); fine(pen, 0, 0.754, 0.13, 3, 'rgba(60,58,48,.6)');
+    for (const s of [-1, 1]) { box(pen, s * 0.082, 0.812, 0.108, 0.03, 0.015, '#0b0c0b', '#8d9089'); box(pen, s * 0.082, 0.642, 0.088, 0.092, 0.04, '#5b5f58'); }
+  },
+  period: (pen: CanvasRenderingContext2D) => {
+    pen.fillStyle = 'rgba(48,40,30,.8)'; pen.fillRect(-0.3, 0.062, 0.6, 0.003); // le couvercle
+    // embouti : l'ombre, le reflet, puis le bleu
+    write(pen, 'FREE', 0.002, 0.224, 0.07, 'rgba(70,64,50,.75)', 0.3, 0, 0.42); write(pen, 'FREE', -0.0015, 0.2185, 0.07, '#f3f2e8', 0.29, 0, 0.42); write(pen, 'FREE', 0, 0.221, 0.07, NAVY, 0.2, 0, 0.42);
+    write(pen, 'PERIOD', 0, 0.296, 0.03, '#4a3a2a', 0.17, 0, 0.42); write(pen, 'PRODUCTS', 0, 0.341, 0.03, '#4a3a2a', 0.17, 0, 0.36);
+    write(pen, '0¢', 0.065, 0.478, 0.042, NAVY, 0.22, 0.15); box(pen, 0.118, 0.478, 0.007, 0.05, 0.003, '#12110e', '#a09c8c', 0.002);
+    box(pen, 0, 0.6, 0.262, 0.09, 0.002, NAVY); write(pen, 'TAKE WHAT', 0, 0.582, 0.024, '#ece9da', 0.19, 0, 0.34); write(pen, 'YOU NEED', 0, 0.62, 0.024, '#ece9da', 0.19, 0, 0.34);
+    box(pen, 0, 0.71, 0.27, 0.075, 0.002, '#5c6468', '#3c2718', 0.004); pen.fillStyle = 'rgba(20,24,26,.35)'; pen.fillRect(-0.133, 0.674, 0.266, 0.02); // la vitre grise
+    box(pen, 0, 0.81, 0.276, 0.112, 0.002, '#0c0d0c'); // derrière le tiroir
+  }
 };
 
 export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) => {
   const self = {
     noise: (() => {}) as (what: Noise, loud?: number) => void,
-    /** On en redemande une fois servi. */
-    enough: () => {},
     spots: (me: Body): Spot[] => me.z > 1.96 ? [] : all.flatMap((one) => one.spots()),
     live: (dt: number, me: Body, calm: boolean) => { for (const one of all) one.live(dt, me, calm); },
-    get taken() { return all.map((one) => one.taken); }
+    get taken() { return all.map((one) => one.taken); },
+    get heaps() { return all.map((one) => one.heap); }
   };
 
-  const build = (kind: keyof typeof PLACES) => {
-    const mid = PLACES[kind], rubber = kind === 'condoms';
+  const build = (kind: keyof typeof CASES) => {
+    const { mid, low, tall, wide, deep, round } = CASES[kind], rubber = kind === 'condoms', top = low + tall, face = deep;
     // x : vers la droite quand on lui fait face ; y : la hauteur ; z : vers la pièce
     const holder = new Group(), basis = new Matrix4().makeBasis(new Vector3(0, 0, -1), new Vector3(0, 1, 0), new Vector3(-1, 0, 0)).setPosition(ROOM.width, 0, mid);
     holder.matrixAutoUpdate = false; holder.matrix.copy(basis); group.add(holder);
-    /** Éclaire une forme comme la salle. */
-    const lay = (g: BufferGeometry, tint: string, lift = 0.2) => {
+    /** Éclaire une forme comme la salle ; `off` : là où elle sera posée. */
+    const lay = (g: BufferGeometry, tint: string, lift = 0.1, off: V = [0, 0, 0]) => {
       const { position: p, normal: n } = g.attributes, c: number[] = [], t = new Color(tint);
-      for (let i = 0; i < p.count; i++) { const l = light([ROOM.width - p.getZ(i), p.getY(i), mid - p.getX(i)], [-n.getZ(i), n.getY(i), -n.getX(i)]); c.push(t.r * (lift + l[0]), t.g * (lift + l[1]), t.b * (lift + l[2])); }
+      for (let i = 0; i < p.count; i++) { const l = light([ROOM.width - p.getZ(i) - off[2], p.getY(i) + off[1], mid - p.getX(i) - off[0]], [-n.getZ(i), n.getY(i), -n.getX(i)]); c.push(t.r * (lift + l[0]), t.g * (lift + l[1]), t.b * (lift + l[2])); }
       g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3)); return g;
     };
     const plain = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
-    const add = (g: BufferGeometry, tint: string, lift?: number, material = plain, into: Group = holder) => { const m = new Mesh(lay(g, tint, lift), material); into.add(m); return m; };
-    const block = (w: number, h: number, d: number, x: number, y: number, z: number, tint: string, lift?: number) => add(new BoxGeometry(w, h, d).translate(x, y, z), tint, lift);
-    const top = LOW + TALL;
+    const add = (g: BufferGeometry, tint: string, lift?: number, into: Group = holder, off?: V) => { const m = new Mesh(lay(g, tint, lift, off), plain); into.add(m); return m; };
 
-    // --- Le coffre : tôle grise, usée, quatre vis, une serrure sur le côté ---
-    block(WIDE + 0.02, TALL + 0.02, 0.012, 0, LOW + TALL / 2, 0.006, '#56605a');
-    block(WIDE, TALL, DEEP, 0, LOW + TALL / 2, DEEP / 2 + 0.006, '#7f8b84', 0.05);
-    block(WIDE + 0.012, 0.018, DEEP + 0.012, 0, top, DEEP / 2 + 0.008, '#69746d');
-    const face = DEEP + 0.007;
-    for (const [x, y] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) add(new CircleGeometry(0.0065, 6).translate(x * (WIDE / 2 - 0.018), LOW + 0.02 + y * (TALL - 0.05), face + 0.001), '#6b736d');
+    // --- Le coffre : le tour d'un seul tenant, aux arêtes arrondies, et le dessus ---
+    const half = wide / 2, turn: [number, number, number, number][] = [[-half, 0, -1, 0], [-half, face - round, -1, 0]];
+    for (let i = 1; i < 6; i++) { const a = (i / 6) * Math.PI / 2; turn.push([-half + round - Math.cos(a) * round, face - round + Math.sin(a) * round, -Math.cos(a), Math.sin(a)]); }
+    for (const x of [-1, -0.5, 0, 0.5, 1]) turn.push([x * (half - round), face, 0, 1]);
+    for (let i = 5; i > 0; i--) { const a = (i / 6) * Math.PI / 2; turn.push([half - round + Math.cos(a) * round, face - round + Math.sin(a) * round, Math.cos(a), Math.sin(a)]); }
+    turn.push([half, face - round, 1, 0], [half, 0, 1, 0]);
+    const along = [0]; for (let i = 1; i < turn.length; i++) along.push(along[i - 1] + Math.hypot(turn[i][0] - turn[i - 1][0], turn[i][1] - turn[i - 1][1]));
+    const across = along[along.length - 1], ROWS = 8, shell = new BufferGeometry();
+    { const p: number[] = [], n: number[] = [], uv: number[] = [], index: number[] = [], w = turn.length;
+      for (let j = 0; j <= ROWS; j++) turn.forEach(([x, z, nx, nz], i) => { p.push(x, low + (tall * j) / ROWS, z); n.push(nx, 0, nz); uv.push(along[i] / across, j / ROWS); if (j && i) { const a = (j - 1) * w + i; index.push(a - 1, a, a + w - 1, a, a + w, a + w - 1); } });
+      shell.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); shell.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3)); shell.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); shell.setIndex(index); }
+    holder.add(new Mesh(lay(shell, '#ffffff', 0.05), new MeshBasicMaterial({ map: enamel(across, tall, rubber ? 0.4 : 1, PRINT[kind]), vertexColors: true, side: DoubleSide })));
+    const lid = new Shape(); turn.forEach(([x, z], i) => { if (i) lid.lineTo(x, -z); else lid.moveTo(x, -z); });
+    for (const y of [top, low]) add(new ShapeGeometry(lid).rotateX(-Math.PI / 2).translate(0, y, 0), y === top ? '#b9ab8c' : '#4a3a28');
 
-    // --- L'étiquette, en haut ---
-    const map = rubber ? label(['FREE', 'CONDOMS'], '#c79f2a', '#14150f') : label(['FREE', 'PERIOD', 'ITEMS'], '#96291f', '#efe5cf');
-    add(new PlaneGeometry(0.4, 0.31).translate(0, top - 0.185, face + 0.002), '#ffffff', 0.12, new MeshBasicMaterial({ map, vertexColors: true }));
+    // --- La serrure ---
+    const lock = rubber ? top - 0.075 : top - 0.13, big = rubber ? 0.012 : 0.021;
+    add(new CylinderGeometry(big * 1.35, big * 1.35, 0.005, 16).rotateX(Math.PI / 2).translate(0, lock, face + 0.0025), '#9aa09a'); add(new CylinderGeometry(big, big, 0.014, 14).rotateX(Math.PI / 2).translate(0, lock, face + 0.007), rubber ? '#6b716c' : '#1b1c1b'); add(new PlaneGeometry(0.003, big * 1.1).translate(0, lock, face + 0.0145), '#060606', 0.02);
 
-    // --- La vitre, à droite en bas : la pile, qui descend d'un cran à chaque fois ---
-    const [wx, wy, ww, wh] = [0.145, LOW + 0.155, 0.11, 0.235];
-    block(ww + 0.02, wh + 0.02, 0.004, wx, wy, face + 0.001, '#7d877f'); add(new PlaneGeometry(ww, wh).translate(wx, wy, face + 0.004), '#111512', 0.15);
-    const pile = new Group(), step = (wh - 0.012) / STOCK; holder.add(pile);
-    const HUES = rubber ? ['#c9a13c', '#b33b34', '#2f6f9c'] : ['#f3efe4', '#b9a2d8', '#8fc4bd'];
-    const stack = Array.from({ length: STOCK }, (_, i) => add(new BoxGeometry(ww - 0.02, step - 0.007, 0.004).translate(wx, wy - wh / 2 + 0.006 + step * (i + 0.5), face + 0.006), HUES[i % 3], 0.35, plain, pile));
-
-    // --- Le bouton : un disque chromé et sa barrette ---
-    const knob = new Group(), hub = LOW + 0.215; knob.position.set(-0.075, hub, 0); holder.add(knob);
-    {
-      const rim = lay(new CylinderGeometry(0.058, 0.062, 0.014, 18).rotateX(Math.PI / 2).translate(-0.075, hub, face + 0.007), '#5d6862').translate(0.075, -hub, 0), grip = lay(new BoxGeometry(0.1, 0.024, 0.024).translate(-0.075, hub, face + 0.026), '#c4cec7').translate(0.075, -hub, 0);
-      knob.add(new Mesh(rim, plain), new Mesh(grip, plain));
+    // --- Ce qu'on tourne : deux molettes ; ou ce qu'on tire : un tiroir ---
+    const dials: Group[] = [], drawer = new Group(), tray = top - 0.81;
+    if (rubber) {
+      for (const s of [-1, 1]) { // les deux attaches, et une molette au-dessus de chaque fente
+        add(new BoxGeometry(0.01, 0.055, 0.016).translate(s * 0.163, top - 0.56, face + 0.006), '#8b8d83');
+        const at: V = [s * 0.082, top - 0.645, face], dial = new Group(); dial.position.set(...at); holder.add(dial); dials.push(dial);
+        add(new CylinderGeometry(0.031, 0.034, 0.01, 18).rotateX(Math.PI / 2).translate(0, 0, 0.005), '#7f8681', 0.1, dial, at); add(new BoxGeometry(0.017, 0.066, 0.02).translate(0, 0, 0.018), '#c3c9c4', 0.1, dial, at);
+      }
+      add(new BoxGeometry(wide - 0.03, 0.009, 0.006).translate(0, top - 0.56, face + 0.003), '#c9c7ba');
+    } else {
+      const at: V = [0, tray, face]; drawer.position.set(...at); holder.add(drawer);
+      add(new BoxGeometry(0.262, 0.1, 0.006).translate(0, 0, 0.004), '#cbc8b8', 0.05, drawer, at); add(new CircleGeometry(0.0105, 14).translate(0, 0.004, 0.0075), '#050505', 0.02, drawer, at);
+      for (const [x, y, r] of [[-0.11, -0.03, 0.007], [0.1, 0.02, 0.006], [0.115, -0.036, 0.009], [-0.05, -0.041, 0.005], [0.03, 0.036, 0.004], [-0.118, 0.034, 0.005]]) add(new CircleGeometry(r, 7).translate(x, y, 0.0073), '#6b3a1c', 0.1, drawer, at); // piqué de rouille
+      add(new PlaneGeometry(0.25, 0.11).rotateX(-Math.PI / 2).translate(0, -0.005, -0.055), '#55595a', 0.1, drawer, at); for (const s of [-1, 1]) add(new PlaneGeometry(0.11, 0.075).rotateY(Math.PI / 2).translate(s * 0.125, -0.006, -0.055), '#6f7472', 0.1, drawer, at);
     }
 
-    // --- Le bac, sous le bouton ---
-    const [bx, by] = [-0.075, LOW + 0.07];
-    add(new PlaneGeometry(0.2, 0.1).translate(bx, by, face + 0.002), '#0d100e', 0.1);
-    block(0.22, 0.008, 0.06, bx, by - 0.054, face + 0.03, '#6d7871'); block(0.22, 0.026, 0.006, bx, by - 0.043, face + 0.06, '#8a968e'); for (const s of [-1, 1]) block(0.006, 0.07, 0.06, bx + s * 0.107, by - 0.022, face + 0.03, '#626d66');
-
     // --- L'article : un étui carré avec le rond en relief, ou un tampon dans son papier et une serviette pliée ---
+    const wrapper = foil(-1);
     const article = (n: number) => {
       const g = new Group(), solid = (geometry: BufferGeometry, tint: string) => { const { position: p, normal: k } = geometry.attributes, t = new Color(tint), c: number[] = []; for (let i = 0; i < p.count; i++) { const l = 0.62 + 0.3 * k.getY(i) + 0.25 * k.getZ(i); c.push(t.r * l, t.g * l * 1.03, t.b * l); } geometry.setAttribute('color', new BufferAttribute(new Float32Array(c), 3)); g.add(new Mesh(geometry, plain)); };
-      if (rubber) { const hue = HUES[n % 3]; solid(new BoxGeometry(0.075, 0.075, 0.005), hue); solid(new TorusGeometry(0.024, 0.0045, 6, 18).translate(0, 0, 0.003), new Color(hue).lerp(new Color('#ffffff'), 0.25).getStyle()); for (const s of [-1, 1]) solid(new BoxGeometry(0.075, 0.005, 0.006).translate(0, s * 0.034, 0), '#e8e2cf'); }
+      if (rubber) { // les mêmes que ceux qui traînent dans la cabine, encore fermés
+        solid(new BoxGeometry(0.076, 0.076, 0.004), '#191a1e'); solid(new TorusGeometry(0.023, 0.0035, 6, 18).translate(0, 0, 0.001), '#2b2d33');
+        for (const z of [0.0048, -0.0048]) { const g2 = new PlaneGeometry(0.078, 0.078), c = new Float32Array(12).fill(1.15); g2.setAttribute('color', new BufferAttribute(c, 3)); if (z < 0) g2.rotateY(Math.PI); g.add(new Mesh(g2.translate(0, 0, z), wrapper)); }
+      }
       else if (n % 2 === 0) { solid(new CylinderGeometry(0.0125, 0.0125, 0.1, 10).rotateZ(Math.PI / 2), '#f6f2e8'); solid(new CylinderGeometry(0.0129, 0.0129, 0.022, 10).rotateZ(Math.PI / 2).translate(0.012, 0, 0), '#4f8fb5'); for (const s of [-1, 1]) solid(new CylinderGeometry(0.0135, 0.008, 0.012, 10).rotateZ(s * Math.PI / 2).translate(s * 0.054, 0, 0), '#e4ddcd'); }
       else { solid(new BoxGeometry(0.095, 0.075, 0.014), '#b9a2d8'); solid(new BoxGeometry(0.096, 0.004, 0.0145).translate(0, 0.008, 0), '#8f74b8'); solid(new BoxGeometry(0.02, 0.03, 0.0155).translate(0, 0.008, 0), '#f6f2e8'); }
-      g.visible = false; g.scale.setScalar(1.15); holder.add(g); return g;
+      g.visible = false; g.scale.setScalar(1.15); g.rotation.order = 'YXZ'; holder.add(g); return g;
     };
-    const articles = Array.from({ length: EACH }, (_, i) => article(i));
+    // --- Le tas : chacun se pose sur ceux d'avant, là où il tombe ---
+    const heap: { x: number; y: number; z: number; thick: number }[] = [], falling: { item: Group; t: number; from: V; to: V; spin: number; lean: [number, number]; long: number; hop: number; landed: boolean }[] = [];
+    let seed = rubber ? 0 : 500; const some = () => { const v = Math.sin(++seed * 12.9898) * 43758.5453; return v - Math.floor(v); };
+    const under = lay(new CircleGeometry(1, 20).rotateX(-Math.PI / 2), '#000000'), dark: number[] = []; for (let i = 0; i < under.attributes.position.count; i++) dark.push(0, 0, 0, i ? 0 : 0.55);
+    under.setAttribute('color', new BufferAttribute(new Float32Array(dark), 4)); // l'ombre du tas, qui grandit avec lui
+    const shadow = new Mesh(under, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })); shadow.position.set(0, 0.004, face + 0.14); shadow.visible = false; holder.add(shadow);
+    const drop = (item: Group, n: number) => {
+      const thick = rubber ? 0.0075 : n % 2 ? 0.018 : 0.03;
+      // plusieurs endroits possibles : il glisse vers le plus bas
+      const spot = Array.from({ length: 4 }, () => { const a = some() * 7, r = (rubber ? 0.12 : 0.15) * some() ** 0.7, x = Math.cos(a) * r * 1.2, z = face + 0.14 + Math.sin(a) * r * 0.85; return { x, z, y: Math.max(0, ...heap.filter((h) => Math.hypot(h.x - x, h.z - z) < 0.065).map((h) => h.y + h.thick)) }; }).sort((a, b) => a.y - b.y)[0], { x, y, z } = spot;
+      heap.push({ x, y, z, thick });
+      const hop = rubber ? 0 : 0.9, from: V = [item.position.x, item.position.y, item.position.z], fall = from[1] - y, long = (hop + Math.sqrt(hop * hop + 19.6 * fall)) / 9.8, tip = y ? 0.35 : 0;
+      falling.push({ item, t: 0, from, to: [x, y + thick / 2 + 0.002, z], spin: (some() - 0.5) * 5, lean: [(some() - 0.5) * tip, (some() - 0.5) * tip], long, hop, landed: false });
+    };
 
-    let taken = 0, t = -1, no = -1, dropped = false, down = 0;
+    let taken = 0, t = -1, no = -1, dropped = false, item: Group | undefined;
     const pocket = new Vector3(), from = new Vector3(), inverse = basis.clone().invert();
     return {
       get taken() { return taken; },
-      spots: (): Spot[] => t >= 0 && t < REST ? [] : [{ word: 'take', x: ROOM.width - 0.1, z: mid, act: () => {
-        if (no >= 0) return;
-        if (taken >= EACH) { no = 0; self.noise('rattle', 0.45); self.enough(); return; }
-        if (t >= 0) articles[taken - 1].visible = false; // le précédent est déjà en poche
-        t = 0; taken++; dropped = false; self.noise('lock');
+      get heap() { return heap; },
+      spots: (): Spot[] => t >= 0 && taken <= KEEP ? [] : [{ word: 'take', x: ROOM.width - 0.1, z: mid, act: () => {
+        if (no >= 0 || t >= 0) return;
+        if (taken >= STOCK) { no = 0; self.noise('rattle', 0.45); return; }
+        item = article(taken); t = 0; taken++; dropped = false; self.noise('lock');
       } }],
       live: (dt: number, me: Body, calm: boolean) => {
-        if (no >= 0) { no += dt; knob.rotation.z = calm ? 0 : -0.16 * Math.sin(no * 34) * Math.exp(-no * 7); if (no > 0.7) { no = -1; knob.rotation.z = 0; } }
-        if (t < 0) return;
-        t += dt; const item = articles[taken - 1];
-        knob.rotation.z = calm ? 0 : -Math.PI * soft(t / TURN); // un demi-tour : la barrette retombe à plat
-        const goal = taken * step; down = calm ? goal : goal - step * (1 - soft((t - TURN * 0.6) / 0.25)); pile.position.y = -down; stack.forEach((s, i) => { s.visible = i >= (down > goal - step * 0.5 ? taken : taken - 1); });
-        if (t > TURN) {
-          if (!dropped) { dropped = true; item.visible = true; self.noise('tap', 1.4); }
-          const u = calm ? 1 : Math.min(1, (t - TURN) / (FALL - TURN)), hop = u < 0.6 ? 1 - (u / 0.6) ** 2 : 0.12 * Math.sin(((u - 0.6) / 0.4) * Math.PI);
-          from.set(bx, by - 0.02 + hop * 0.05, face + 0.012 + 0.018 * Math.min(1, u * 1.6));
-          const k = calm ? 0 : soft((t - REST) / (POCKET - REST));
-          if (k > 0) { if (t - dt <= REST) self.noise('paper', 0.5); pocket.set(me.x + Math.sin(me.turn) * 0.2, EYE - 0.42, me.z + Math.cos(me.turn) * 0.2).applyMatrix4(inverse); }
-          item.position.copy(from); if (k > 0) { item.position.lerp(pocket, k); item.position.y += Math.sin(Math.PI * k) * 0.09; }
-          item.rotation.set(-0.35 * (1 - k), 0, (rubber ? 0.12 : 0.06) * (taken - 2) * (1 - k));
+        for (const f of falling) {
+          if (f.t > f.long + 0.35) continue;
+          f.t += dt; const u = calm ? 1 : Math.min(1, f.t / f.long), v = f.t - f.long, e = 1 - (1 - u) ** 2;
+          if (calm) f.t = 99;
+          f.item.position.set(f.from[0] + (f.to[0] - f.from[0]) * e, u < 1 ? f.from[1] + f.hop * f.t - 4.9 * f.t * f.t : f.to[1] + (calm || v > 0.2 ? 0 : 0.028 * Math.sin((v / 0.2) * Math.PI)), f.from[2] + (f.to[2] - f.from[2]) * e);
+          f.item.rotation.set(-Math.PI / 2 + f.lean[0] - (1 - u) * u * 7, f.spin * e, f.lean[1]);
+          if (u >= 1 && !f.landed) { f.landed = true; shadow.visible = true; shadow.scale.setScalar(0.1 + 0.13 * Math.min(1, heap.length / 8)); f.item.position.y = calm ? f.to[1] : f.item.position.y; self.noise('tap', 0.45); }
+          if (v > 0.35) f.item.position.set(...f.to);
         }
-        if (t > POCKET) { t = -1; item.visible = false; }
+        if (no >= 0) { // il est vide
+          no += dt; const shake = calm || no > 0.7 ? 0 : Math.sin(no * 34) * Math.exp(-no * 7);
+          if (rubber) dials[STOCK % 2].rotation.z = -0.16 * shake; else drawer.position.z = face + 0.006 * Math.abs(shake);
+          if (no > 0.7) no = -1;
+        }
+        if (t < 0 || !item) return;
+        const mine = taken <= KEEP, pace = mine ? 1 : 1.5; t += dt * pace; // ceux qui tombent viennent plus vite
+        const s = (taken - 1) % 2, k = calm || !mine ? 0 : soft((t - REST) / (POCKET - REST)), u = calm ? 1 : soft((t - TURN) / (FALL - TURN)), end = mine ? POCKET : FALL + 0.3;
+        if (t > TURN && !dropped) { dropped = true; self.noise('tap', 1.2); }
+        if (mine && t > REST && t - dt <= REST) self.noise('paper', 0.5);
+        const loose = !mine && t >= FALL; // il a quitté l'appareil
+        if (rubber) { // un demi-tour, et l'étui glisse hors de la fente
+          dials[s].rotation.z = calm ? 0 : -Math.PI * soft(t / TURN);
+          if (mine || !loose) { item.visible = t > TURN; from.set((s * 2 - 1) * 0.082, top - 0.812 - 0.012 * u, face - 0.05 + 0.078 * u); item.rotation.set(-1.5 + 0.4 * u + 1.1 * k, 0, 0); }
+        } else { // le tiroir s'ouvre, puis se referme
+          const open = calm ? (t < end - 0.2 ? 1 : 0) : soft(t / TURN) * (1 - soft((t - (mine ? REST + 0.35 : FALL)) / 0.3)); drawer.position.z = face + 0.12 * open;
+          if (mine || !loose) { item.visible = true; from.set(0, tray + 0.024, face + 0.055); if (t < TURN && !calm) from.z -= 0.12 * (1 - soft(t / TURN)); item.rotation.set(-1.5 * (1 - k), 0, 0.12 * ((taken % 3) - 1) * (1 - k)); }
+        }
+        if (loose) { if (t - dt * pace < FALL) drop(item, taken - 1); if (t > end) { t = -1; drawer.position.z = face; } return; }
+        item.position.copy(from);
+        if (k > 0) { pocket.set(me.x + Math.sin(me.turn) * 0.2, EYE - 0.42, me.z + Math.cos(me.turn) * 0.2).applyMatrix4(inverse); item.position.lerp(pocket, k); item.position.y += Math.sin(Math.PI * k) * 0.13; }
+        if (t > end) { t = -1; holder.remove(item); drawer.position.z = face; }
       }
     };
   };
