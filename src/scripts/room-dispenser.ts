@@ -7,6 +7,8 @@ import { foil } from './room-traces';
 type V = [number, number, number];
 /** Combien on en garde, et combien il y en a en tout. */
 const KEEP = 3, STOCK = 27;
+/** Le premier est un tampon, le seul qu'on puisse avoir ; puis des serviettes. Ceux qui tombent par terre alternent. */
+const isTampon = (n: number) => !n || (n >= KEEP && n % 2 === 0);
 /** Où ils sont le long du mur, leur bas, leur hauteur, leur largeur, leur profondeur, l'arrondi des arêtes. */
 const CASES = { condoms: { mid: 1.23, low: 0.98, tall: 0.86, wide: 0.35, deep: 0.13, round: 0.008 }, period: { mid: 0.73, low: 0.93, tall: 0.94, wide: 0.33, deep: 0.13, round: 0.045 } };
 /** On tourne ou on tire, l'article sort, puis quitte l'appareil : dans la poche, ou par terre, au même rythme. On peut alors en reprendre un. */
@@ -145,12 +147,12 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
     // --- L'article : un étui carré avec le rond en relief, ou un tampon dans son papier et une serviette pliée ---
     const wrapper = foil(-1);
     const article = (n: number) => {
-      const g = !rubber && n % 2 === 0 ? tampon() : new Group();
+      const g = !rubber && isTampon(n) ? tampon() : new Group();
       if (rubber) { // les mêmes que ceux qui traînent dans la cabine, encore fermés
         solid(g, new BoxGeometry(0.076, 0.076, 0.004), '#191a1e'); solid(g, new TorusGeometry(0.023, 0.0035, 6, 18).translate(0, 0, 0.001), '#2b2d33');
         for (const z of [0.0048, -0.0048]) { const g2 = new PlaneGeometry(0.078, 0.078), c = new Float32Array(12).fill(1.15); g2.setAttribute('color', new BufferAttribute(c, 3)); if (z < 0) g2.rotateY(Math.PI); g.add(new Mesh(g2.translate(0, 0, z), wrapper)); }
       }
-      else if (n % 2) { solid(g, new BoxGeometry(0.095, 0.075, 0.014), '#b9a2d8'); solid(g, new BoxGeometry(0.096, 0.004, 0.0145).translate(0, 0.008, 0), '#8f74b8'); solid(g, new BoxGeometry(0.02, 0.03, 0.0155).translate(0, 0.008, 0), '#f6f2e8'); }
+      else if (!isTampon(n)) { solid(g, new BoxGeometry(0.095, 0.075, 0.014), '#b9a2d8'); solid(g, new BoxGeometry(0.096, 0.004, 0.0145).translate(0, 0.008, 0), '#8f74b8'); solid(g, new BoxGeometry(0.02, 0.03, 0.0155).translate(0, 0.008, 0), '#f6f2e8'); }
       g.visible = false; g.scale.setScalar(1.15); g.rotation.order = 'YXZ'; holder.add(g); return g;
     };
     // --- Le tas : chacun se pose sur ceux d'avant, là où il tombe ---
@@ -160,7 +162,7 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
     under.setAttribute('color', new BufferAttribute(new Float32Array(dark), 4)); // l'ombre du tas, qui grandit avec lui
     const shadow = new Mesh(under, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })); shadow.position.set(0, 0.004, face + 0.14); shadow.visible = false; holder.add(shadow);
     const drop = (item: Group, n: number) => {
-      const thick = rubber ? 0.0075 : n % 2 ? 0.018 : 0.03;
+      const thick = rubber ? 0.0075 : isTampon(n) ? 0.03 : 0.018;
       // plusieurs endroits possibles : il glisse vers le plus bas
       const spot = Array.from({ length: 4 }, () => { const a = some() * 7, r = (rubber ? 0.12 : 0.15) * some() ** 0.7, x = Math.cos(a) * r * 1.2, z = face + 0.14 + Math.sin(a) * r * 0.85; return { x, z, y: Math.max(0, ...heap.filter((h) => Math.hypot(h.x - x, h.z - z) < 0.065).map((h) => h.y + h.thick)) }; }).sort((a, b) => a.y - b.y)[0], { x, y, z } = spot;
       heap.push({ x, y, z, thick });
@@ -210,7 +212,7 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
           drawer.position.z = face + 0.12 * (calm ? (t < FALL + 0.1 ? 1 : 0) : soft(t / TURN) * (1 - soft((t - FALL) / (NEXT - FALL))));
           if (before < FALL) { item.visible = true; item.position.set(0, tray + 0.024, face + 0.055 - (t < TURN && !calm ? 0.12 * (1 - soft(t / TURN)) : 0)); item.rotation.set(-1.5, 0, 0.12 * ((taken % 3) - 1)); }
         }
-        if (before < FALL && t >= FALL) { if (taken > KEEP) drop(item, taken - 1); else { self.pocket[rubber ? 'condom' : taken % 2 ? 'tampon' : 'pad']++; going.push({ item, t: 0, from: item.position.clone(), lean: item.rotation.x }); self.noise('paper', 0.15); } }
+        if (before < FALL && t >= FALL) { if (taken > KEEP) drop(item, taken - 1); else { self.pocket[rubber ? 'condom' : isTampon(taken - 1) ? 'tampon' : 'pad']++; going.push({ item, t: 0, from: item.position.clone(), lean: item.rotation.x }); self.noise('paper', 0.15); } }
         if (t > NEXT) { t = -1; drawer.position.z = face; }
       }
     };

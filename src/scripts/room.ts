@@ -696,16 +696,16 @@ function enter(root: HTMLElement, kept?: Kept) {
   /** Où l'on en est de la visite, ramené aux 59 secondes de l'extrait. */
   const age = () => 59 * (1 - Math.max(0, stay) / (trailer?.audio.duration || 60));
   // --- À gauche : trois objets, un par chose à faire. Rien avant la première ; puis ils ne se montrent qu'un moment, à chaque pas (`met` compte : la porte de la personne de dos, ouverte puis refermée). Sous la montre : ce qu'on a en poche. ---
-  const items = $('items'), quest = $('quest'), said = quest.querySelector('span')!, drawn = [...quest.querySelectorAll('svg'), ...items.querySelectorAll('svg')], many = items.querySelectorAll('b');
+  const items = $('items'), quest = $('quest'), said = quest.querySelector('span')!, drawn = [...quest.querySelectorAll('svg'), ...items.querySelectorAll('svg')], many = items.querySelector('b')!;
   let stage = '000', shown = -1.5; // où en est la quête, et combien de temps elle se montre encore
   const tally = (dt: number) => {
     if (!tasks) return;
-    const { seat, candles, phone: opened, met } = tasks.quest, all = [seat, candles, opened], n = all.filter(Boolean).length, counts = [stock?.pocket.condom ?? 0, stock?.pocket.tampon ?? 0], carried = [!!drive?.carried, !!keyring?.carried, ...counts.map((c) => c > 0)];
+    const { seat, candles, phone: opened, met } = tasks.quest, all = [seat, candles, opened], n = all.filter(Boolean).length, rubbers = stock?.pocket.condom ?? 0, carried = [!!drive?.carried, !!keyring?.carried, rubbers > 0, !!stock?.pocket.tampon];
     items.classList.toggle('on', carried.some(Boolean) && !away && !reading); const now = [seat, candles ? 2 : met, opened].map(Number).join('');
     if (now !== stage) { stage = now; shown = seat && opened && !candles ? 8 : 5; } else if (!away && !reading && !hand?.held) shown = Math.max(-1.5, shown - dt); // montrée quand elle avance, un peu plus quand il ne reste que les bougies
     quest.classList.toggle('on', shown > 0 && !finale?.over && !away && !reading && !hand?.held);
     all.forEach((is, i) => drawn[i].classList.toggle('on', is));
-    drawn[1].classList.toggle('half', met && !candles); carried.forEach((is, i) => drawn[3 + i]?.classList.toggle('on', is)); counts.forEach((c, i) => { const count = c ? `${c}` : ''; if (many[i].textContent !== count) many[i].textContent = count; }); drawn[1].classList.toggle('call', seat && opened && !candles); // commencée ; puis elle appelle
+    drawn[1].classList.toggle('half', met && !candles); carried.forEach((is, i) => drawn[3 + i]?.classList.toggle('on', is)); items.classList.toggle('keyed', carried[1]); const count = rubbers ? `${rubbers}` : ''; if (many.textContent !== count) many.textContent = count; drawn[1].classList.toggle('call', seat && opened && !candles); // commencée ; puis elle appelle
     root.classList.toggle('show', !!finale?.busy && finale.time > 1.2);
     const text = n && !finale?.over ? `${n} / 3` : '';
     if (said.textContent !== text) said.textContent = text;

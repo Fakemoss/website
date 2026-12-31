@@ -27,7 +27,7 @@ const items = [
   ['.#####.', '.#.#.#.', '.#.#.#.', '.#####.', '#######', '#.....#', '#..#..#', '#.....#', '#.....#', '#.....#', '#.....#', '#.###.#', '#.#.#.#', '#######'], // la clé USB, tant qu'on l'a en poche
   ['.....#.....', '...##.##...', '.##.....##.', '##.......##', '.##.....##.', '..#######..', '.....#.....', '....###....', '.....#.....', '.....#.....', '.....#.....', '.....#.....', '.....#####.', '.....##....', '.....####..', '.....##....', '.....#####.'], // la clé, une fois trouvée
   ['#.#.#.#.#.#', '###########', '#...###...#', '#..#...#..#', '#.#..#..#.#', '#.#.#.#.#.#', '#.#..#..#.#', '#..#...#..#', '#...###...#', '###########', '#.#.#.#.#.#'], // les préservatifs, et combien
-  ['.####.', '#....#', '#.##.#', '#....#', '#....#', '#.##.#', '#....#', '#....#', '.####.', '..#...', '..#...', '...#..', '...#..', '..#...'] // les tampons, et combien
+  ['.####.', '#....#', '#.##.#', '#....#', '#....#', '#.##.#', '#....#', '#....#', '.####.', '..#...', '..#...', '...#..', '...#..', '..#...'] // le tampon, jusqu'à ce qu'on le donne
 ];
 const path = (rows: string[]) => rows.flatMap((row, y) => [...row.matchAll(/#+/g)].map((m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`)).join('');
 ---
@@ -56,10 +56,15 @@ const path = (rows: string[]) => rows.flatMap((row, y) => [...row.matchAll(/#+/g
     </section>
     <p class="room-clock" data-clock role="timer" aria-live="off" hidden>{room.minutes}:00</p>
     <div class="room-items" data-items hidden>
-      {items.slice(3, 6).map((rows) => <svg viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={rows[0].length * 2} height={rows.length * 2} shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d={path(rows)} /></svg>)}
-      <b aria-hidden="true"></b>
-      {items.slice(6).map((rows) => <svg viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={rows[0].length * 2} height={rows.length * 2} shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d={path(rows)} /></svg>)}
-      <b aria-hidden="true"></b>
+      <div>
+        {[items[3]].map((rows) => <svg class="usb" viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={rows[0].length * 2} height={rows.length * 2} shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d={path(rows)} /></svg>)}
+      </div>
+      {[items[4]].map((rows) => <svg class="key" viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={rows[0].length * 2} height={rows.length * 2} shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d={path(rows)} /></svg>)}
+      <div>
+        {[items[5]].map((rows) => <svg class="rubber" viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={rows[0].length * 2} height={rows.length * 2} shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d={path(rows)} /></svg>)}
+        <b aria-hidden="true"></b>
+        {[items[6]].map((rows) => <svg class="tampon" viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={rows[0].length * 2} height={rows.length * 2} shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d={path(rows)} /></svg>)}
+      </div>
     </div>
     <div class="room-quest" data-quest hidden>
       <p>{room.quest}</p>
@@ -118,12 +123,16 @@ const path = (rows: string[]) => rows.flatMap((row, y) => [...row.matchAll(/#+/g
   .room-items { position: absolute; left: 0; right: 0; top: calc(54px + env(safe-area-inset-top)); display: flex; justify-content: center; align-items: center; height: 34px; gap: 12px; color: #eef2e6; pointer-events: none; opacity: 0; transition: opacity 1.4s; }
   .room-quest { position: absolute; left: calc(16px + env(safe-area-inset-left)); top: calc(19px + env(safe-area-inset-top)); display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 10px; width: 6em; font-size: 18px; color: #eef2e6; pointer-events: none; opacity: 0; transition: opacity 1.4s; }
   .room-quest p { width: 100%; margin: 0; line-height: 1; white-space: nowrap; text-shadow: 2px 2px 0 #0b1f15; }
+  /* La clé de la porte, quand on l'a, est exactement au milieu, sous la montre. */
+  .room-items div { display: contents; }
+  .room-items.keyed div { flex: 1; display: flex; align-items: center; gap: inherit; }
+  .room-items.keyed div:first-child { justify-content: flex-end; }
   :is(.room-items, .room-quest).on { opacity: 0.85; }
   :is(.room-items, .room-quest) svg { opacity: 0.22; filter: drop-shadow(2px 2px 0 #0b1f15); transition: opacity 0.9s; }
   .room-quest svg:not(.on) { opacity: 0.3; }
   .room-items svg:not(.on), .room-items b:empty { display: none; }
-  .room-items svg:nth-of-type(2) { width: 22px; height: 34px; color: #ecc873; }
-  .room-items svg:nth-of-type(1) { width: 14px; height: 28px; color: #a9d6ff; }
+  .room-items .key { width: 22px; height: 34px; color: #ecc873; }
+  .room-items .usb { width: 14px; height: 28px; color: #a9d6ff; }
   .room-items b { margin-left: -6px; font-weight: inherit; font-size: 20px; line-height: 22px; text-shadow: 2px 2px 0 #0b1f15; }
   :is(.room-items, .room-quest) svg.on { opacity: 1; animation: room-item 1.6s 0.5s backwards; }
   .room-quest svg.half { opacity: 0.5; }
