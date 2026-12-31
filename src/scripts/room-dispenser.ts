@@ -166,8 +166,8 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
       get heap() { return heap; },
       spots: (): Spot[] => [{ word: 'take', x: ROOM.width - 0.1, z: mid, act: () => {
         if (no >= 0 || t >= 0) return;
-        if (taken >= STOCK) { no = 0; self.noise('rattle', 0.27); return; }
-        item = article(taken); t = 0; taken++; dropped = false; self.noise('lock', 0.6);
+        if (taken >= STOCK) { no = 0; self.noise('rattle', 0.14); return; }
+        item = article(taken); t = 0; taken++; dropped = false; self.noise('lock', 0.3);
       } }],
       live: (dt: number, me: Body, calm: boolean) => {
         for (const g of going) { // dans la poche, sous le regard
@@ -182,7 +182,7 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
           if (calm) f.t = 99;
           f.item.position.set(f.from[0] + (f.to[0] - f.from[0]) * e, u < 1 ? f.from[1] + f.hop * f.t - 4.9 * f.t * f.t : f.to[1] + (calm || v > 0.2 ? 0 : 0.028 * Math.sin((v / 0.2) * Math.PI)), f.from[2] + (f.to[2] - f.from[2]) * e);
           f.item.rotation.set(-Math.PI / 2 + f.lean[0] - (1 - u) * u * 7, f.spin * e, f.lean[1]);
-          if (u >= 1 && !f.landed) { f.landed = true; shadow.visible = true; shadow.scale.setScalar(0.1 + 0.13 * Math.min(1, heap.length / 8)); f.item.position.y = calm ? f.to[1] : f.item.position.y; self.noise('tap', 0.27); }
+          if (u >= 1 && !f.landed) { f.landed = true; shadow.visible = true; shadow.scale.setScalar(0.1 + 0.13 * Math.min(1, heap.length / 8)); f.item.position.y = calm ? f.to[1] : f.item.position.y; self.noise('tap', 0.14); }
           if (v > 0.35) f.item.position.set(...f.to);
         }
         if (no >= 0) { // il est vide
@@ -193,7 +193,7 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
         if (t < 0 || !item) return;
         const before = t, s = (taken - 1) % 2; t += dt;
         const u = calm ? 1 : soft((t - TURN) / (FALL - TURN));
-        if (t > TURN && !dropped) { dropped = true; self.noise('tap', 0.7); }
+        if (t > TURN && !dropped) { dropped = true; self.noise('tap', 0.35); }
         if (rubber) { // un demi-tour, et l'étui glisse hors de la fente
           dials[s].rotation.z = calm ? 0 : -Math.PI * soft(t / TURN);
           if (before < FALL) { item.visible = t > TURN; item.position.set((s * 2 - 1) * 0.082, top - 0.812 - 0.012 * u, face - 0.05 + 0.078 * u); item.rotation.set(-1.5 + 0.4 * u, 0, 0); }
@@ -201,7 +201,7 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
           drawer.position.z = face + 0.12 * (calm ? (t < FALL + 0.1 ? 1 : 0) : soft(t / TURN) * (1 - soft((t - FALL) / (NEXT - FALL))));
           if (before < FALL) { item.visible = true; item.position.set(0, tray + 0.024, face + 0.055 - (t < TURN && !calm ? 0.12 * (1 - soft(t / TURN)) : 0)); item.rotation.set(-1.5, 0, 0.12 * ((taken % 3) - 1)); }
         }
-        if (before < FALL && t >= FALL) { if (taken > KEEP) drop(item, taken - 1); else { going.push({ item, t: 0, from: item.position.clone(), lean: item.rotation.x }); self.noise('paper', 0.3); } }
+        if (before < FALL && t >= FALL) { if (taken > KEEP) drop(item, taken - 1); else { going.push({ item, t: 0, from: item.position.clone(), lean: item.rotation.x }); self.noise('paper', 0.15); } }
         if (t > NEXT) { t = -1; drawer.position.z = face; }
       }
     };
