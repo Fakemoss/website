@@ -1,4 +1,4 @@
-"""Le papier à lettres glissé sous la porte (room-visit.ts) : quadrillage lavande, bords ondulés, coins citron, un dobermann et le cochon de la pièce.
+"""Le papier à lettres glissé sous la porte (room-favour.ts) : quadrillage lavande, bords ondulés, coins citron, un dobermann et le cochon de la pièce.
 Tout est dessiné ici, en grand, puis réduit en pixels. Usage : python draw.py kaushan-script.ttf sortie.png [aperçu.png]   (Pillow, numpy)"""
 import math, sys
 import numpy as np

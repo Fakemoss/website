@@ -1,4 +1,4 @@
-// L'étui à cigarettes en métal, caché sous le deuxième papier (room-visit.ts). Le papier lu, on l'ouvre (« Open ») et il reste ouvert sur l'étagère : six cigarettes en vrac sous une languette.
+// L'étui à cigarettes en métal, sur l'étagère de la cabine qu'on nous ouvre (room-favour.ts). On l'ouvre (« Open ») et il reste ouvert sur l'étagère : six cigarettes en vrac sous une languette.
 // On en prend une : il monte devant les yeux, elle glisse dehors et va aux lèvres, et il se repose.
 import { BoxGeometry, type BufferGeometry, BufferAttribute, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, type Material, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Shape, ShapeGeometry, TubeGeometry, Vector3 } from 'three';
 import { type Ring, grit, rod } from './room-smoke';

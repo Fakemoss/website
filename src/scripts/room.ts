@@ -6,10 +6,10 @@ import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
 import { buildSoak } from './room-flood';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import type { Altar } from './room-altar';
-import type { Ash, Visit } from './room-visit';
+import type { Ash, Favour } from './room-favour';
 import type { Butler } from './room-butler';
 import { type Look, type Papers, family } from './room-papers';
-import type { Laser } from './room-laser';
+import type { Key } from './room-key';
 import { buildSmoke } from './room-smoke';
 import letter from '../assets/room/letter.png?url';
 import { type Finale, SPOT } from './room-finale';
@@ -19,7 +19,7 @@ import { type HeldPhone, type PhoneWords, buildPhone } from './room-phone';
 import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
 import { BLOCK, CLUB, EYE, FLYER, NOTE, NOTICE, ROW, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { smoke: string; key: string; water: string; taste: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; disturb: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
+interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { key: string; water: string; taste: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
 const LINES = 216; // hauteur de l'image en gros pixels (le petit côté, sur téléphone)
 const PACE = 1.55; // mètres par seconde
@@ -44,7 +44,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const [canvas, gate, clock, leave, hint, pad, stick, black] = [root.querySelector('canvas')!, $('gate'), $('clock'), $('leave'), $('hint'), $('pad'), $('stick'), $('black')];
   const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let torn: ReturnType<typeof buildRoom>['torn'] | undefined, stock: ReturnType<typeof buildRoom>['stock'] | undefined, walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, visit: Visit | undefined, laser: Laser | undefined, butler: Butler | undefined, papers: Papers | undefined, dog: Dog | undefined;
+  let torn: ReturnType<typeof buildRoom>['torn'] | undefined, stock: ReturnType<typeof buildRoom>['stock'] | undefined, walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, favour: Favour | undefined, keyring: Key | undefined, butler: Butler | undefined, papers: Papers | undefined, dog: Dog | undefined;
   let playing = false, over = false, reading = false, asking = false, away = false, passing = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
@@ -193,10 +193,8 @@ function enter(root: HTMLElement, kept?: Kept) {
       let s = 0; for (let i = 0; i < 12; i++) { const u = t - 0.2 - Math.floor(i / 4) * 0.27 - (i % 4) * 0.055; if (u > 0 && u < 0.09) s += (Math.sin(2 * Math.PI * (88 + (i % 2) * 24) * u) * 0.8 + low * 1.4 + (hiss - low) * 0.35 * (u < 0.012 ? 1 : 0.2)) * Math.exp(-u * 42); }
       return s * (0.3 + 0.7 * t);
     }],
-    alarm: [2.9, 0.075, (t, _, low) => { const beat = t % 0.72, f = beat < 0.36 ? 587 : 440, on = Math.min(1, (beat % 0.36) * 60) * Math.min(1, (0.36 - (beat % 0.36)) * 30); return (Math.tanh(2.2 * Math.sin(2 * Math.PI * f * t)) * 0.42 + 0.3 * Math.sin(2 * Math.PI * f * 0.5 * t) + low * 0.25) * on * Math.min(1, (2.9 - t) * 1.4); }], // deux notes, dans un vieux haut-parleur
     tray: [0.55, 0.026, (t) => [0, 0.05, 0.13, 0.17, 0.29].reduce((sum, at, i) => { const u = t - at; return u < 0 ? sum : sum + (Math.sin(2 * Math.PI * (2140 + i * 310) * u) + 0.6 * Math.sin(2 * Math.PI * (3470 - i * 190) * u) + 0.4 * Math.sin(2 * Math.PI * 1180 * u)) * Math.exp(-u * 34) * (1 - i * 0.15); }, 0)], // le plateau d'argent qui tremble
-    zap: [0.36, 0.035, (t, hiss, low) => (hiss - low) * (Math.sin(t * 733) * Math.sin(t * 211) > 0.25 ? 0.8 : 0.08) * Math.exp(-t * 7) + 0.3 * Math.sin(2 * Math.PI * 236 * t) * Math.exp(-t * 9)], // un faisceau qu'on frôle
-    hum: [2.1, 0.02, (t, hiss) => Math.sin(Math.PI * Math.min(1, t / 2.1)) ** 0.7 * (0.6 * Math.sin(2 * Math.PI * 118 * t) + 0.35 * Math.sin(2 * Math.PI * 236.6 * t) + 0.12 * Math.sin(2 * Math.PI * 1890 * t) * (0.6 + 0.4 * Math.sin(t * 40)) + hiss * 0.05)], // les faisceaux, de tout près
+    hum: [2.1, 0.02, (t, hiss) => Math.sin(Math.PI * Math.min(1, t / 2.1)) ** 0.7 * (0.6 * Math.sin(2 * Math.PI * 118 * t) + 0.35 * Math.sin(2 * Math.PI * 236.6 * t) + 0.12 * Math.sin(2 * Math.PI * 1890 * t) * (0.6 + 0.4 * Math.sin(t * 40)) + hiss * 0.05)], // les moteurs de la chambre froide
     creak: [1.5, 0.07, (t, hiss, low) => { const u = t / 1.5, f = 58 * t + 34 * t * t + Math.sin(t * 7) * 1.6, pop = Math.max(0, Math.sin(2 * Math.PI * f)) ** 9; return Math.sin(Math.PI * u) * (pop * (0.8 * Math.sin(2 * Math.PI * 690 * t) + 0.5 * Math.sin(2 * Math.PI * 1130 * t) + hiss * 0.35) + low * 0.5); }], // de vieux gonds
     step: [0.32, 0.34, (t, hiss, low) => { const u = t - 0.07; return (Math.sin(2 * Math.PI * (74 * t + 0.5 * (1 - Math.exp(-t * 80)))) * 0.9 + low * 1.5) * Math.exp(-t * 30) + (u < 0 ? 0 : ((hiss - low) * 0.1 + low * 0.5) * Math.exp(-u * 34)); }], // une semelle sur le sol mouillé : le talon, puis la pointe
     clink: [0.35, 0.035, (t) => (Math.sin(2 * Math.PI * 2350 * t) + 0.5 * Math.sin(2 * Math.PI * 3870 * t)) * Math.exp(-t * 26)],
@@ -272,9 +270,9 @@ function enter(root: HTMLElement, kept?: Kept) {
   scene.add(mirror);
   const flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1), screen = new Scene();
   const print = new ShaderMaterial({
-    uniforms: { map: { value: small.texture }, light: { value: 1 }, steps: { value: 22 }, red: { value: 0 }, haze: { value: 0 }, time: { value: -1 }, drift: { value: new Vector2() }, dot: { value: new Vector2() } },
+    uniforms: { map: { value: small.texture }, light: { value: 1 }, steps: { value: 22 }, haze: { value: 0 }, time: { value: -1 }, drift: { value: new Vector2() }, dot: { value: new Vector2() } },
     vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: `varying vec2 at; uniform sampler2D map; uniform float light, steps, haze, time, red; uniform vec2 drift, dot;
+    fragmentShader: `varying vec2 at; uniform sampler2D map; uniform float light, steps, haze, time; uniform vec2 drift, dot;
       float bayer(vec2 p) { vec2 a = mod(p, 2.), b = mod(floor(p / 2.), 2.); return (4. * (a.x + a.y * 2. - a.x * a.y * 3. + a.y * a.x * 0.) + (b.x + b.y * 2. - b.x * b.y * 3.)) / 16.; }
       void main() {
         vec2 p = at;
@@ -285,7 +283,6 @@ function enter(root: HTMLElement, kept?: Kept) {
           for (int i = 0; i < 16; i++) { float a = float(i) * 2.4, r = sqrt((float(i) + .5) / 16.) * 3.4 * haze; vec2 off = vec2(cos(a), sin(a)) * r + drift * (mod(float(i), 2.) * 2. - 1.); soft += texture2D(map, clamp(p + off * dot, .002, .998)).rgb; }
           c = mix(c, soft / 17., min(1., haze * 1.6));
         }
-        c = mix(c, vec3((c.r * .5 + c.g * .55 + c.b * .2) * 1.25, c.g * .05, c.b * .06), red); // l'alarme
         c *= light;
         c = pow(clamp(c, 0., 1.), vec3(1. / 2.2));
         gl_FragColor = vec4(floor(c * steps + bayer(gl_FragCoord.xy) * .9 + .1) / steps, 1.);
@@ -301,8 +298,8 @@ function enter(root: HTMLElement, kept?: Kept) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ torn, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, visit, laser, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (laser) Object.assign(laser, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
-    if (visit) Object.assign(visit, { noise, read, knock: (door: Door, hits: [number, number][] = [[0, 0.8], [0.47, 0.68], [0.98, 1]]) => knock(door, hits) }); visit?.litter(ash);
+  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ torn, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
+    if (favour) Object.assign(favour, { noise, read, knock: (door: Door, hits: [number, number][]) => knock(door, hits, true), has: () => !!stock?.pocket.tampon, spend: () => { stock!.pocket.tampon--; } }); favour?.litter(ash);
     if (stock) stock.noise = noise;
     if (finale) Object.assign(finale, { noise, flush: everywhere });
     void buildDog(SPOT.close, 4.95).then(async (d) => { if (signal.aborted) return; await renderer.compileAsync(d.night, eye); dog = d; finale!.ready = true; }).catch(() => {}); // sans lui, la fin saute ce passage
@@ -400,12 +397,12 @@ function enter(root: HTMLElement, kept?: Kept) {
     for (const d of doors) {
       if (d.slam && d.open === d.goal) d.goal = 0; // on la referme de l'intérieur, à chaque fois
       if (!d.turn || d.open === d.goal) continue;
-      const [was, x, z] = [d.open, me.x, me.z], step = (dt / SWING) * (0.35 + 1.3 * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, d.open)))) * (d.slam && !d.goal ? 1.5 : laser?.hurried(d) || tasks?.hurried(d) ? 2.6 : 1);
+      const [was, x, z] = [d.open, me.x, me.z], step = (dt / SWING) * (0.35 + 1.3 * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, d.open)))) * (d.slam && !d.goal ? 1.5 : tasks?.hurried(d) ? 2.6 : 1);
       d.open = d.goal > was ? Math.min(d.goal, was + step) : Math.max(d.goal, was - step);
       for (let i = 0; i < 4; i++) { bump(); collide(); }
       if (edge(d).far < BODY - 0.03) { d.open = was; me.x = d.slam ? x + d.out * dt * 2.5 : x; me.z = z; } else d.turn(d.open); // celle-là repousse
       if (d.slam && was && !d.open) noise('slam');
-      if (was && !d.open) { laser?.banged(d); tasks?.banged(d, me); }
+      if (was && !d.open) tasks?.banged(d, me);
     }
   };
 
@@ -432,7 +429,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     document.exitPointerLock?.();
     for (const s of sheets) { s.hidden = s.dataset.sheet !== which; if (!s.hidden) { s.scrollTop = 0; s.focus({ preventScroll: true }); } }
   };
-  const shut = () => { reading = false; reader.hidden = true; root.classList.remove('reading'); if (open) visit?.closed(me, open); open = ''; };
+  const shut = () => { reading = false; reader.hidden = true; root.classList.remove('reading'); if (open) favour?.closed(me, open); open = ''; };
   /** Le téléphone, une fois la ligne prise. On ne marche plus, le temps continue. */
   const mobile = $('phone');
   let hand: HeldPhone | undefined;
@@ -472,7 +469,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     asking = false; ask.hidden = true;
     vanish(500, () => {
       if (signal.aborted) return;
-      ash = [...visit?.ash ?? []]; handed = !!sound;
+      ash = [...favour?.ash ?? []]; handed = !!sound;
       for (const { audio, side } of voices.filter(Boolean)) { audio.pause(); side.disconnect(); }
       master?.disconnect(); music?.disconnect();
       again(root, fresh, sound && { sound, mix: mix!, voices, rush, barking, chant });
@@ -498,9 +495,9 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (!away) for (const d of doors) {
       if (d.flat) { if (d.turn) { const a = (d.open * Math.PI) / 2, found = { word: d.goal > 0.5 ? 'close' : 'open', door: d } as const; aim(d.x + d.width / 2, d.z, found); aim(d.x + (Math.cos(a) * d.width) / 2, d.z + (Math.sin(a) * d.width) / 2, found); } continue; }
       if (d.mute && me.x < d.x) aim(d.x, d.mid, undefined, 0.05);
-      if (tasks?.shut(d, me) || (!d.turn && !d.taken) || (d.slam && d.open) || d.hush || laser?.holds(d, me)) continue; // une porte verrouillée ne dit rien, sauf s'il y a quelqu'un
+      if (tasks?.shut(d, me) || (!d.turn && !d.taken) || (d.slam && d.open) || d.hush) continue; // une porte verrouillée ne dit rien
       if ((me.x - d.x) * d.out < 0 && (!d.turn || me.z < d.z0 || me.z > d.z1)) continue; // pas à travers les cloisons
-      const found = { word: tasks?.holds(d) ? 'locked' : d.later ? 'later' : d.taken ? 'disturb' : d.wait ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
+      const found = { word: tasks?.holds(d) ? 'locked' : d.later ? 'later' : d.wait ? 'locked' : d.goal ? 'close' : 'open', door: d } as const, a = (d.open * Math.PI) / 2;
       aim(d.x, d.mid, found);
       if (d.turn) aim(d.x + (d.out * Math.sin(a) * d.width) / 2, d.z + (d.along * Math.cos(a) * d.width) / 2, found);
     }
@@ -515,11 +512,11 @@ function enter(root: HTMLElement, kept?: Kept) {
       note = faced;
     }
     if (!away && tasks) for (const spot of [...tasks.spots(me), ...(altar?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15); // une tâche passe devant la porte où elle se trouve
-    if (!away) for (const spot of [...(drink?.spots(me) ?? []), ...(visit?.spots(me) ?? []), ...(laser?.spots(me) ?? []), ...(butler?.spots(me) ?? []), ...(stock?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
+    if (!away) for (const spot of [...(drink?.spots(me) ?? []), ...(favour?.spots(me) ?? []), ...(keyring?.spots(me) ?? []), ...(butler?.spots(me) ?? []), ...(stock?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
     if (!away && !tasks?.still) for (const spot of papers?.spots(me) ?? []) aim(spot.x, spot.z, { word: spot.word, spot }, 0.25); // un autocollant regardé passe devant l'urinoir qui le porte
     if (!away && me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' }, note ? 0.4 : 0);
     if (tasks?.still || altar?.busy) facing = (facing as Thing | undefined)?.spot ? facing : undefined;
-    if (drink?.busy || finale?.busy || visit?.still || visit?.busy || laser?.busy || butler?.busy || papers?.still) facing = undefined;
+    if (drink?.busy || finale?.busy || favour?.still || favour?.busy || keyring?.busy || butler?.busy || papers?.still) facing = undefined;
     const now = facing as Thing | undefined, word = now ? config.words[now.word] : '';
     act.classList.toggle('on', !!word);
     if (word && act.textContent !== word) { act.textContent = word; act.classList.toggle('dim', now!.word === 'locked'); }
@@ -535,9 +532,6 @@ function enter(root: HTMLElement, kept?: Kept) {
     else if (facing.word === 'read' || facing.word === 'look' || facing.word === 'note') read(facing.word);
     else if (facing.word === 'later' || tasks?.holds(facing.door!)) { refuse(); noise('rattle'); }
     else if (facing.door?.turn && !facing.door.taken) facing.door.goal = facing.door.goal > (facing.door.flat ? 0.5 : 0) ? 0 : facing.door.slam ? 3 / 4 : 1; // celle du baiser ne s'ouvre qu'aux trois quarts
-    else { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no');
-      knock(facing.door!, [[0, 0.5 + Math.random() * 0.08]], true); visit?.knocked(me); // on toque
-    }
   };
   act.addEventListener('click', () => { act.blur(); touch(); }, { signal });
   const speed = { ahead: 0, east: 0 };
@@ -631,7 +625,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     let ahead = held(KEYS.ahead) - held(KEYS.behind) - push.b, east = held(KEYS.east) - held(KEYS.west) + push.a;
     const full = Math.max(1, Math.hypot(ahead, east)), ease = 1 - Math.exp(-dt * 9);
     ahead /= full; east /= full;
-    const pace = PACE * (away ? beyond!.flood.pace : laser?.pace ?? 1);
+    const pace = PACE * (away ? beyond!.flood.pace : 1);
     speed.ahead += (ahead * pace - speed.ahead) * ease; speed.east += (east * pace - speed.east) * ease;
     if (pace < 1) { const slow = Math.min(1, (PACE * pace) / (Math.hypot(speed.ahead, speed.east) || 1)); speed.ahead *= slow; speed.east *= slow; }
     const [s, c] = [Math.sin(me.turn), Math.cos(me.turn)], [x, z] = [me.x, me.z];
@@ -653,9 +647,9 @@ function enter(root: HTMLElement, kept?: Kept) {
   const tally = () => {
     if (!tasks) return;
     const { seat, candles, phone: opened, met } = tasks.quest, all = [seat, candles, opened], n = all.filter(Boolean).length;
-    items.classList.toggle('on', ((n > 0 || met) && !finale?.over || !!laser?.carried) && !away && !reading);
+    items.classList.toggle('on', ((n > 0 || met) && !finale?.over || !!keyring?.carried) && !away && !reading);
     all.forEach((is, i) => drawn[i].classList.toggle('on', is));
-    drawn[1].classList.toggle('half', met && !candles); drawn[3]?.classList.toggle('on', !!laser?.carried); items.classList.toggle('quest', n > 0 || met); drawn[1].classList.toggle('call', seat && opened && !candles); // commencée ; puis elle appelle
+    drawn[1].classList.toggle('half', met && !candles); drawn[3]?.classList.toggle('on', !!keyring?.carried); items.classList.toggle('quest', n > 0 || met); drawn[1].classList.toggle('call', seat && opened && !candles); // commencée ; puis elle appelle
     root.classList.toggle('show', !!finale?.busy && finale.time > 1.2);
     const text = n && !finale?.over ? `${n} / 3` : '';
     if (said.textContent !== text) said.textContent = text;
@@ -673,7 +667,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
     if (!playing || document.hidden) return 0;
-    if (!away && !passing && !finale?.busy && !visit?.still && !tasks?.drinking) left -= dt; // les cinq minutes attendent pendant la visite, et pendant qu'on boit
+    if (!away && !passing && !finale?.busy && !favour?.still && !tasks?.drinking) left -= dt; // les cinq minutes attendent pendant la visite, et pendant qu'on boit
     if (away && !passing) { stay -= dt; const flood = beyond!.flood; if (flood.time < 0 ? stay <= 0 : flood.over) pass(); } // la salle qui se remplit va jusqu'au bout
     if (finale?.busy) { daze = level = 0; owed = false; } // on y voit clair d'un coup
     else if (!hand?.held && daze > 0) { daze = Math.max(0, daze - dt); if (!daze) level = 0; }
@@ -682,7 +676,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     const s = Math.max(0, Math.ceil(away ? stay : left + spin)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (clock.textContent !== text) clock.textContent = text;
     const rest = away ? beyond!.dusk(age()) : Math.max(0, Math.min(1, left / FADE));
-    print.uniforms.light.value = (rest * glow * (away ? 1 : (finale?.dim ?? 1) * (visit?.light ?? 1) * (laser?.light ?? 1))) ** 1.6;
+    print.uniforms.light.value = (rest * glow * (away ? 1 : (finale?.dim ?? 1) * (favour?.light ?? 1))) ** 1.6;
     tally();
     if (!away && !passing && left < FADE && mix) mix.fade.gain.setTargetAtTime(rest, sound!.currentTime, 0.1);
     if (left <= 0 && !away && !passing) vanish(700);
@@ -696,9 +690,9 @@ function enter(root: HTMLElement, kept?: Kept) {
   }, { signal });
   const guard = setInterval(count, 500); // même si l'image est arrêtée, on sort à l'heure
   let frame = 0;
-  const smoke = buildSmoke(); smoke.noise = (what, loud) => noise(what, loud); void ready.then(() => { if (visit) { visit.smoke = smoke.begin; visit.lit = () => smoke.on; smoke.fallen = visit.fallen; visit.clear = (x, z) => clear(me, { x, z }, 0.05); // ni dans un mur, ni de l'autre côté d'une cloison ou d'une porte fermée
+  const smoke = buildSmoke(); smoke.noise = (what, loud) => noise(what, loud); void ready.then(() => { if (favour) { favour.smoke = smoke.begin; favour.lit = () => smoke.on; smoke.fallen = favour.fallen; favour.clear = (x, z) => clear(me, { x, z }, 0.05); // ni dans un mur, ni de l'autre côté d'une cloison ou d'une porte fermée
   } });
-  const tip = $('tip'); let told = -1, tasted = false, hinted: 'smoke' | 'key' | 'water' | 'taste' = 'smoke'; // « A cigarette could help... », quelques secondes après l'alarme, si on ne fume pas déjà ; ou qu'il faut une clé, quand on essaie la porte au portrait ; ou qu'il faudrait boire, après dix secondes de vue trouble
+  const tip = $('tip'); let told = -1, tasted = false, hinted: 'key' | 'water' | 'taste' = 'key'; // qu'il faut une clé, quand on essaie la porte au portrait ; ou qu'il faudrait boire, après dix secondes de vue trouble
   let glow = 0.4; // la pénombre de l'écran titre, puis la lumière monte
   const opened = performance.now();
   const draw = () => {
@@ -714,13 +708,13 @@ function enter(root: HTMLElement, kept?: Kept) {
       const step = Math.min(dt, 0.1), moving = Math.hypot(push.a, push.b) > 0.35 || Object.values(KEYS).slice(0, 4).some(held) || held(['ArrowUp', 'ArrowDown']) > 0;
       if (!away) tasks?.live(step, me, moving, !reading && !passing, calm);
       if (asking) { if (atDoor) me.z += (BODY + 0.4 - me.z) * (1 - Math.exp(-step * 4)); }
-      else if (!passing && !tasks?.still && !altar?.still && !drink?.busy && !finale?.busy && !visit?.still && !visit?.busy && !laser?.busy && !butler?.busy && !papers?.still) walk(step);
+      else if (!passing && !tasks?.still && !altar?.still && !drink?.busy && !finale?.busy && !favour?.still && !favour?.busy && !keyring?.busy && !butler?.busy && !papers?.still) walk(step);
       if (papers && !away && !passing) { if (papers.still) speed.ahead = speed.east = 0; papers.live(step, me, calm); }
       if (papers?.busy) showing = 0; else if (!reading) showing = Math.max(0, showing - step);
       peels.classList.toggle('on', showing > 0 && !reading && !away && !passing && !finale?.busy);
-      if (visit && !away && !passing) { if (visit.still) speed.ahead = speed.east = 0; visit.live(performance.now() / 1000, step, me, !reading, calm); }
-      if (laser && !away && !passing && !finale?.busy) { if (laser.busy) speed.ahead = speed.east = 0; laser.live(step, me, EYE, smoke.haze, calm); if (laser.held) speed.ahead = speed.east = 0; }
-      if (butler && !away && !passing) butler.live(step, me, !!finale?.busy || !!visit?.alone, calm);
+      if (favour && !away && !passing) { if (favour.still) speed.ahead = speed.east = 0; favour.live(performance.now() / 1000, step, me, calm); }
+      if (keyring && !away && !passing && !finale?.busy) { if (keyring.busy) speed.ahead = speed.east = 0; keyring.live(step, me, EYE, calm); }
+      if (butler && !away && !passing) butler.live(step, me, !!finale?.busy, calm);
       if (!away) soak.live(step, me);
       yieldTo(Math.min(dt, 0.1));
       swing(Math.min(dt, 0.1));
@@ -728,14 +722,13 @@ function enter(root: HTMLElement, kept?: Kept) {
       hear(); search();
       for (const r of [...running]) { r.time += dt; const over = r.time >= r.length; if (over) running.splice(running.indexOf(r), 1); if (r.time > 0) r.bowl.swirl(over ? 1 : r.time / r.length, r.time); }
     }
-    eye.position.set(me.x, EYE + (away ? STEP : (finale?.lift ?? 0) - (tasks?.sit.low ?? 0) - (visit?.low ?? 0) - (papers?.low ?? 0)) + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
+    eye.position.set(me.x, EYE + (away ? STEP : (finale?.lift ?? 0) - (tasks?.sit.low ?? 0) - (favour?.low ?? 0) - (papers?.low ?? 0)) + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
     { const tense = away || calm ? 0 : (tasks?.sit.tense ?? 0); eye.rotation.set(me.tilt - tense * 0.07, -me.turn, tense * 0.012 * Math.sin(performance.now() / 28) + (away ? 0 : finale?.roll ?? 0)); } // on pousse
     if (phone && hand) { phone.view = { eye: eye.position.y, fov: eye.fov, ...hand.frame(small.width, small.height) }; phone.hidden = hand.held && hand.cover >= 1; }
     if (away) { const { flood, head } = beyond!, swim = !passing && flood.under > 0.5; if (swim) flood.drift(me, Math.min(dt, 0.1), calm);
       const k = calm || gaze.id >= 0 ? 0 : (1 - Math.exp(-Math.min(dt, 0.1) * 0.9)) * flood.under; // dessous, on lève doucement les yeux vers elle
       if (k) { const [dx, dz] = [head.x - me.x, head.z - me.z], d = Math.atan2(dx, dz) - me.turn; me.turn += Math.atan2(Math.sin(d), Math.cos(d)) * k; me.tilt += (Math.atan2(head.y - eye.position.y, Math.hypot(dx, dz)) - me.tilt) * k; }
       beyond!.live(performance.now() / 1000, calm, me, age(), passing ? 0 : Math.min(dt, 0.1), eye.position.y); } else live?.(performance.now() / 1000, dt, me, calm);
-    print.uniforms.red.value = away || finale?.busy ? 0 : laser?.red ?? 0;
     mirror.visible = me.z < BLOCK.from;
     print.uniforms.steps.value = away ? 46 : 22; // plus de nuances dans le noir
     { // la vue trouble
@@ -743,7 +736,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       print.uniforms.haze.value = seen; print.uniforms.time.value = calm ? -1 : now % 3600; print.uniforms.dot.value.set(1 / small.width, 1 / small.height);
       print.uniforms.drift.value.set(calm ? 0 : Math.sin(now * 0.55) * 3 * seen, calm ? 0 : Math.sin(now * 0.37 + 1) * 1.1 * seen);
     }
-    const broad = (innerWidth > innerHeight ? 68 : 84) + (away ? 0 : (finale?.wide ?? 0) - (visit?.tight ?? 0)); if (eye.fov !== broad) { eye.fov = broad; eye.updateProjectionMatrix(); }
+    const broad = (innerWidth > innerHeight ? 68 : 84) + (away ? 0 : (finale?.wide ?? 0) - (favour?.tight ?? 0)); if (eye.fov !== broad) { eye.fov = broad; eye.updateProjectionMatrix(); }
     if (finale) { fog.near = finale.near - 0.7; fog.far = finale.near + 0.5; }
     renderer.setRenderTarget(small); renderer.render(away ? beyond!.scene : scene, eye);
     if (!away && finale?.dark) { // le noir de la fin : la salle s'éteint
@@ -756,10 +749,10 @@ function enter(root: HTMLElement, kept?: Kept) {
     hand?.live(Math.min(dt, 0.1), phone!.grip >= 1); hand?.render(renderer, small.width, small.height);
       if (!level) thirst = -1; else if (thirst >= 0 && !reading && !away && !tasks?.drinking) { thirst += dt; if (thirst > THIRST && told < 0) { hinted = 'water'; told = 0; thirst = -1; } }
       if (!tasted && drink?.finished && told < 0 && !reading && !away) { tasted = true; hinted = 'taste'; told = 0; } // la dernière gorgée d'espresso martini
-      if (laser?.rung) { told = smoke.on ? -1 : 0; hinted = 'smoke'; } else if (told >= 0 && !reading) told = (hinted === 'smoke' && smoke.on) || (hinted === 'water' ? !level : hinted !== 'taste' && !laser?.armed) || told > 7 ? -1 : told + dt;
+      if (told >= 0 && !reading) told = (hinted === 'water' ? !level : hinted === 'key' && !!keyring?.taken) || told > 7 ? -1 : told + dt;
       if (told > 0) { const text = config.hints[hinted]; if (tip.textContent !== text) tip.textContent = text; }
       tip.classList.toggle('off', !(told > 0.3 && told < 6.5) || !!finale?.busy || away); if (told > 0) hint.classList.add('off');
-      smoke.live(Math.min(dt, 0.1), me, small.width / small.height, eye.fov, reading || !!finale?.busy || !!visit?.still || !!altar?.busy || away, !!drink?.busy || !!hand?.held || !!tasks?.gulping, away ? 0.8 : (visit?.light ?? 1) * (1 - 0.85 * (finale?.dark ?? 0)), calm); smoke.render(renderer, flat);
+      smoke.live(Math.min(dt, 0.1), me, small.width / small.height, eye.fov, reading || !!finale?.busy || !!favour?.still || !!altar?.busy || away, !!drink?.busy || !!hand?.held || !!tasks?.gulping, away ? 0.8 : (favour?.light ?? 1) * (1 - 0.85 * (finale?.dark ?? 0)), calm); smoke.render(renderer, flat);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
   };
 
@@ -791,7 +784,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (!handed) void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get visit() { return visit; }, get laser() { return laser; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, away: () => away, get beyond() { return beyond; }, get mix() { return mix; }, get master() { return master; }, get music() { return music; }, get torn() { return torn; }, get stock() { return stock; }, noise, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get favour() { return favour; }, get keyring() { return keyring; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, away: () => away, get beyond() { return beyond; }, get mix() { return mix; }, get master() { return master; }, get music() { return music; }, get torn() { return torn; }, get stock() { return stock; }, noise, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 
