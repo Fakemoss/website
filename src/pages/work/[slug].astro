@@ -6,6 +6,7 @@ import Listen from '../../components/Listen.astro';
 import Picture from '../../components/Picture.astro';
 import Prose from '../../components/Prose.astro';
 import RoomDoor from '../../components/RoomDoor.astro';
+import Tips from '../../components/Tips.astro';
 import Title from '../../components/Title.astro';
 import { getSite, summary, type Work } from '../../lib/content';
 import { artist, work as workSchema } from '../../lib/schema';
@@ -51,7 +52,7 @@ const og = work.image && new URL(`/og/${work.slug}.jpg`, Astro.site).href;
         )}
         {work.link?.url && <p class="out"><a href={work.link.url}>{work.link.label}</a></p>}
       </div>
-      {work.image && <Picture image={work.image} label={work.title}>{work.slug === 'one-night-only' && <RoomDoor href={`/work/${work.slug}/enter/`} label={site.room.link} />}</Picture>}
+      {work.image && <Picture image={work.image} label={work.title}>{work.slug === 'one-night-only' && <RoomDoor href={`/work/${work.slug}/enter/`} label={site.room.link} />}{work.slug === 'one-night-only' && <Tips tips={site.room.tips} name={work.title} />}</Picture>}
     </div>
     {!!work.events?.length && (
       <section>

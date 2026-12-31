@@ -480,6 +480,62 @@
     "loading": "Loading",
     "no": "Not now",
     "link": "Play",
+    "tips": {
+      "link": "Need help?",
+      "close": "Close",
+      "map": "Map of the toilets seen from above, with nine numbers. One room is blurred.",
+      "spots": [
+        { "name": "The fountain", "text": "Good for your hands. Good for your head." },
+        { "name": "Free, take some", "text": "You never know who might need one." },
+        { "name": "Help", "text": "Someone is standing there. Why?" },
+        { "name": "USE ME if you really need", "text": "Are you sure you want to go in?" },
+        { "name": "Blurred lines", "text": "Four digits. They are written somewhere." },
+        { "name": "Final stop", "text": "Not yet. Come back later." },
+        { "name": "At your service", "text": "Every portrait hides someone." },
+        { "name": "Take a seat", "text": "What happens if you stop moving?" },
+        { "name": "Plug me", "text": "It could play something else." }
+      ],
+      "more": ["Three things to finish. Nine stickers to peel.", "Something was left behind a door.", "Not every glass is worth drinking.", "One room is not on this map.", "You have five minutes."],
+      "full": {
+        "link": "I give up, tell me everything",
+        "back": "Back to the hints",
+        "map": "The same map with every spot, the nine stickers, the beers and the butler’s room.",
+        "groups": [
+          { "name": "The secret quest", "text": ["Three symbols at the top left show how far you are."], "spots": [
+            { "name": "USE ME if you really need", "text": "The door slams behind you. Sit, Push three times, Wipe, Flush. Wait: someone comes out of the toilet, then the door opens again." },
+            { "name": "Make use of this", "text": "Four digits on the wall: 1312. Keep them for the phone." },
+            { "name": "Blurred lines", "text": "Take the line, then Pick up, Unlock and type 1312. While the video plays, swipe up for another one." },
+            { "name": "Final stop", "text": "Open the door: someone from behind. Close it. “Not yet. Come back later”: come back once USE ME and Blurred lines are done, and blow out all the candles. Then hold on. The lights go out, and a dog jumps through the purple curtain." }
+          ] },
+          { "name": "The person behind the door", "spots": [
+            { "name": "Free, take some", "text": "Two free dispensers. Take condoms, and one tampon. The first three of each go in your pocket, the rest falls on the floor." },
+            { "name": "Help", "text": "Someone is standing there. Knock with Help: a letter slides out, “Do you have a tampon?”. Take one from the dispenser, come back and Give. A second letter thanks you." },
+            { "name": "Three doors down", "text": "Now this door opens. Inside: a key, a lit cigarette, and a metal case with six more." },
+            { "name": "At your service", "text": "The door with the portrait. Unlock it with the key: a cold room, and a butler who follows you everywhere with a tray of lines. Leave and close the door on him. Or throw a water balloon at him: he goes back to the cold room to dry." }
+          ] },
+          { "name": "The pendrive", "spots": [
+            { "name": "Forgotten on a hook", "text": "A green plush hangs inside the door of the toilet under speaker 2. Take it." },
+            { "name": "Plug me", "text": "Speaker 1. Look up, a small blue light blinks. Plug in: TMWYW plays in the whole room until the end." }
+          ] },
+          { "name": "What you can drink", "spots": [
+            { "name": "The fountain", "text": "Wash your hands. After a line, Drink: each time clears your sight a little and gives back 10 seconds. With a condom in your pocket, Fill makes a water balloon to Throw. After washing, Dry your hands at the dryer." }
+          ], "marks": [
+            { "mark": "beer", "text": "Three beers: on the hand dryer, on the bench, and on the shelf in 2. Then Pee at the urinals on the left takes longer." },
+            { "mark": "butts", "text": "Two beers with cigarette butts: under speaker 2, and on the floor by a urinal on the right. One sip, and 20 seconds later you are sick. In front of a toilet bowl you can Puke in it, then Flush. If not, it goes on the floor." }
+          ] },
+          { "name": "Take your time", "spots": [
+            { "name": "ACAB", "text": "Look down to tidy the floor. Look at the side wall to Spray ACAB, letter by letter, or Scrub it off. Once tidy, you can make a mess again." },
+            { "name": "Take a seat", "text": "Sit on the bench and stop moving. After ten seconds the light goes down, your eyes close, and you hear speakers 2, 3 and 4 together. Turn your head to wake up." }
+          ] },
+          { "name": "Nine stickers", "text": ["Look right at one and Peel it. The series appears at the top left for a moment."], "marks": [
+            { "mark": "kiosk", "text": "Kiosk Radio: on the hand dryer, next to the tag in ACAB, on the second urinal on the right." },
+            { "mark": "suso", "text": "Susobrino: on the fourth urinal on the left, on the bench, on a door that never opens." },
+            { "mark": "star", "text": "Star: at the bottom of the big mirror, on the first urinal on the left, on the wall in USE ME." }
+          ] },
+          { "name": "Good to know", "text": ["You have five minutes. Each line costs 10 seconds and blurs your sight: drink water at the fountain. Posters, flyers and notes only need a closer look.", "What you carry shows under the timer: pendrive, key, condoms, tampon.", "One room is missing from this guide. It stays a secret.", "Everything resets when you leave."] }
+        ]
+      }
+    },
     "leave": "Leave",
     "exit": { "text": "You sure you want to leave?", "yes": "Leave", "no": "Stay", "again": "Restart" },
     "hint": "Arrows or WASD to walk, mouse to look, click to touch",
