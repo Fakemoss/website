@@ -45,6 +45,8 @@ export const SPEAKERS = [
 const ZONE = { x: 0, z: 4.3, w: 3.75, l: 3.6 };
 /** Les pistes 2, 3 et 4 ne descendent jamais sous cette part : elles restent toujours superposées. */
 const ALWAYS = 0.2;
+/** Le coin de l'enceinte 4 (la cabine à la cigarette) : sa piste est très basse par moments, alors les autres y restent plus présentes. Le moins qu'on y entend des pistes 1, 2 et 3 ; jusqu'à `near` mètres d'elle, puis cela s'efface jusqu'à `far`. */
+const CORNER = { least: [0.15, 0.65, 0.65, 0], near: 3, far: 5.5 };
 
 /** Piste 1 : dense, elle ne monte que tout près de son enceinte et s'éteint au bord de sa zone. */
 const first = (x: number, z: number) => {
@@ -64,7 +66,8 @@ export const levels = (x: number, z: number) => {
   const trio = near.map((n) => ALWAYS + (1 - ALWAYS) * (n / sum)), full = Math.hypot(...trio);
   const all = [one, ...trio.map((v) => (v / full) * (1 - 0.45 * away) * (1 - 0.7 * one))];
   const loud = Math.max(1, Math.hypot(...all));
-  return all.map((v) => v / loud);
+  const u = Math.max(0, Math.min(1, (CORNER.far - far[2]) / (CORNER.far - CORNER.near))), corner = u * u * (3 - 2 * u);
+  return all.map((v, i) => Math.max(v / loud, CORNER.least[i] * corner));
 };
 
 /** L'étoile violette, dans un carré de 100 ; le bord blanc fait 6. */
