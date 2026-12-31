@@ -1,4 +1,4 @@
-// La clé USB oubliée, sur un porte-clés en peluche : pendue à un crochet derrière une porte, « Take ». On la branche à l'une des quatre enceintes (« Plug in », « Unplug ») ; room.ts joue alors `room.drive`.
+// La clé USB oubliée, sur un porte-clés en peluche : pendue à un crochet derrière une porte, « Take ». Elle ne se branche qu'à l'enceinte 1 (« Plug in ») : `room.drive` y remplace la piste 1 jusqu'à la fin (room.ts).
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, Quaternion, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
 import type { Door } from './room-build';
 import type { Body, Noise, Spot } from './room-tasks';
@@ -10,7 +10,7 @@ const soft = (u: number) => { const k = Math.min(1, Math.max(0, u)); return k * 
 
 /** Comme la caisse des enceintes (room-build.ts) : penchée de `LEAN`. La prise est en haut de la façade, l'anneau à `STEM` d'elle. */
 const LEAN = 0.42, PORT: V = [0.09, 0.17, 0.16], STEM = 0.092, BIG = 1.22;
-/** Le geste vers l'enceinte : la main monte, puis pousse. Et le retour à la poche. */
+/** Le geste vers l'enceinte : la main monte, puis pousse. `STOW` : de la porte à la poche. */
 const REACH = 0.55, CLICK = 0.75, STOW = 0.5;
 /** Il faut lever un peu les yeux pour brancher. */
 const UP = 0.12;
@@ -98,27 +98,26 @@ export const buildDrive = ({ group, light, door }: Kit) => {
   const hung = () => { const a = (door.open * Math.PI) / 2, s = Math.sin(a), k = Math.cos(a); return { x: door.x + door.out * s * hx, z: door.z + door.along * k * hx, nx: -door.out * k, nz: door.along * s }; };
   const glow = ([0, 1] as const).map((open) => { const was = door.open; door.open = open; const { x, z, nx, nz } = hung(); door.open = was; return light([x + nx * 0.06, hy - 0.12, z + nz * 0.06], [nx, 0, nz]); });
 
-  // --- Les prises des enceintes ---
-  const ports = SPEAKERS.map(({ x, y, z }) => {
+  // --- La prise, sur l'enceinte 1 ---
+  const port = (({ x, y, z }) => {
     const aim = Math.atan2(4.2 - x, (z < 6 ? 6 : 4) - z), m = new Matrix4().makeTranslation(x, y + 0.02, z).multiply(new Matrix4().makeRotationY(aim)).multiply(new Matrix4().makeRotationX(LEAN));
     const at = new Vector3(...PORT).applyMatrix4(m), out = new Vector3(0, 0, 1).transformDirection(m), l = light([at.x + out.x * 0.1, at.y - 0.1, at.z + out.z * 0.1], [Math.sin(aim), 0, Math.cos(aim)]);
     const slot = new Mesh(new PlaneGeometry(0.024, 0.013), new MeshBasicMaterial({ color: '#9aa1a5', side: DoubleSide })), hole = new Mesh(new PlaneGeometry(0.017, 0.007), new MeshBasicMaterial({ color: '#07090a', side: DoubleSide })), call = spark(0.09);
     for (const [o, k] of [[slot, 0.003], [hole, 0.005], [call, 0.012]] as const) { o.position.copy(at).addScaledVector(out, k); if (o !== call) { o.rotation.order = 'YXZ'; o.rotation.set(LEAN, aim, 0); } group.add(o); }
     return { x, z, aim, at, out, l, call };
-  });
+  })(SPEAKERS[0]);
 
-  let where: 'door' | 'pocket' | number = 'door', u = -1, from = new Vector3(), way = 0, turned = 0, sway = 0, drift = 0, side = 0, slip = 0, was = door.open, spin = 0, time = 0;
+  let where: 'door' | 'pocket' | 'speaker' = 'door', u = -1, from = new Vector3(), turned = 0, sway = 0, drift = 0, side = 0, slip = 0, was = door.open, spin = 0, time = 0;
   const HANG = 0.05, INTO = Math.PI / 2 + LEAN;
   const pose = (k: number) => { stick.rotation.set(INTO * k, 0, -0.62 * (1 - k)); stick.position.set(0, -0.012 * k, 0); plush.rotation.set(sway, 0, HANG * (1 - k) + side); };
   const self = {
     noise: (() => {}) as (what: Noise, loud?: number, side?: number) => void,
     /** Prise : room.ts charge le son. `start` : dans le geste du visiteur, l'iPhone ne l'accepte qu'à ce moment ; `plugged` : elle est entrée, le son commence. */
-    ready: () => {}, start: () => {}, plugged: () => {}, pulled: () => {},
+    ready: () => {}, start: () => {}, plugged: () => {},
     /** Le son joue en ce moment (room.ts le dit) : la petite lumière clignote. */
     sounding: false,
-    get at() { return typeof where === 'number' && u < 0 ? where : -1; },
     get carried() { return where === 'pocket' && u < 0; },
-    get state() { return { where, u, sway, side, shown: bunch.visible, at: self.at, hook: hung() }; },
+    get state() { return { where, u, sway, side, shown: bunch.visible, hook: hung() }; },
     spots: (me: Body): Spot[] => {
       if (u >= 0) return [];
       if (where === 'door') {
@@ -126,20 +125,19 @@ export const buildDrive = ({ group, light, door }: Kit) => {
         if (dx * nx + dz * nz > -0.08 || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > Math.max(0.2, Math.atan2(0.14, far)) || me.tilt < -0.55) return []; // à côté, c'est la porte
         return [{ word: 'take', x, z, act: () => { group.attach(bunch); from.copy(bunch.position); turned = bunch.rotation.y; where = 'pocket'; u = 0; self.noise('clink', 0.9); self.noise('tap', 0.35); self.ready(); } }];
       }
-      if (me.tilt < UP) return [];
-      if (where === 'pocket') return ports.map((p, i) => ({ word: 'plug' as const, x: p.x, z: p.z, act: () => { where = i; u = 0; way = 0; from.set(me.x + Math.sin(me.turn) * 0.2, 1.2, me.z + Math.cos(me.turn) * 0.2); group.add(bunch); bunch.visible = true; tint(p.l); sway = side = drift = slip = 0; self.start(); } }));
-      const p = ports[where]; return [{ word: 'unplug', x: p.x, z: p.z, act: () => { from.copy(bunch.position); turned = p.aim; where = 'pocket'; u = 0; way = 1; self.noise('tap', 0.6); self.noise('clink', 0.6); self.pulled(); } }];
+      if (where !== 'pocket' || me.tilt < UP) return [];
+      return [{ word: 'plug', x: port.x, z: port.z, act: () => { where = 'speaker'; u = 0; from.set(me.x + Math.sin(me.turn) * 0.2, 1.2, me.z + Math.cos(me.turn) * 0.2); bunch.visible = true; tint(port.l); sway = side = drift = slip = 0; self.start(); } }];
     },
     live: (dt: number, me: Body, eye: number, calm: boolean) => {
       time += dt; const h = Math.min(dt, 0.05);
       if (u >= 0) {
         const last = u; u += calm ? dt * 4 : dt;
-        if (where === 'pocket') { // de la porte ou de l'enceinte à la poche
+        if (where === 'pocket') { // de la porte à la poche
           const k = soft(u / STOW), to = { x: me.x + Math.sin(me.turn) * 0.2, y: eye - 0.42, z: me.z + Math.cos(me.turn) * 0.2 };
-          bunch.position.set(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k + Math.sin(Math.PI * k) * 0.05, from.z + (to.z - from.z) * k); bunch.rotation.set(0, turned, 0); pose(way * (1 - soft(u / 0.2)));
+          bunch.position.set(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k + Math.sin(Math.PI * k) * 0.05, from.z + (to.z - from.z) * k); bunch.rotation.set(0, turned, 0); pose(0);
           if (u >= STOW) { u = -1; bunch.visible = false; }
-        } else if (typeof where === 'number') { // elle monte devant la prise, puis entre
-          const p = ports[where], k = soft(u / REACH), gap = STEM + 0.05 * (1 - soft((u - REACH) / (CLICK - REACH)));
+        } else if (where === 'speaker') { // elle monte devant la prise, puis entre
+          const p = port, k = soft(u / REACH), gap = STEM + 0.05 * (1 - soft((u - REACH) / (CLICK - REACH)));
           const x = p.at.x + p.out.x * gap, y = p.at.y + p.out.y * gap + 0.012, z = p.at.z + p.out.z * gap;
           bunch.position.set(from.x + (x - from.x) * k, from.y + (y - from.y) * k, from.z + (z - from.z) * k); bunch.rotation.set(0, p.aim, 0); pose(k);
           if (last < CLICK && u >= CLICK) { u = -1; self.noise('tap', 0.9); self.noise('clink', 0.4); if (!calm) { drift = -1.5; slip = 1.3; } self.plugged(); }
@@ -155,8 +153,8 @@ export const buildDrive = ({ group, light, door }: Kit) => {
         if (where === 'door' && sway > 0) { sway = 0; if (drift > 0.5) self.noise('tap', Math.min(0.25, drift * 0.08)); drift *= -0.3; } // elle retombe contre la porte
         pose(where === 'door' ? 0 : 1); if (where === 'door') { stick.rotation.x = sway * 1.15; stick.rotation.z += side * 1.4; }
       }
-      led.material.opacity = self.at >= 0 && self.sounding ? (calm ? 0.7 : 0.25 + 0.65 * soft(0.5 + 0.9 * Math.sin(time * 5))) : 0;
-      ports.forEach((p) => { p.call.material.opacity += ((self.carried ? (calm ? 0.45 : 0.2 + 0.5 * soft(0.5 + 0.8 * Math.sin(time * 2.6))) : 0) - p.call.material.opacity) * Math.min(1, dt * 5); }); // en poche : les prises appellent, à peine
+      led.material.opacity = where === 'speaker' && u < 0 && self.sounding ? (calm ? 0.7 : 0.25 + 0.65 * soft(0.5 + 0.9 * Math.sin(time * 5))) : 0;
+      port.call.material.opacity += ((self.carried ? (calm ? 0.45 : 0.2 + 0.5 * soft(0.5 + 0.8 * Math.sin(time * 2.6))) : 0) - port.call.material.opacity) * Math.min(1, dt * 5); // en poche : la prise appelle, à peine
     }
   };
   pose(0);

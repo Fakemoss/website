@@ -33,14 +33,14 @@ const PACE = 1.55; // mètres par seconde
 const BODY = 0.24; // rayon du corps
 const REACH = 1.35; // à cette distance, on peut toucher une porte
 const SWING = 0.9; // secondes pour ouvrir ou fermer
-const MEMORY = 0.6; // volume du morceau de la clé USB, tout contre l'enceinte
+const MEMORY = 0.25; // le morceau de la clé USB, bien plus dense que la piste 1 : un peu au-dessus de sa force moyenne
 const THIRST = 10; // secondes de vue trouble avant de penser à boire
 const DAZE = 30; // secondes de vue trouble, une fois le téléphone reposé
 const FADE = 10; // dernières secondes : néons et son baissent
 const LINE = 10; // secondes qu'une ligne prend sur la visite ; un verre d'eau les rend
 const HAZE = [0, 0.8, 1.05, 1.3]; // une, deux, trois lignes : la vue se trouble un peu plus, jamais au-delà
 /** Ce qui passe d'une visite à la suivante quand on recommence : le son déjà autorisé par le visiteur, pour l'iPhone. */
-interface Kept { sound: AudioContext; mix: { fade: GainNode; music: AudioNode; rest: AudioNode }; voices: { audio: HTMLAudioElement; gain: GainNode; side: StereoPannerNode }[]; rush?: AudioBuffer; barking?: AudioBuffer; chant?: AudioBuffer }
+interface Kept { sound: AudioContext; mix: { fade: GainNode; music: AudioNode; rest: AudioNode }; voices: { audio: HTMLAudioElement; own: GainNode; gain: GainNode; side: StereoPannerNode }[]; rush?: AudioBuffer; barking?: AudioBuffer; chant?: AudioBuffer }
 /** Les mégots tombés, d'une visite à l'autre. Partir pour de bon les efface. */
 let ash: Ash[] = [];
 
@@ -92,7 +92,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     sound = kept?.sound ?? new AudioContext(); master = sound.createGain(); music = sound.createGain();
     if (kept) { // on recommence : les mêmes pistes, depuis le début
       ({ mix, rush, barking, chant } = kept); master.connect(mix.rest); music.connect(mix.music); mix.fade.gain.cancelScheduledValues(0); mix.fade.gain.setTargetAtTime(1, sound.currentTime, 0.7);
-      kept.voices.forEach((v, i) => { v.side.connect(music!); v.gain.gain.cancelScheduledValues(0); v.gain.gain.value = 0; v.audio.currentTime = 0; voices[i] = v; });
+      kept.voices.forEach((v, i) => { v.own.gain.cancelScheduledValues(0); v.own.gain.value = 1; v.side.connect(music!); v.gain.gain.cancelScheduledValues(0); v.gain.gain.value = 0; v.audio.currentTime = 0; voices[i] = v; });
       void sound.resume(); return sing();
     }
     // quatre pistes fortes au même moment ne doivent pas saturer ; le dernier volume annule celui que le limiteur ajoute
@@ -104,10 +104,10 @@ function enter(root: HTMLElement, kept?: Kept) {
     fade.gain.setTargetAtTime(1, sound.currentTime, 0.7);
     config.tracks.forEach((src, i) => {
       if (!src) return;
-      const audio = Object.assign(new Audio(src), { loop: true, preload: 'auto' }), gain = sound!.createGain(), side = sound!.createStereoPanner();
+      const audio = Object.assign(new Audio(src), { loop: true, preload: 'auto' }), own = sound!.createGain(), gain = sound!.createGain(), side = sound!.createStereoPanner();
       gain.gain.value = 0;
-      sound!.createMediaElementSource(audio).connect(gain).connect(side).connect(music!);
-      voices[i] = { audio, gain, side };
+      sound!.createMediaElementSource(audio).connect(own).connect(gain).connect(side).connect(music!);
+      voices[i] = { audio, own, gain, side };
       void audio.play().catch(() => {});
     });
     void sound.resume();
@@ -325,7 +325,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive); ({ drive, torn, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: load, start: () => { load(); if (!memory) return; memory.on = false; memory.gain.gain.value = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (memory) { memory.audio.currentTime = 0; memory.on = true; } }, pulled: () => { if (memory) memory.on = false; } }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive); ({ drive, torn, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: load, start: () => { load(); if (!memory) return; if (memory.audio.readyState) memory.audio.currentTime = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (!memory) return; if (memory.audio.readyState) memory.audio.currentTime = 0; memory.on = true; } }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
     if (favour) Object.assign(favour, { noise, read, knock: (door: Door, hits: [number, number][]) => knock(door, hits, true), has: () => !!stock?.pocket.tampon, spend: () => { stock!.pocket.tampon--; } }); favour?.litter(ash);
     if (stock) stock.noise = noise;
     if (club) Object.assign(club, { noise, knock: (at: { x: number; mid: number }, hits: [number, number][], near: boolean) => knock(at, hits, near, true) });
@@ -584,7 +584,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const sing = () => {
     const play = (audio: HTMLAudioElement) => void audio.play().catch(() => addEventListener('pointerup', sing, { once: true, signal }));
     for (const { audio } of voices.filter(Boolean)) if (document.hidden || away || over) audio.pause(); else play(audio);
-    if (memory && (document.hidden || over)) memory.audio.pause();
+    if (memory?.on) { if (document.hidden || away || over) memory.audio.pause(); else play(memory.audio); }
     if (trailer && away) { if (document.hidden || over) trailer.audio.pause(); else play(trailer.audio); }
   };
   // --- La garde : les quatre pistes passent avant tout le reste. Une piste en pause, bloquée ou figée repart, calée sur les autres. ---
@@ -599,6 +599,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     }
     if (passing) return;
     if (away) { if (trailer?.audio.paused && !trailer.audio.ended) void trailer.audio.play().catch(() => {}); return; }
+    if (memory?.on) { if (memory.audio.error) { memory.audio.load(); } if (memory.audio.paused) void memory.audio.play().catch(() => {}); }
     const guide = voices.find((v, i) => v && !v.audio.paused && !watch[i].stuck && watch[i].at >= 0)?.audio;
     voices.forEach(({ audio }, i) => {
       const w = watch[i], quiet = audio.paused || audio.ended, was = w.stuck;
@@ -614,24 +615,22 @@ function enter(root: HTMLElement, kept?: Kept) {
       } else if (quiet) { join(); void audio.play().catch(() => {}); }
     });
   };
-  // --- La clé USB (room-drive.ts) : son morceau sort de l'enceinte où elle est branchée, sous les quatre pistes, sans passer par leur chemin ni par celui des bruits. ---
-  let memory: { audio: HTMLAudioElement; gain: GainNode; side: StereoPannerNode; on: boolean; still: number } | undefined;
+  // --- La clé USB (room-drive.ts) : son morceau prend la place de la piste 1, dans le volume et le côté de l'enceinte 1. La piste 1 continue sans bruit ; elle revient si le morceau ne vient pas. ---
+  let memory: { audio: HTMLAudioElement; gain: GainNode; on: boolean; mute: number } | undefined;
   const load = () => {
-    if (memory || !sound || !mix || !config.drive) return;
-    const audio = Object.assign(new Audio(config.drive), { preload: 'auto' }), gain = new GainNode(sound, { gain: 0 }), side = sound.createStereoPanner();
-    sound.createMediaElementSource(audio).connect(gain).connect(side).connect(mix.rest); memory = { audio, gain, side, on: false, still: 0 };
+    if (memory || !sound || !config.drive || !voices[0]) return;
+    const audio = Object.assign(new Audio(config.drive), { preload: 'auto' }), gain = new GainNode(sound, { gain: 0 });
+    audio.addEventListener('ended', () => { audio.currentTime = 0; if (!over && !away && !document.hidden) void audio.play().catch(() => {}); }, { signal }); // trop court : il reprend
+    sound.createMediaElementSource(audio).connect(gain).connect(voices[0].gain); memory = { audio, gain, on: false, mute: 9 };
   };
-  /** Doux, plus fort tout près. Il s'arrête pendant la vidéo du téléphone, le plateau, la fin et l'autre pièce, puis reprend où il en était. */
   const whisper = (dt: number) => {
-    if (!memory || !drive) return;
-    const { audio, gain, side, on } = memory, at = drive.at, heard = on && at >= 0 && !document.hidden && !audio.ended && !away && !passing && !hand?.loud && !butler?.busy && !finale?.busy && !finale?.over; drive.sounding = heard;
-    if (on && at >= 0) { const [dx, dz] = [SPEAKERS[at].x - me.x, SPEAKERS[at].z - me.z], far = Math.hypot(dx, dz); gain.gain.setTargetAtTime(heard ? MEMORY / (1 + far * far * 0.35) : 0, sound!.currentTime, 0.15); side.pan.setTargetAtTime(Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.75, sound!.currentTime, 0.1); }
-    else gain.gain.setTargetAtTime(0, sound!.currentTime, 0.04);
-    memory.still = heard || drive.state.u >= 0 ? 0 : memory.still + dt;
-    if (heard && audio.paused) void audio.play().catch(() => {}); else if (memory.still > 0.7 && !audio.paused) audio.pause();
+    if (!memory?.on || !sound || !drive) return;
+    const { audio, gain } = memory, ready = !audio.paused && !audio.seeking && audio.readyState > 2, now = sound.currentTime; if (away || passing) return;
+    memory.mute = ready ? 0 : memory.mute + dt; drive.sounding = ready;
+    gain.gain.setTargetAtTime(ready && !(audio.duration - audio.currentTime < 1.6) ? MEMORY : 0, now, 0.35); voices[0].own.gain.setTargetAtTime(memory.mute < 3 ? 0 : 1, now, 0.35);
   };
   const keeper = setInterval(() => revive(), 700);
-  for (const name of ['pointerup', 'keydown'] as const) addEventListener(name, () => { if (sound && (sound.state !== 'running' || voices.some((v) => v?.audio.paused))) revive(true); }, { signal });
+  for (const name of ['pointerup', 'keydown'] as const) addEventListener(name, () => { if (sound && (sound.state !== 'running' || voices.some((v) => v?.audio.paused) || (memory?.on && memory.audio.paused && !away))) revive(true); }, { signal });
   const pass = () => {
     passing = true; black.style.transitionDuration = '450ms'; black.classList.add('on');
     if (away) trailer?.gain.gain.setTargetAtTime(0, sound!.currentTime, 0.15);
@@ -836,7 +835,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   void ready.then(() => { if (signal.aborted) return; if (kept) { begin(); draw(); requestAnimationFrame(() => { void black.offsetWidth; black.style.transitionDuration = '900ms'; black.classList.remove('on'); }); return; } yes.disabled = false; yes.focus({ preventScroll: true }); pick(choices, yes); draw(); }).catch(() => { if (signal.aborted) return; gate.querySelector('[data-text]')!.textContent = config.error; yes.hidden = true; }); // l'image n'est pas venue : on le dit, plutôt que de charger sans fin
 
   signal.addEventListener('abort', () => {
-    cancelAnimationFrame(frame); clearInterval(guard); clearInterval(keeper);
+    memory?.gain.disconnect(); cancelAnimationFrame(frame); clearInterval(guard); clearInterval(keeper);
     document.exitPointerLock?.();
     for (const { audio } of [...(handed ? [] : voices.filter(Boolean)), ...(trailer ? [trailer] : []), ...(memory ? [memory] : [])]) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
     hand?.close();

@@ -618,7 +618,7 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
   const papers = mess && seat && buildPapers({ stall: seat, group, light, poster: texture('poster'), mess, shut: doors.find((d) => d.ajar && d.x > BLOCK.right + 1) });
   const stock = buildDispensers(group, light); moves.push((_, dt, me, calm) => stock.live(dt, me, calm));
   const club = buildClub(group, light, glasses, texture('beer')), balloon = buildBalloon(group);
-  const step = (ROW.to - ROW.from) / ROW.cabins, bare = drives && ROW.plain >= 0 ? doors.find((d) => d.leaf && d.turn && Math.abs(d.x - ROW.left) < 0.1 && Math.abs(d.mid - ROW.from - step * (ROW.plain + 0.5)) < 0.1) : undefined, drive = bare && buildDrive({ group, light, door: bare });
+  const under = drives ? doors.find((d) => d.leaf && d.turn && Math.abs(d.x - BLOCK.right) < 0.1 && d.z0 < BLOCK.from + 0.1) : undefined, drive = under && buildDrive({ group, light, door: under }); // la porte des toilettes sous l'enceinte 2
   // Le chien l'a traversé : le rideau reste déchiré jusqu'à la fin de la visite.
   const { torn } = buildTorn(light); torn.visible = false; group.add(torn);
   return { group, torn, stock, club, balloon, drive, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
