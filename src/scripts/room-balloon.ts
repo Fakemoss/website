@@ -45,7 +45,7 @@ export const buildBalloon = (group: Group) => {
     const n = flip(normal.clone()), p = flip(point.clone());
     burst = 0; for (const s of spray) { s.m.visible = true; s.m.position.copy(p).addScaledVector(n, 0.03); s.m.scale.setScalar(0.5 + some() * 1.1); s.v.set(some() - 0.5, some() * 0.8 - 0.15, some() - 0.5).multiplyScalar(3.1).addScaledVector(n, 0.5 + 1.5 * some()); }
     const scrap = new Mesh(new TorusGeometry(0.022, 0.0045, 5, 12).rotateX(Math.PI / 2), latex); scrap.position.copy(p).addScaledVector(n, 0.1); scrap.rotation.y = some() * 6; group.add(scrap); scraps.push({ m: scrap, from: scrap.position.y, t: 0 });
-    if (!on || !group.parent) return;
+    if (self.struck(p) || !on || !group.parent) return;
     // la tache se pose sur une surface plane : la plus grande qui tienne ici
     const wall = Math.abs(normal.y) < 0.7, top = wall ? new Vector3(0, 1, 0).addScaledVector(normal, -normal.y).normalize() : new Vector3(1, 0, 0).addScaledVector(normal, -normal.x).normalize(), side = top.clone().cross(normal), back = normal.clone().negate();
     const size = [0.27, 0.19, 0.11].find((r) => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => { const hit = cast(point.clone().addScaledVector(side, a * r).addScaledVector(top, b * r).addScaledVector(normal, 0.1), back, 0.2); return hit && Math.abs(hit.distance - 0.1) < 0.02 && hit.object === on; }));
@@ -64,6 +64,8 @@ export const buildBalloon = (group: Group) => {
     noise: (() => () => {}) as (what: Noise, loud?: number, side?: number) => () => void,
     /** Combien on en a en poche, et en prendre un. */
     left: (() => 0) as () => number, spend: () => {},
+    /** Le majordome : l'a-t-on atteint en vol ; et quand ça éclate sur lui, il réagit (room-butler.ts). */
+    touches: (() => false) as (p: Vector3) => boolean, struck: (() => false) as (p: Vector3) => boolean,
     get still() { return step === 'fill'; }, get held() { return step === 'hand'; }, get step() { return step; },
     get state() { return { step, marks: marks.length, at: [spot.x, spot.y, spot.z].map((v) => +v.toFixed(2)) }; },
     /** La fin commence : il disparaît des mains. */
@@ -94,8 +96,8 @@ export const buildBalloon = (group: Group) => {
       } else if (step === 'fly') {
         const go = Math.min(dt, 0.05), next = away.copy(spot).addScaledVector(speed, go).setY(spot.y + speed.y * go - 4.9 * go * go), way = flip(next.clone()).sub(flip(spot.clone())), far = way.length(); speed.y -= 9.8 * go; way.normalize();
         const hit = cast(flip(spot.clone()), way, far + 0.05);
-        if (hit || next.y < 0.03 || t > 3) {
-          const normal = hit?.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new Vector3(0, 1, 0); if (normal.dot(way) > 0) normal.negate();
+        const him = !hit && self.touches(next); if (hit || him || next.y < 0.03 || t > 3) {
+          const normal = hit?.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : him ? way.clone().negate() : new Vector3(0, 1, 0); if (normal.dot(way) > 0) normal.negate();
           step = 'none'; whole.visible = false; const p = hit ? hit.point : flip(next.clone()), side = Math.sin(Math.atan2(p.x - me.x, -p.z - me.z) - me.turn) * 0.7; self.noise('splash', 1 / (1 + Math.hypot(p.x - me.x, -p.z - me.z) * 0.22), side); splash(p, normal, hit?.object); targets = [];
         } else { spot.copy(next); whole.position.copy(spot); whole.rotation.set(t * 7, me.turn, t * 3); const w = Math.sin(t * 26) * 0.16; whole.scale.set(0.054 * (1 + w), 0.044 * (1 - w), 0.054 * (1 + w)); }
       }

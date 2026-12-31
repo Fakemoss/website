@@ -38,7 +38,7 @@ export const buildBench = () => {
     spots: (me: Body): Spot[] => {
       if (glide) return [];
       if (on) return awake > 0 ? [{ word: 'up', x: me.x + Math.sin(me.turn) * 0.5, z: me.z + Math.cos(me.turn) * 0.5, act: () => rise(me) }] : [];
-      return me.x < 1.5 && me.z < 1.7 ? [{ word: 'sit', x: 0.36, z: 0.72, act: () => { on = true; quiet = dim = count = 0; awake = 4; wait = NOD; go(me, SEAT, LOW, DOWN); } }] : [];
+      return me.x < 1.5 && me.z < 1.95 ? [{ word: 'sit', x: 0.36, z: Math.max(0.66, Math.min(1.6, me.z)), act: () => { on = true; quiet = dim = count = 0; awake = 4; wait = NOD; go(me, SEAT, LOW, DOWN); } }] : [];
     },
     /** `stir` : on a bougé ou tourné la tête ; `walking` : on veut partir. */
     live: (dt: number, me: Body, stir: boolean, walking: boolean, calm: boolean) => {
