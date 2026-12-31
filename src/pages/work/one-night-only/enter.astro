@@ -28,7 +28,7 @@ const items = [
 ];
 ---
 <Base title="One Night Only" noindex bare>
-  <div class="rest room" data-room={JSON.stringify({ flyer: !!flyer, tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, words: room.words, hints: { smoke: room.smoking, key: room.key, water: room.thirst, taste: room.taste }, peels: room.peels, phone: clip && { video: clip, next, words: room.phone }, error: room.error })}>
+  <div class="rest room" data-room={JSON.stringify({ flyer: !!flyer, tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, words: room.words, hints: { smoke: room.smoking, key: room.key, water: room.thirst, taste: room.taste, share: room.share }, peels: room.peels, phone: clip && { video: clip, next, words: room.phone }, error: room.error })}>
     <h1 class="sr">One Night Only</h1>
     <canvas role="img" aria-label={room.alt}></canvas>
     <section class="room-reader" data-reader role="dialog" hidden>

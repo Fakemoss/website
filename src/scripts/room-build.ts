@@ -10,6 +10,7 @@ import { buildTraces } from './room-traces';
 import { type Butler, buildButler } from './room-butler';
 import { buildPapers } from './room-papers';
 import { type Laser, PORTRAIT, buildLaser } from './room-laser';
+import { buildDispensers } from './room-dispenser';
 import { buildTorn } from './room-dog';
 import { AISLE, BASIN, BLOCK, CLUB, COLD, CURTAIN, EYE, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
 
@@ -621,7 +622,8 @@ export function buildRoom(image: HTMLImageElement) {
   const shut: Wall = { x0: 0, x1: AISLE.right, z0: AISLE.to - 0.01, z1: AISLE.to + 0.1 }, butler: Butler | undefined = laser && buildButler({ group, light, line: texture('line'), door: laser.gateway }); if (laser) { walls.push(shut); laser.opened = () => { walls.splice(walls.indexOf(shut), 1); }; }
   const finale = tasks && buildFinale({ neons, doors });
   const papers = mess && seat && buildPapers({ stall: seat, group, light, poster: texture('poster'), mess, shut: doors.find((d) => d.ajar && d.x > BLOCK.right + 1) });
+  const stock = buildDispensers(group, light); moves.push((_, dt, me, calm) => stock.live(dt, me, calm));
   // Le chien l'a traversé : le rideau reste déchiré jusqu'à la fin de la visite.
   const { torn } = buildTorn(light); torn.visible = false; group.add(torn);
-  return { group, torn, walls, doors, papers, finale, laser, butler, visit: call, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  return { group, torn, stock, walls, doors, papers, finale, laser, butler, visit: call, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }
