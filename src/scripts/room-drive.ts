@@ -107,7 +107,7 @@ export const buildDrive = ({ group, light, door }: Kit) => {
     return { x, z, aim, at, out, l, call };
   })(SPEAKERS[0]);
 
-  let where: 'door' | 'pocket' | 'speaker' = 'door', u = -1, from = new Vector3(), turned = 0, sway = 0, drift = 0, side = 0, slip = 0, was = door.open, spin = 0, time = 0;
+  let where: 'door' | 'floor' | 'pocket' | 'speaker' = 'door', u = -1, from = new Vector3(), turned = 0, sway = 0, drift = 0, side = 0, slip = 0, was = door.open, spin = 0, time = 0, fall = 0; const lying = { x: door.x - door.out * 0.12, z: door.mid + 0.1 };
   const HANG = 0.05, INTO = Math.PI / 2 + LEAN;
   const pose = (k: number) => { stick.rotation.set(INTO * k, 0, -0.62 * (1 - k)); stick.position.set(0, -0.012 * k, 0); plush.rotation.set(sway, 0, HANG * (1 - k) + side); };
   const self = {
@@ -125,11 +125,16 @@ export const buildDrive = ({ group, light, door }: Kit) => {
         if (dx * nx + dz * nz > -0.08 || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > Math.max(0.2, Math.atan2(0.14, far)) || me.tilt < -0.55) return []; // à côté, c'est la porte
         return [{ word: 'take', x, z, act: () => { group.attach(bunch); from.copy(bunch.position); turned = bunch.rotation.y; where = 'pocket'; u = 0; self.noise('clink', 0.9); self.noise('tap', 0.35); self.ready(); } }];
       }
+      if (where === 'floor') return [{ word: 'take', x: lying.x, z: lying.z, act: () => { from.copy(bunch.position); turned = bunch.rotation.y; where = 'pocket'; u = 0; self.noise('clink', 0.9); self.ready(); } }];
       if (where !== 'pocket' || me.tilt < UP) return [];
       return [{ word: 'plug', x: port.x, z: port.z, act: () => { where = 'speaker'; u = 0; from.set(me.x + Math.sin(me.turn) * 0.2, 1.2, me.z + Math.cos(me.turn) * 0.2); bunch.visible = true; tint(port.l); sway = side = drift = slip = 0; self.start(); } }];
     },
     live: (dt: number, me: Body, eye: number, calm: boolean) => {
       time += dt; const h = Math.min(dt, 0.05);
+      if (where === 'door' && !door.turn && u < 0) { where = 'floor'; fall = 0; group.attach(bunch); from.copy(bunch.position); turned = bunch.rotation.y; sway = side = drift = slip = 0; } // MAXHETE a brûlé la porte : elle tombe par terre
+      if (where === 'floor' && fall < 1) {
+        fall = calm ? 1 : Math.min(1, fall + dt / 0.55); const k = fall * fall; bunch.position.set(from.x + (lying.x - from.x) * fall, from.y + (0.035 - from.y) * k, from.z + (lying.z - from.z) * fall); bunch.rotation.order = 'YXZ'; bunch.rotation.set((-Math.PI / 2) * k, turned + 0.7 * fall, 0); if (fall >= 1) { self.noise('clink', 0.8); self.noise('tap', 0.5); }
+      }
       if (u >= 0) {
         const last = u; u += calm ? dt * 4 : dt;
         if (where === 'pocket') { // de la porte à la poche
@@ -148,7 +153,7 @@ export const buildDrive = ({ group, light, door }: Kit) => {
         const v = (door.open - was) / Math.max(dt, 0.001), push = v - spin; was = door.open; spin = v; tint([0, 1, 2].map((i) => glow[0][i] + (glow[1][i] - glow[0][i]) * door.open) as V);
         if (!calm) { drift -= Math.min(2.2, Math.abs(push) * 1.1); slip += push * 0.55; }
       }
-      if (u < 0 && where !== 'pocket') {
+      if (u < 0 && where !== 'pocket' && where !== 'floor') {
         drift += (-95 * sway - 2.1 * drift) * h; sway += drift * h; slip += (-80 * side - 1.5 * slip) * h; side += slip * h; sway = Math.max(-0.7, sway); side = Math.max(-0.6, Math.min(0.6, side));
         if (where === 'door' && sway > 0) { sway = 0; if (drift > 0.5) self.noise('tap', Math.min(0.25, drift * 0.08)); drift *= -0.3; } // elle retombe contre la porte
         pose(where === 'door' ? 0 : 1); if (where === 'door') { stick.rotation.x = sway * 1.15; stick.rotation.z += side * 1.4; }

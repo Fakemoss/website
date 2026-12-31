@@ -154,14 +154,13 @@ export const buildMaxhete = (group: Group, doors: Door[]) => {
         // on s'est enfermé : son cierge contre la porte, et le bois brûle
         const shut = door && far(him, door) < 0.5 ? doors.find((d) => d.turn && !d.flat && !d.bolt && !d.taken && !d.hush && !d.slam && d.goal < 0.5 && d.open < 0.05 && Math.abs(d.x - door.x) < 0.9 && me.z > d.z0 - 0.1 && me.z < d.z1 + 0.1) : undefined;
         if (shut) { goal = undefined; opened += dt; } else opened = 0;
-        if (shut?.leaf?.children.length) { if (opened > 1.2) { shut.goal = 1; self.noise('creak', loud, pan); } } // quelque chose y pend : celle-là, il l'ouvre
-        else if (shut && opened > 1.3 && wet < 0) {
+        if (shut && opened > 1.3 && wet < 0) {
           if (pyre !== shut) { pyre = shut; heat = 0; self.noise('blaze', 0.7 * loud, pan); }
           const much = Math.min(1, (burnt.get(shut) ?? 0) + dt / BURNS); burnt.set(shut, much); heat = Math.min(1, heat + dt * 0.7);
           if (much >= 1) { shut.turn = undefined; shut.open = shut.goal = 1; shut.hush = true; shut.leaf!.visible = false; self.scorch(shut, 1, 0); pyre = undefined; heat = 0; self.noise('boom', 0.35, pan); self.noise('blaze', 0.8, pan); }
         } else heat = Math.max(0, heat - dt * 0.8);
         if (pyre) { self.scorch(pyre, burnt.get(pyre) ?? 0, heat); if (!heat && pyre !== shut) pyre = undefined; }
-        reach += ((shut && !shut.leaf?.children.length ? 1 : 0) - reach) * (1 - Math.exp(-dt * 1.6));
+        reach += ((shut ? 1 : 0) - reach) * (1 - Math.exp(-dt * 1.6));
         turn = goal ? Math.atan2(goal.x - him.x, goal.z - him.z) : seen || door ? Math.atan2(me.x - him.x, me.z - him.z) : him.turn;
       }
       const off = bend(turn - him.turn); him.turn += Math.sign(off) * Math.min(Math.abs(off), SPIN * Math.min(1, 0.25 + Math.abs(off)) * dt);
@@ -169,7 +168,8 @@ export const buildMaxhete = (group: Group, doors: Door[]) => {
       const phase = (gone / STEP) % 1, lurch = calm ? 1 : 0.42 + 1.05 * Math.max(0, Math.sin(phase * Math.PI * 2 - 0.4)) ** 0.8, pace = (state === 'out' ? 0.62 : near > 3.4 ? HURRY : PACE) * lurch * (1 - low * 0.92) * (wet >= 0 && wet < 2.4 ? 0 : 1);
       speed += ((goal ? pace * Math.max(0, Math.cos(off)) ** 2 : 0) - speed) * (1 - Math.exp(-dt * 7)); if (!goal && speed < 0.02) speed = 0;
       const was = { x: him.x, z: him.z }; if (goal) { const k = Math.min(1, (speed * dt) / Math.max(1e-3, far(him, goal))); him.x += (goal.x - him.x) * k; him.z += (goal.z - him.z) * k; }
-      if (state === 'follow') { if (near < 0.62) { const a = Math.atan2(him.x - me.x, him.z - me.z) + 0.5, k = Math.max(0.05, 0.62 - near) * Math.min(1, dt * 9); him.x += Math.sin(a) * k; him.z += Math.cos(a) * k; } self.fit(him, 0.18); }
+      if (state === 'follow') { if (near < 0.62) { const a = Math.atan2(him.x - me.x, him.z - me.z) + 0.5, k = Math.max(0.05, 0.62 - near) * Math.min(1, dt * 9); him.x += Math.sin(a) * k; him.z += Math.cos(a) * k; } self.fit(him, 0.18);
+        if (sill(him)) { Object.assign(him, was); const back = sill(him); if (back) Object.assign(him, back); } } // rien ne le pousse à travers une cloison
       const went = far(him, was); gone += went + (Math.abs(off) > 0.08 && !goal ? 0.3 * dt : 0); const go = Math.min(1, speed / 0.5);
       still = state === 'follow' && reach < 0.2 && speed < 0.05 && near < 2.2 && seen ? still + dt : 0; low += ((still > SQUAT ? 1 : 0) - low) * (1 - Math.exp(-dt * (still > SQUAT ? 1.6 : 2.6)));
       if (state === 'wait') low = Math.max(low, 0);
