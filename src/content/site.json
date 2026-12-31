@@ -506,8 +506,8 @@
           { "name": "The secret quest", "text": ["Three symbols at the top left show how far you are."], "spots": [
             { "name": "USE ME if you really need", "text": "The door slams behind you. Sit, Push three times, Wipe, Flush. Wait: someone comes out of the toilet, then the door opens again." },
             { "name": "Make use of this", "text": "Four digits on the wall: 1312. Keep them for the phone." },
-            { "name": "Blurred lines", "text": "Take the line, then Pick up, Unlock and type 1312. While the video plays, swipe up for another one." },
-            { "name": "Final stop", "text": "Open the door: someone from behind. Close it. “Not yet. Come back later”: come back once USE ME and Blurred lines are done, and blow out all the candles. Then hold on. The lights go out. You have summoned someone, and they stay with you until the end." }
+            { "name": "Blurred lines", "text": "Take the line, then Pick up, Unlock and type 1312. While a video plays, swipe up for the next one. After the third, one swipe too many and the phone falls into the toilet: Pick up to get it back." },
+            { "name": "Final stop", "text": "The door is half open: someone from behind. Close it. “Not yet. Come back later”: come back once USE ME and Blurred lines are done, and blow out all the candles. Then hold on. The lights go out. You have summoned someone, and they stay with you until the end." }
           ] },
           { "name": "The person behind the door", "spots": [
             { "name": "Free, take some", "text": "Two free dispensers. Take condoms, and one tampon. The first three of each go in your pocket, the rest falls on the floor." },

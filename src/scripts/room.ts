@@ -346,7 +346,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (balloon) Object.assign(balloon, { noise, left: () => stock?.pocket.condom ?? 0, spend: () => { stock!.pocket.condom--; }, touches: (p: { x: number; y: number; z: number }) => !!butler?.touches(p, 0.25) || !!maxhete?.touches(p, 0.3), struck: (p: { x: number; y: number; z: number }) => maxhete?.touches(p, 0.6) ? (maxhete.soak(), true) : !!butler?.touches(p, 0.5) && (butler!.soak(), true) });
     if (finale) Object.assign(finale, { noise, flush: everywhere, summon: () => maxhete?.stand(), release: () => { maxhete?.go(); left = Math.max(left, HELL); walls.push({ x0: 0.45, x1: 1.55, z0: AISLE.to - 0.62, z1: AISLE.to + 0.1 }); } }); // Lucifer garde la porte au portrait
     if (maxhete) Object.assign(maxhete, { noise, clear, fit: part, scorch: hell!.scorch, sow: hell!.sow });
-    if (tasks) Object.assign(tasks.hooks, { noise, full: () => club?.full ?? 0, relieve: () => club?.relieve(), flush: everywhere, dizzy: () => (level > 0 && daze > 1) || lost.length > 0, water, candles: () => altar?.lit === 0, phone: () => !!hand?.open }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; if (phone) phone.landed = () => noise('tap'); scene.add(room.group); });
+    if (tasks) Object.assign(tasks.hooks, { noise, full: () => club?.full ?? 0, relieve: () => club?.relieve(), flush: everywhere, dizzy: () => (level > 0 && daze > 1) || lost.length > 0, water, candles: () => altar?.lit === 0, phone: () => !!hand?.open }); if (altar) altar.noise = noise; if (drink) drink.noise = noise; if (phone) { phone.landed = () => noise('tap'); phone.plunged = () => { noise('plop', 2.2); noise('tap', 0.5); }; } scene.add(room.group); });
 
   // --- Marcher : clavier, souris, pad ---
   const keys = new Set<string>(), KEYS = { ahead: ['KeyW', 'ArrowUp'], behind: ['KeyS', 'ArrowDown'], west: ['KeyA'], east: ['KeyD'], turnWest: ['ArrowLeft'], turnEast: ['ArrowRight'] };
@@ -490,12 +490,14 @@ function enter(root: HTMLElement, kept?: Kept) {
   const water = () => { thirst = -1; const back = lost.pop() ?? 0; if (back) { left += back; tell(back); } if (owed) owed = false; else level = Math.max(0, level - 1); if (!level) daze = 0; };
   const pickUp = () => {
     if (!config.phone || !phone) return;
-    hand ??= buildPhone({ words: config.phone.words, video: config.phone.video, next: config.phone.next, last: config.phone.last, keys: $('keys'), calm, sound: () => sound, out: () => master, done: () => putDown() });
+    hand ??= buildPhone({ words: config.phone.words, video: config.phone.video, next: config.phone.next, last: config.phone.last, keys: $('keys'), calm, sound: () => sound, out: () => master, done: () => putDown(), slipped: () => letGo(true) });
     reading = phone.held = true; mobile.hidden = false; root.classList.add('reading');
     keys.clear(); push.id = gaze.id = -1; push.a = push.b = speed.ahead = speed.east = 0; place();
-    document.exitPointerLock?.(); hand.lift();
+    document.exitPointerLock?.(); hand.lift(!!phone.sunk);
   };
-  const putDown = () => { if (owed) { owed = false; blur(); thirst = 0; } hand!.drop(); phone!.held = false; mobile.hidden = true; shut(); if (matchMedia('(pointer: fine)').matches) lock(); };
+  /** On repose le téléphone sur l'étagère ; ou bien il échappe des mains et tombe dans la cuvette (room-build.ts), d'où l'on peut le reprendre. */
+  const letGo = (slip: boolean) => { if (!hand?.held) return; if (owed) { owed = false; blur(); thirst = 0; } hand.drop(slip); if (slip) phone!.sunk = true; phone!.held = false; mobile.hidden = true; shut(); if (matchMedia('(pointer: fine)').matches) lock(); };
+  const putDown = () => letGo(false);
   $('down').addEventListener('click', putDown, { signal });
   /** Avant de laisser partir, on demande : partir, rester, recommencer. À la porte du club (`atDoor`), on recule d'un pas pendant la question. */
   const ask = $('ask'), ways = [...ask.querySelectorAll('button')], stayer = ask.querySelector<HTMLButtonElement>('[data-stay]')!;
