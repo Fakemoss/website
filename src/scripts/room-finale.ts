@@ -93,7 +93,7 @@ export const buildFinale = ({ neons, doors }: Kit) => {
       self.dark = t < DARK[2][0] ? 1 - neons.reduce((sum, _, i) => sum + power(i), 0) / neons.length : t < 6.45 ? 1 : 0;
       self.gloom = t < 6.45 ? 0 : 1 - soft((t - BACK - 0.4) / (RISE - 0.8)); self.fire = Math.max(0, t - HUSH); self.burn = Math.max(0, Math.min(1, (t - BURN) / LONG)); self.wake = soft((t - EYES) / 0.7); self.hell = Math.max(0, Math.min(1, (t - BACK) / RISE));
       once('hush', HUSH, () => self.noise('flick', 1.6)); once('more', HUSH + 0.8, () => self.noise('flick', 1.2)); once('burst', BURN, () => { self.noise('blaze'); self.summon(); }); once('eyes', EYES, () => self.noise('whisper', 1.3));
-      once('hell', BACK, () => { self.noise('boom'); self.noise('blaze', 1.4); }); once('crumble', BACK + 1.5, () => self.noise('boom', 0.7)); once('end', END - 0.05, () => self.release());
+      once('hell', BACK, () => { self.noise('boom', 0.75); self.noise('blaze', 1.4); }); once('crumble', BACK + 1.5, () => self.noise('boom', 0.5)); once('end', END - 0.05, () => self.release());
     }
   };
   return self;

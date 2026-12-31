@@ -8,6 +8,7 @@ import { buildFavour } from './room-favour';
 import { buildSick, type Dregs } from './room-sick';
 import { buildBalloon } from './room-balloon';
 import { type Glass, buildClub } from './room-club';
+import { buildBlood } from './room-blood';
 import { buildFinale } from './room-finale';
 import { buildHell, infect } from './room-hell';
 import { buildTraces } from './room-traces';
@@ -622,6 +623,7 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
   const finale = tasks && buildFinale({ neons, doors });
   const papers = mess && seat && buildPapers({ stall: seat, group, light, poster: texture('poster'), mess, shut: doors.find((d) => d.ajar && d.x > BLOCK.right + 1) });
   const stock = buildDispensers(group, light); moves.push((_, dt, me, calm) => stock.live(dt, me, calm));
+  buildBlood(group);
   const club = buildClub(group, light, glasses, texture('beer')), balloon = buildBalloon(group), sick = buildSick(group, light, texture('beer'), dregs);
   const under = drives ? doors.find((d) => d.leaf && d.turn && Math.abs(d.x - BLOCK.right) < 0.1 && d.z0 < BLOCK.from + 0.1) : undefined, drive = under && buildDrive({ group, light, door: under }); // la porte des toilettes sous l'enceinte 2
   infect(group); const hell = buildHell(group, [...basins, ...stalls]);
