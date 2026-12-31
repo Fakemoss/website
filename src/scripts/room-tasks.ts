@@ -9,7 +9,7 @@ type V = [number, number, number];
 /** Une cabine : sa façade, son fond, vers où elle s'ouvre, son milieu et ses cloisons. */
 export interface Place { front: number; back: number; out: number; mid: number; z0: number; z1: number }
 export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz' | 'blaze' | 'crackle' | 'scrape' | 'whisper' | 'step' | 'draw' | 'flick' | 'hum' | 'creak' | 'tray' | 'tear' | 'shine' | 'suso' | 'groan' | 'glug' | 'air' | 'splash' | 'pour' | 'hands' | 'sigh' | 'squelch' | 'cough' | 'gurgle' | 'heave';
-export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'rip' | 'peel' | 'look' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink' | 'smoke' | 'unlock' | 'turn' | 'help' | 'give' | 'up' | 'knock' | 'dry' | 'fill' | 'plug' | 'puke';
+export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'rip' | 'peel' | 'look' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink' | 'smoke' | 'unlock' | 'turn' | 'help' | 'give' | 'up' | 'knock' | 'dry' | 'fill' | 'plug' | 'unplug' | 'puke';
 export interface Spot { word: TaskWord | 'read' | 'open' | 'take'; x: number; z: number; act: () => void }
 export interface Body { x: number; z: number; turn: number; tilt: number }
 interface Kit { group: Group; light: (at: V, normal: V) => V; mess: Place; seat: Place; bowl: Bowl; stalls: Bowl[]; doors: Door[] }
@@ -176,7 +176,8 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
   let longer = 0; const held = (t: number) => (t < 2.6 ? t : Math.max(2.6, t - longer));
   /** Force du jet à l'instant t : il part, tient, faiblit, puis deux derniers à-coups. */
   const flow = (s: number) => { const t = held(s); return t < 3.9 ? Math.min(1, t / 0.35) * (1 - 0.3 * soft((t - 2.6) / 1.3)) : 0.55 * Math.max(0, Math.sin((t - 3.9) * 4.19)) * (1 - (t - 3.9) / 1.9); };
-  const done = () => { const u = pee.at; if (!u) return; pee.at = undefined; stream.visible = false; pee.hush(); u.shy = false; };
+  const rinsed = new Set<Bowl>(); let empty = false; // on ne pisse qu'une fois, jusqu'à la prochaine gorgée (`sipped`)
+  const done = () => { const u = pee.at; if (!u) return; rinsed.delete(u); if (pee.t > 1.5) empty = true; pee.at = undefined; stream.visible = false; pee.hush(); u.shy = false; };
   const pour = (dt: number, me: Body, calm: boolean) => {
     const u = pee.at;
     if (!u) return;
@@ -251,6 +252,8 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
     /** Penché sur le lavabo, du premier mouvement au dernier. */
     get drinking() { return wash.drink; },
     get gulping() { return wash.drink && wash.t > 0.9; },
+    /** On a bu quelque chose, n'importe quoi : on pourra pisser de nouveau. */
+    sipped: () => { empty = false; for (const u of rinsed) u.shy = true; rinsed.clear(); },
     get pouring() { return pee.at ? pee.t : -1; },
     get state() { return { level, dirty, letters, cared, relieved, locked: !!door.bolt }; },
     /** Dans cette cabine, la porte se referme toute seule : pas de « Close » tant qu'elle ne l'a pas fait. */
@@ -277,7 +280,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
       if (inside(seat, me)) {
         if (door.bolt && !sit.wiped) found.push({ word: 'sit', x: seat.back + seat.out * 0.3, z: seat.mid, act: () => { sit.on = true; go(me, { ...chair, turn: (seat.out * Math.PI) / 2, tilt: -0.06 }, 0.58); } });
       }
-      for (const u of stalls) if (u.out > 0 && u.shy && (me.x - u.front) * u.out < 0 && (me.x - u.x) * u.out > 0 && me.z > u.z0 && me.z < u.z1) found.push({ word: 'pee', x: u.x - u.out * 0.1, z: u.z, act: () => {
+      if (!empty) for (const u of stalls) if (u.out > 0 && u.shy && (me.x - u.front) * u.out < 0 && (me.x - u.x) * u.out > 0 && me.z > u.z0 && me.z < u.z1) found.push({ word: 'pee', x: u.x - u.out * 0.1, z: u.z, act: () => {
         longer = hooks.full() * MORE; Object.assign(pee, { at: u, t: 0, hush: hooks.noise('pee', 1, 0, longer) }); hooks.relieve();
         go(me, { x: u.x + u.out * 0.4, z: u.z, turn: (-u.out * Math.PI) / 2, tilt: -0.55 }, 0);
       } });
@@ -290,7 +293,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
       return found;
     },
     /** La chasse tirée après s'être essuyé termine la deuxième tâche. */
-    flushed: (which: Bowl) => { if (which === bowl && sit.wiped && !relieved) { relieved = true; bowl.shy = bowl.taken = true; rising = 0; } },
+    flushed: (which: Bowl) => { if (stalls.includes(which) && which.out > 0) { if (empty) rinsed.add(which); else which.shy = true; } if (which === bowl && sit.wiped && !relieved) { relieved = true; bowl.shy = bowl.taken = true; rising = 0; } },
     /** `moving` : on essaie de marcher. `free` : on est dans la pièce, sans rien lire. */
     live: (dt: number, me: Body, moving: boolean, free: boolean, calm: boolean) => {
       hold -= dt; sit.rest -= dt;

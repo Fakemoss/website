@@ -26,7 +26,7 @@ import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
 import { FLICKS, scrubs } from './room-tasks';
 import { AISLE, BLOCK, CLUB, EYE, FLYER, NOTE, NOTICE, ROW, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; drive?: string; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { key: string; water: string; taste: string; plug: string; sick: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
+interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; drive?: string; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { key: string; water: string; taste: string; plug: string; sick: string; tampon: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
 /** Entre les enceintes 2, 3 et 4 : elles y sont presque à égalité. */
 const MIDDLE = { x: 4.95, z: 6.4 };
@@ -234,6 +234,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const weigh = (dt: number) => { if (!scale || !(sick?.sick || sick?.busy)) return; scale.getFloatTimeDomainData(wave); const now = Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length); loudness += (now - loudness) * (1 - Math.exp(-dt * (now > loudness ? 20 : 0.1))); };
   const under = () => Math.max(0.15, Math.min(1, loudness / LOUD));
   const noise = (what: Noise, much = 1, from = 0, more = 0) => {
+    if (what === 'sip') tasks?.sipped(); // une gorgée, de n'importe quoi
     if (!sound || !master) return () => {};
     if (what === 'suso') { // la voix, quand les trois SUSOBRINO sont décollés
       const source = sound.createBufferSource(), gain = sound.createGain(); gain.gain.value = 0.23 * much; if (chant) { source.buffer = chant; source.connect(gain).connect(master); source.start(); }
@@ -337,7 +338,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive); ({ hell, maxhete, sick, drive, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: () => { load(); hinted = 'plug'; told = 0; }, start: () => { load(); if (!memory) return; if (memory.audio.readyState) memory.audio.currentTime = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (!memory) return; if (memory.audio.readyState) memory.audio.currentTime = 0; memory.on = true; } }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive); ({ hell, maxhete, sick, drive, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: () => { load(); hinted = 'plug'; told = 0; }, start: () => { load(); if (!memory) return; clearTimeout(resting); if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (!memory) return; if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; begun = memory.on = true; }, unplugged: () => silence() }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
     if (favour) Object.assign(favour, { noise, read, knock: (door: Door, hits: [number, number][]) => knock(door, hits, true), has: () => !!stock?.pocket.tampon, spend: () => { stock!.pocket.tampon--; } }); favour?.litter(ash);
     if (stock) stock.noise = noise;
     if (sick) Object.assign(sick, { noise, under, free: (a: { x: number; z: number }, b: { x: number; z: number }) => clear(a, b, 0.01), said: () => { hinted = 'sick'; told = 0; scales(); } });
@@ -471,7 +472,8 @@ function enter(root: HTMLElement, kept?: Kept) {
     document.exitPointerLock?.();
     for (const s of sheets) { s.hidden = s.dataset.sheet !== which; if (!s.hidden) { s.scrollTop = 0; s.focus({ preventScroll: true }); } }
   };
-  const shut = () => { reading = false; reader.hidden = true; root.classList.remove('reading'); if (open) favour?.closed(me, open); open = ''; };
+  let asked = false; // la première lettre a été lue : on pense à chercher un tampon, une seule fois
+  const shut = () => { reading = false; reader.hidden = true; root.classList.remove('reading'); if (open) favour?.closed(me, open); if (open === 'slip' && !asked) { asked = true; if (!stock?.pocket.tampon) { hinted = 'tampon'; told = 0; } } open = ''; };
   /** Le téléphone, une fois la ligne prise. On ne marche plus, le temps continue. */
   const mobile = $('phone');
   let hand: HeldPhone | undefined;
@@ -640,6 +642,15 @@ function enter(root: HTMLElement, kept?: Kept) {
     audio.addEventListener('ended', () => { audio.currentTime = 0; if (!over && !away && !document.hidden) void audio.play().catch(() => {}); }, { signal }); // trop court : il reprend
     sound.createMediaElementSource(audio).connect(gain).connect(space).connect(side).connect(music!); memory = { audio, gain, space, side, on: false, mute: 9 };
   };
+  /** `begun` : le morceau a déjà joué, il reprend où il en était ; `resting` : l'attente avant sa pause. */
+  let begun = false, resting: ReturnType<typeof setTimeout> | undefined;
+  /** On retire la clé : son morceau s'efface, la piste 1 revient. */
+  const silence = () => {
+    if (!memory || !sound) return; const m = memory;
+    m.on = false; m.mute = 9; if (drive) drive.sounding = false;
+    m.gain.gain.setTargetAtTime(0, sound.currentTime, 0.25); voices[0].own.gain.setTargetAtTime(1, sound.currentTime, 0.35);
+    clearTimeout(resting); resting = setTimeout(() => { if (!m.on) m.audio.pause(); }, 1800);
+  };
   const whisper = (dt: number) => {
     if (!memory?.on || !sound || !drive) return;
     const { audio, gain } = memory, ready = !audio.paused && !audio.seeking && audio.readyState > 2, now = sound.currentTime; if (away || passing) return;
@@ -710,8 +721,18 @@ function enter(root: HTMLElement, kept?: Kept) {
   // --- À gauche : trois objets, un par chose à faire. Rien avant la première ; puis ils ne se montrent qu'un moment, à chaque pas (`met` compte : la porte de la personne de dos, ouverte puis refermée). Sous la montre : ce qu'on a en poche. ---
   const items = $('items'), quest = $('quest'), said = quest.querySelector('span')!, drawn = [...quest.querySelectorAll('svg'), ...items.querySelectorAll('svg')], many = items.querySelector('b')!;
   let stage = '000', shown = -1.5; // où en est la quête, et combien de temps elle se montre encore
+  /** Juste sous la montre, chacun sa couleur, le temps qu'il dure : la vue trouble, et ce qu'on tient avant de vomir. */
+  const spells = $('spells'), [dazed, ill] = [...spells.querySelectorAll('span')].map((is) => ({ is, says: is.querySelector('b')! }));
+  const ticks = () => {
+    const seen = !away && !passing && !reading && !hand?.held && !finale?.busy; let any = false;
+    for (const [{ is, says }, s] of [[dazed, level ? daze : 0], [ill, sick?.left ?? 0]] as const) {
+      const on = seen && s > 0; any ||= on; is.classList.toggle('on', on);
+      const text = `${Math.ceil(s)}`; if (on && says.textContent !== text) says.textContent = text;
+    }
+    spells.classList.toggle('on', any); items.classList.toggle('low', any);
+  };
   const tally = (dt: number) => {
-    if (!tasks) return;
+    ticks(); if (!tasks) return;
     const { seat, candles, phone: opened, met } = tasks.quest, all = [seat, candles, opened], n = all.filter(Boolean).length, rubbers = stock?.pocket.condom ?? 0, carried = [!!drive?.carried, !!keyring?.carried, rubbers > 0, !!stock?.pocket.tampon];
     items.classList.toggle('on', carried.some(Boolean) && !away && !reading); const now = [seat, candles ? 2 : met, opened].map(Number).join('');
     if (now !== stage) { stage = now; shown = seat && opened && !candles ? 8 : 5; } else if (!away && !reading && !hand?.held) shown = Math.max(-1.5, shown - dt); // montrée quand elle avance, un peu plus quand il ne reste que les bougies
@@ -760,7 +781,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   let frame = 0;
   const smoke = buildSmoke(); smoke.noise = (what, loud) => noise(what, loud); void ready.then(() => { if (favour) { favour.smoke = smoke.begin; favour.lit = () => smoke.on; smoke.fallen = favour.fallen; favour.clear = (x, z) => clear(me, { x, z }, 0.05); // ni dans un mur, ni de l'autre côté d'une cloison ou d'une porte fermée
   } });
-  const tip = $('tip'); let told = -1, tasted = false, hinted: 'key' | 'water' | 'taste' | 'plug' | 'sick' = 'key'; // qu'il faut une clé, quand on essaie la porte au portrait ; ou qu'il faudrait boire, après dix secondes de vue trouble
+  const tip = $('tip'); let told = -1, tasted = false, hinted: keyof Config['hints'] = 'key'; // qu'il faut une clé, quand on essaie la porte au portrait ; ou qu'il faudrait boire, après dix secondes de vue trouble
   let glow = 0.4; // la pénombre de l'écran titre, puis la lumière monte
   const opened = performance.now();
   const draw = () => {
@@ -833,7 +854,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     hand?.live(Math.min(dt, 0.1), phone!.grip >= 1); hand?.render(renderer, small.width, small.height);
       if (!level) thirst = -1; else if (thirst >= 0 && !reading && !away && !tasks?.drinking) { thirst += dt; if (thirst > THIRST && told < 0) { hinted = 'water'; told = 0; thirst = -1; } }
       if (!tasted && drink?.finished && told < 0 && !reading && !away) { tasted = true; hinted = 'taste'; told = 0; } // la dernière gorgée d'espresso martini
-      if (told >= 0 && !reading) told = (hinted === 'water' ? !level : hinted === 'key' ? !!keyring?.taken : hinted === 'plug' && (drive?.state.where === 'speaker' || told > 5)) || (hinted === 'sick' && told > 5) || told > 7 ? -1 : told + dt;
+      if (told >= 0 && !reading) told = (hinted === 'water' ? !level : hinted === 'key' ? !!keyring?.taken : hinted === 'tampon' ? !!stock?.pocket.tampon : hinted === 'plug' && (drive?.state.where === 'speaker' || told > 5)) || (hinted === 'sick' && told > 5) || told > 7 ? -1 : told + dt;
       if (told > 0) { const text = config.hints[hinted]; if (tip.textContent !== text) tip.textContent = text; }
       tip.classList.toggle('off', !(told > 0.3 && told < (hinted === 'plug' || hinted === 'sick' ? 4.8 : 6.5)) || !!finale?.busy || away); if (told > 0) hint.classList.add('off');
       smoke.live(Math.min(dt, 0.1), me, small.width / small.height, eye.fov, reading || !!finale?.busy || !!favour?.still || !!altar?.busy || away, !!drink?.busy || !!hand?.held || !!tasks?.gulping, away ? 0.8 : (favour?.light ?? 1) * (1 - 0.85 * (finale?.dark ?? 0)), calm); smoke.render(renderer, flat);
@@ -845,7 +866,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (playing || over) return;
     listen(); hear(true);
     gate.inert = true; if (kept) gate.hidden = true; else { gate.classList.add('gone'); setTimeout(() => { gate.hidden = true; }, 650); }
-    for (const el of [clock, leave, hint, tip, act, items, quest]) el.hidden = false;
+    for (const el of [clock, leave, hint, tip, act, items, quest, spells]) el.hidden = false;
     pad.hidden = !matchMedia('(any-pointer: coarse)').matches;
     if (matchMedia('(pointer: fine)').matches) lock();
     last = performance.now(); playing = true;
