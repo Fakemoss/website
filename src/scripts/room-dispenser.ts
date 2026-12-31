@@ -9,8 +9,8 @@ type V = [number, number, number];
 const KEEP = 3, STOCK = 27;
 /** Où ils sont le long du mur, leur bas, leur hauteur, leur largeur, leur profondeur, l'arrondi des arêtes. */
 const CASES = { condoms: { mid: 1.23, low: 0.98, tall: 0.86, wide: 0.35, deep: 0.13, round: 0.008 }, period: { mid: 0.73, low: 0.93, tall: 0.94, wide: 0.33, deep: 0.13, round: 0.045 } };
-/** On tourne ou on tire, l'article sort, on le regarde, il va dans la poche. */
-const TURN = 0.45, FALL = 0.8, REST = 1.2, POCKET = 2.1;
+/** On tourne ou on tire, l'article sort, puis quitte l'appareil : dans la poche, ou par terre, au même rythme. On peut alors en reprendre un. */
+const TURN = 0.3, FALL = 0.53, NEXT = 0.73, POCKET = 0.5;
 const soft = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
 
 /** Les lettres, au trait, dans une case de 1 de haut. */
@@ -160,16 +160,22 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
     };
 
     let taken = 0, t = -1, no = -1, dropped = false, item: Group | undefined;
-    const pocket = new Vector3(), from = new Vector3(), inverse = basis.clone().invert();
+    const going: { item: Group; t: number; from: Vector3; lean: number }[] = [], pocket = new Vector3(), inverse = basis.clone().invert();
     return {
       get taken() { return taken; },
       get heap() { return heap; },
-      spots: (): Spot[] => t >= 0 && taken <= KEEP ? [] : [{ word: 'take', x: ROOM.width - 0.1, z: mid, act: () => {
+      spots: (): Spot[] => [{ word: 'take', x: ROOM.width - 0.1, z: mid, act: () => {
         if (no >= 0 || t >= 0) return;
         if (taken >= STOCK) { no = 0; self.noise('rattle', 0.45); return; }
         item = article(taken); t = 0; taken++; dropped = false; self.noise('lock');
       } }],
       live: (dt: number, me: Body, calm: boolean) => {
+        for (const g of going) { // dans la poche, sous le regard
+          if (g.t > POCKET) continue;
+          g.t += dt; const k = calm ? 1 : soft(g.t / POCKET);
+          pocket.set(me.x + Math.sin(me.turn) * 0.2, EYE - 0.42, me.z + Math.cos(me.turn) * 0.2).applyMatrix4(inverse); g.item.position.lerpVectors(g.from, pocket, k); g.item.position.y += Math.sin(Math.PI * k) * 0.13; g.item.rotation.x = g.lean * (1 - k);
+          if (g.t > POCKET || calm) { g.t = 9; holder.remove(g.item); }
+        }
         for (const f of falling) {
           if (f.t > f.long + 0.35) continue;
           f.t += dt; const u = calm ? 1 : Math.min(1, f.t / f.long), v = f.t - f.long, e = 1 - (1 - u) ** 2;
@@ -185,22 +191,18 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
           if (no > 0.7) no = -1;
         }
         if (t < 0 || !item) return;
-        const mine = taken <= KEEP, pace = mine ? 1 : 1.5; t += dt * pace; // ceux qui tombent viennent plus vite
-        const s = (taken - 1) % 2, k = calm || !mine ? 0 : soft((t - REST) / (POCKET - REST)), u = calm ? 1 : soft((t - TURN) / (FALL - TURN)), end = mine ? POCKET : FALL + 0.3;
+        const before = t, s = (taken - 1) % 2; t += dt;
+        const u = calm ? 1 : soft((t - TURN) / (FALL - TURN));
         if (t > TURN && !dropped) { dropped = true; self.noise('tap', 1.2); }
-        if (mine && t > REST && t - dt <= REST) self.noise('paper', 0.5);
-        const loose = !mine && t >= FALL; // il a quitté l'appareil
         if (rubber) { // un demi-tour, et l'étui glisse hors de la fente
           dials[s].rotation.z = calm ? 0 : -Math.PI * soft(t / TURN);
-          if (mine || !loose) { item.visible = t > TURN; from.set((s * 2 - 1) * 0.082, top - 0.812 - 0.012 * u, face - 0.05 + 0.078 * u); item.rotation.set(-1.5 + 0.4 * u + 1.1 * k, 0, 0); }
+          if (before < FALL) { item.visible = t > TURN; item.position.set((s * 2 - 1) * 0.082, top - 0.812 - 0.012 * u, face - 0.05 + 0.078 * u); item.rotation.set(-1.5 + 0.4 * u, 0, 0); }
         } else { // le tiroir s'ouvre, puis se referme
-          const open = calm ? (t < end - 0.2 ? 1 : 0) : soft(t / TURN) * (1 - soft((t - (mine ? REST + 0.35 : FALL)) / 0.3)); drawer.position.z = face + 0.12 * open;
-          if (mine || !loose) { item.visible = true; from.set(0, tray + 0.024, face + 0.055); if (t < TURN && !calm) from.z -= 0.12 * (1 - soft(t / TURN)); item.rotation.set(-1.5 * (1 - k), 0, 0.12 * ((taken % 3) - 1) * (1 - k)); }
+          drawer.position.z = face + 0.12 * (calm ? (t < FALL + 0.1 ? 1 : 0) : soft(t / TURN) * (1 - soft((t - FALL) / (NEXT - FALL))));
+          if (before < FALL) { item.visible = true; item.position.set(0, tray + 0.024, face + 0.055 - (t < TURN && !calm ? 0.12 * (1 - soft(t / TURN)) : 0)); item.rotation.set(-1.5, 0, 0.12 * ((taken % 3) - 1)); }
         }
-        if (loose) { if (t - dt * pace < FALL) drop(item, taken - 1); if (t > end) { t = -1; drawer.position.z = face; } return; }
-        item.position.copy(from);
-        if (k > 0) { pocket.set(me.x + Math.sin(me.turn) * 0.2, EYE - 0.42, me.z + Math.cos(me.turn) * 0.2).applyMatrix4(inverse); item.position.lerp(pocket, k); item.position.y += Math.sin(Math.PI * k) * 0.13; }
-        if (t > end) { t = -1; holder.remove(item); drawer.position.z = face; }
+        if (before < FALL && t >= FALL) { if (taken > KEEP) drop(item, taken - 1); else { going.push({ item, t: 0, from: item.position.clone(), lean: item.rotation.x }); self.noise('paper', 0.5); } }
+        if (t > NEXT) { t = -1; drawer.position.z = face; }
       }
     };
   };
