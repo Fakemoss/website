@@ -1,4 +1,4 @@
-// Les deux verres aux mégots : dans la cabine sous l'enceinte 2, et par terre, presque sous un urinoir. « Drink » : une gorgée, on s'arrête, et on ne se sent pas bien. Vingt secondes plus tard, on vomit là où l'on est ; ou avant, dans une cuvette, si on l'atteint (« Puke »). Chaque verre rend malade une fois. Les flaques restent jusqu'à la fin de la visite.
+// Les deux verres aux mégots : dans la cabine sous l'enceinte 2, et par terre, presque sous un urinoir. « Drink » : une gorgée, on s'arrête, et on ne se sent pas bien. Vingt secondes plus tard, on vomit là où l'on est ; ou avant, dans une cuvette, si on l'atteint (« Puke »). Chaque verre rend malade une fois. Les flaques restent, même si on recommence.
 import { BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, NearestFilter, SRGBColorSpace, SphereGeometry, Vector3 } from 'three';
 import type { Bowl } from './room-build';
 import { EYE } from './room-map';
@@ -20,6 +20,10 @@ const soft = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * 
 /** Un mégot, de la cendre au filtre. */
 const BUTT: Ring[] = [{ at: -0.032, r: 0, tint: '#2b1d14' }, { at: -0.032, r: 0.0062, tint: '#2b1d14' }, { at: -0.026, r: 0.0068, tint: '#8f8a80', rough: true }, { at: -0.02, r: 0.0068, tint: '#d8cfb8' }, { at: -0.006, r: 0.0068, tint: '#cdc3aa' }, { at: -0.006, r: 0.0071, tint: '#e0761c' }, { at: 0.026, r: 0.0071, tint: '#c8620f' }, { at: 0.026, r: 0, tint: '#c9a36b' }];
 const MATCH: Ring[] = [{ at: -0.03, r: 0.0034, tint: '#17120f' }, { at: -0.02, r: 0.0036, tint: '#17120f' }, { at: -0.018, r: 0.0026, tint: '#6b5237' }, { at: -0.008, r: 0.0026, tint: '#e9dcb4' }, { at: 0.032, r: 0.0026, tint: '#efe4c2' }];
+
+/** Une flaque : où, et son bord (cosinus, sinus, rayon). */
+export interface Puddle { x: number; z: number; rim: number[][] }
+const PUDDLES = 6;
 
 export const buildSick = (group: Group, light: (at: V, normal: V) => V, beer: CanvasTexture, places: Dregs[]) => {
   // --- Le verre : un tiers de bière plate, la mousse sale, trois mégots, deux allumettes, du tabac ---
@@ -53,21 +57,26 @@ export const buildSick = (group: Group, light: (at: V, normal: V) => V, beer: Ca
 
   // --- Ce qui tombe, et la flaque ---
   const drops = Array.from({ length: 44 }, (_, i) => { const m = new Mesh(new SphereGeometry(0.009 + (i % 4) * 0.004, 5, 4), new MeshBasicMaterial({ color: ['#a88540', '#c2a35c', '#86672a', '#ddd0a0'][i % 4] })); m.visible = false; group.add(m); return { m, t: -1, a: 0 }; });
-  const RIM = 26, floor = new MeshBasicMaterial({ map: scum(56, true), vertexColors: true, side: DoubleSide }), pools = glasses.map(() => { const pool = new Mesh(new BufferGeometry(), floor), stub = rod(BUTT, [0.6, 0.7, 0.6], 7); pool.visible = false; stub.scale.setScalar(1.7); pool.add(stub); group.add(pool); return { pool, stub }; });
+  const RIM = 26, floor = new MeshBasicMaterial({ map: scum(56, true), vertexColors: true, side: DoubleSide }), puddle = () => { const pool = new Mesh(new BufferGeometry(), floor), stub = rod(BUTT, [0.6, 0.7, 0.6], 7); pool.visible = false; stub.scale.setScalar(1.7); pool.add(stub); group.add(pool); return { pool, stub, rim: [] as number[][] }; }, old: ReturnType<typeof puddle>[] = [], pools = glasses.map(puddle);
 
   let one = glasses[0], { pool, stub } = pools[0], sip = -1, wait = -1, since = 0, t = -1, bowl: Bowl | undefined, from: Body = { x: 0, z: 0, turn: 0, tilt: 0 }, aim = { x: 0, z: 0, turn: 0, tilt: 0 }, grown = 0, queasy = 0, quiet: (() => void)[] = [];
   const hit = { x: 0, y: 0, z: 0 }, tints = new Color();
   /** La flaque, là où elle tombe : elle ne traverse ni mur ni porte. */
   const spread = (x: number, z: number) => {
-    const p: number[] = [], c: number[] = [], u: number[] = [], l = light([x, 0.03, z], [0, 1, 0]), rim = Array.from({ length: RIM }, (_, i) => {
+    const rim = Array.from({ length: RIM }, (_, i) => {
       const a = (i / RIM) * Math.PI * 2, want = 0.32 + 0.045 * Math.sin(a * 2 + 1) + 0.03 * Math.sin(a * 3 + 2.4) + 0.028 * Math.sin(a * 7); let r = 0.04; while (r < want && self.free({ x, z }, { x: x + Math.cos(a) * (r + 0.02), z: z + Math.sin(a) * (r + 0.02) })) r += 0.02;
       return [Math.cos(a), Math.sin(a), Math.min(r, want)];
     });
+    lay(pools.find((p) => p.pool === pool)!, x, z, rim, old.length + pools.findIndex((p) => p.pool === pool)); stub.visible = false; grown = 0;
+  };
+  /** Sa forme, sa lumière et son mégot ; `rank` : celle du dessus. */
+  const lay = (one: ReturnType<typeof puddle>, x: number, z: number, rim: number[][], rank: number) => {
+    const { pool, stub } = one, p: number[] = [], c: number[] = [], u: number[] = [], l = light([x, 0.03, z], [0, 1, 0]); one.rim = rim;
     tints.setRGB(...(l.map((k) => Math.min(1.05, 0.4 + k * 0.62)) as V));
     const dot = ([cx, cz, r]: number[], k: number, dim: number) => { p.push(cx * r * k, 0, cz * r * k); u.push(0.5 + cx * r * k * 1.25, 0.5 + cz * r * k * 1.25); c.push(tints.r * dim, tints.g * dim, tints.b * dim); };
     for (let i = 0; i < RIM; i++) { const [a, b] = [rim[i], rim[(i + 1) % RIM]]; dot([0, 0, 0], 0, 1); dot(a, 0.88, 1); dot(b, 0.88, 1); dot(a, 0.88, 0.95); dot(a, 1, 0.55); dot(b, 1, 0.55); dot(a, 0.88, 0.95); dot(b, 1, 0.55); dot(b, 0.88, 0.95); }
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(u), 2));
-    pool.geometry.dispose(); pool.geometry = g; pool.position.set(x, 0.008 + 0.003 * pools.findIndex((p) => p.pool === pool), z); stub.position.set(0.07, 0.013, -0.05); stub.rotation.set(0, 0.7, 0); stub.visible = false; grown = 0;
+    pool.geometry.dispose(); pool.geometry = g; pool.position.set(x, 0.008 + 0.003 * rank, z); stub.position.set(0.07, 0.013, -0.05); stub.rotation.set(0, 0.7, 0);
   };
   const start = (me: Body, into?: Bowl) => {
     wait = -1; t = 0; bowl = into; from = { x: me.x, z: me.z, turn: me.turn, tilt: me.tilt }; const eye = EYE - 0.42;
@@ -83,6 +92,9 @@ export const buildSick = (group: Group, light: (at: V, normal: V) => V, beer: Ca
     under: () => 1 as number,
     /** On vient de boire : un mot à l'écran. */
     said: () => {},
+    /** Celles d'avant : recommencer la visite ne lave pas le sol. Une flaque commencée compte entière. */
+    get puddles(): Puddle[] { return [...old, ...pools.filter((p) => p.pool.visible || (p.pool === pool && t >= 0 && !bowl))].map(({ pool: { position: { x, z } }, rim }) => ({ x, z, rim })).slice(-PUDDLES); },
+    litter: (before: Puddle[]) => before.forEach(({ x, z, rim }, i) => { const one = puddle(); lay(one, x, z, rim, i); one.pool.visible = one.stub.visible = true; old.push(one); }),
     get busy() { return sip >= 0 || t >= 0; }, get sick() { return wait >= 0; },
     /** Ce qu'il reste à tenir, en secondes ; 0 : on n'est pas malade. */
     get left() { return wait >= 0 ? Math.max(0, HOLD - since) : 0; },
