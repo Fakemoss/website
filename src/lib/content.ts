@@ -3,6 +3,11 @@ import { readdirSync } from 'node:fs';
 import type { ImageMetadata } from 'astro';
 import content from '../content/site.json';
 
+/** « Tips » : les indices, puis toutes les réponses (`full`). `mark` : la marque dessinée sur le plan. */
+export interface Tips {
+  link: string; close: string; map: string; spots: { name: string; text: string }[]; more: string[];
+  full: { link: string; back: string; map: string; groups: { name: string; text?: string[]; spots?: { name: string; text: string }[]; marks?: { mark: 'kiosk' | 'suso' | 'star' | 'beer' | 'butts'; text: string }[] }[] };
+}
 export interface Link { label: string; url?: string }
 export interface Image { file: string; alt?: string; credit?: string; /** Voile de la couleur du fond, 0.25 par défaut, moins pour une photo très sombre. */ veil?: number; /** Partie gardée au recadrage en 3:4 : « gauche-droite haut-bas », 50% 50% par défaut. */ focus?: string; /** Photos suivantes : un clic retourne la photo et montre la suivante. */ more?: Image[] }
 export interface Work {
@@ -21,7 +26,7 @@ export interface Site {
   past: Gig[];
   biography: { text: string; image?: Image };
   warning: { name: string; text: string; yes: string; no: string };
-  room: { name: string; text: string; yes: string; loading: string; no: string; link: string; leave: string; flyer: string; exit: { text: string; yes: string; no: string; again: string }; hint: string; hintTouch: string; thirst: string; taste: string; plug: string; sick: string; peels: { kiosk: string; suso: string; star: string }; key: string; error: string; alt: string; beyond: string; drive?: string; quest: string; slips: string[]; words: { open: string; close: string; locked: string; help: string; give: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string; kick: string; unroll: string; throw: string; spray: string; rip: string; peel: string; look: string; sit: string; up: string; knock: string; dry: string; fill: string; plug: string; push: string; wipe: string; pee: string; wash: string; blow: string; drink: string; smoke: string; unlock: string; turn: string; pick: string; roll: string; tidy: string; scrub: string }; note: { title: string; by: string; text: string[]; note: string }; notice: { title: string; by: string; lines: string[]; text: string[]; note: string }; phone: { code: string; hint: string; unlock: string; play: string; down: string; erase: string; by: string; next: string; title: string }; minutes: number; flush: string; tracks: string[] };
+  room: { name: string; text: string; yes: string; loading: string; no: string; link: string; tips: Tips; leave: string; flyer: string; exit: { text: string; yes: string; no: string; again: string }; hint: string; hintTouch: string; thirst: string; taste: string; plug: string; sick: string; peels: { kiosk: string; suso: string; star: string }; key: string; error: string; alt: string; beyond: string; drive?: string; quest: string; slips: string[]; words: { open: string; close: string; locked: string; help: string; give: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string; kick: string; unroll: string; throw: string; spray: string; rip: string; peel: string; look: string; sit: string; up: string; knock: string; dry: string; fill: string; plug: string; push: string; wipe: string; pee: string; wash: string; blow: string; drink: string; smoke: string; unlock: string; turn: string; pick: string; roll: string; tidy: string; scrub: string }; note: { title: string; by: string; text: string[]; note: string }; notice: { title: string; by: string; lines: string[]; text: string[]; note: string }; phone: { code: string; hint: string; unlock: string; play: string; down: string; erase: string; by: string; next: string; title: string }; minutes: number; flush: string; tracks: string[] };
   rest: { name: string; audio: string; title: string; intro: string[]; question: string; yes: string; no: string; hint: string; accepted: string; angry: Record<string, string[]>; refused: string; end: string[]; error: string };
 }
 

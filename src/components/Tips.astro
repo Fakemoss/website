@@ -1,0 +1,79 @@
+---
+// « Tips », sous « Play » : le plan de la pièce et quelques indices ; puis, si on le demande, toutes les explications. Ses textes sont dans `room.tips`, dans site.json.
+import { Image as Img } from 'astro:assets';
+import plan from '../assets/room/tips.webp';
+import whole from '../assets/room/tips-full.webp';
+import type { Tips } from '../lib/content';
+import '../styles/pixel.css';
+interface Props { name: string; tips: Tips }
+const { name, tips } = Astro.props, { full } = tips;
+const before = full.groups.map((_, i) => full.groups.slice(0, i).reduce((n, g) => n + (g.spots?.length ?? 0), 0)); // les numéros se suivent d'un groupe à l'autre
+const letters = { kiosk: 'K', suso: 'S', beer: 'B', butts: '!', star: '' };
+const sizes = '(min-width: 600px) 512px, calc(100vw - 64px)';
+---
+<button class="tips-link" type="button" aria-haspopup="dialog" data-tips>{tips.link}</button>
+<dialog class="tips" aria-labelledby="tips-name" tabindex="-1" autofocus>
+  <header><h2 id="tips-name">{name}</h2><button type="button" data-shut>{tips.close}</button></header>
+  <div data-page>
+    <Img src={plan} alt={tips.map} widths={[480, 960]} sizes={sizes} quality={82} loading="lazy" />
+    <ol>{tips.spots.map((s) => <li><b>{s.name}</b><p>{s.text}</p></li>)}</ol>
+    <div class="tips-more">{tips.more.map((line) => <p>{line}</p>)}</div>
+    <button class="tips-turn" type="button" data-turn>{full.link}</button>
+  </div>
+  <div data-page hidden>
+    <Img src={whole} alt={full.map} widths={[480, 960]} sizes={sizes} quality={82} loading="lazy" />
+    {full.groups.map((g, i) => (
+      <section>
+        <h3>{g.name}</h3>
+        {g.text?.map((line) => <p>{line}</p>)}
+        {g.spots && <ol style={`counter-reset: spot ${before[i]}`}>{g.spots.map((s) => <li><b>{s.name}</b><p>{s.text}</p></li>)}</ol>}
+        {g.marks?.map((m) => <p class="tips-mark"><i class={m.mark} aria-hidden="true">{m.mark === 'star' ? <svg viewBox="0 0 100 100" width="22" height="22"><polygon points="50,6 60.8,39 95,39 67.4,59.6 77.9,92.4 50,72.4 22.1,92.4 32.6,59.6 5,39 39.2,39" fill="#a9779a" stroke="#fff" stroke-width="10" stroke-linejoin="round" paint-order="stroke" /></svg> : letters[m.mark]}</i><span>{m.text}</span></p>)}
+      </section>
+    ))}
+    <button class="tips-turn" type="button" data-turn>{full.back}</button>
+  </div>
+</dialog>
+<script>
+  // Sur le document : d'une page à l'autre, le contenu est remplacé (Player.astro), pas ce script.
+  document.addEventListener('click', (e) => {
+    const target = e.target as Element, dialog = document.querySelector<HTMLDialogElement>('dialog.tips');
+    if (!dialog) return;
+    const turn = (full: boolean) => { dialog.querySelectorAll<HTMLElement>('[data-page]').forEach((page, i) => { page.hidden = full !== !!i; }); dialog.scrollTop = 0; };
+    if (target.closest('[data-tips]')) { dialog.showModal(); turn(false); } // toujours les indices d'abord
+    else if (target.closest('[data-turn]')) { turn(!target.closest('[data-page] ~ [data-page]')); dialog.focus(); }
+    else if (dialog.open && (target === dialog && e.detail > 0 || target.closest('[data-shut]'))) {
+      const { left, right, top, bottom } = dialog.getBoundingClientRect();
+      if (target !== dialog || e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom) dialog.close();
+    }
+  });
+</script>
+<style is:global>
+  .tips-link { display: block; min-height: 44px; margin: 0 auto; padding: 0 18px; border: 0; background: none; color: var(--ink); font-family: 'Jersey 10', monospace; font-size: 21px; line-height: 1; opacity: 0.7; cursor: pointer; }
+  .tips-link:is(:hover, :focus-visible) { opacity: 1; }
+  .tips { width: min(560px, 100vw - 24px); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 0 24px 26px; border: 0; overflow-y: auto; overscroll-behavior: contain; background: #0b1f15; color: #e8f2ea; font-family: 'Jersey 10', monospace; font-size: 21px; line-height: 1.15; }
+  .tips:focus { outline: none; }
+  .tips::backdrop { background: rgb(8 10 7 / 0.6); }
+  .tips header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; margin: 0 -24px 6px; padding: 12px 12px 8px 24px; background: #0b1f15; }
+  .tips h2 { margin: 0; color: inherit; font: inherit; font-size: 38px; line-height: 1; }
+  .tips header button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: #9fc0ae; font: inherit; cursor: pointer; }
+  .tips header button:is(:hover, :focus-visible) { color: #fff; }
+  .tips img { display: block; width: 100%; height: auto; }
+  .tips ol { margin: 22px 0 0; padding: 0; list-style: none; counter-reset: spot; }
+  .tips li { position: relative; margin: 0 0 12px; padding-left: 34px; counter-increment: spot; }
+  .tips li::before { content: counter(spot); position: absolute; left: 0; top: 0; color: #5fd08f; font-size: 25px; line-height: 1; }
+  .tips b { display: block; font-weight: 400; font-size: 25px; line-height: 1; }
+  .tips p { margin: 4px 0 0; color: #b9d2c5; }
+  .tips h3 { margin: 0; color: #5fd08f; font: inherit; font-size: 31px; line-height: 1; }
+  .tips section { margin-top: 20px; padding-top: 16px; border-top: 2px solid #2f8458; }
+  .tips section ol { margin-top: 12px; }
+  .tips .tips-mark { display: flex; gap: 11px; margin-top: 10px; }
+  .tips-mark i { flex: none; width: 22px; height: 22px; border: 1px solid #fff; color: #fff; font-style: normal; line-height: 20px; text-align: center; }
+  .tips-mark .kiosk { background: #b3261e; }
+  .tips-mark .suso { background: #fff; color: #111; }
+  .tips-mark .beer { background: #e8a81e; border-color: #111; color: #111; }
+  .tips-mark .butts { background: #5a3515; }
+  .tips-mark .star { border: 0; line-height: 0; }
+  .tips-turn { display: block; min-height: 44px; margin: 16px auto 0; padding: 0 16px; border: 0; background: none; color: #5fd08f; font: inherit; font-size: 23px; cursor: pointer; }
+  .tips-turn:is(:hover, :focus-visible) { color: #fff; }
+  .tips-more { margin-top: 20px; padding-top: 14px; border-top: 2px solid #2f8458; }
+</style>
