@@ -39,7 +39,7 @@ const spells = [
 const path = (rows: readonly string[]) => rows.flatMap((row, y) => [...row.matchAll(/#+/g)].map((m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`)).join('');
 ---
 <Base title="One Night Only" noindex bare>
-  <div class="rest room" data-room={JSON.stringify({ flyer: !!flyer, tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, drive: room.drive && audio(room.drive), words: room.words, hints: { key: room.key, water: room.thirst, taste: room.taste, plug: room.plug, sick: room.sick, tampon: room.need }, peels: room.peels, phone: clip && { video: clip, next, last, words: room.phone }, error: room.error })}>
+  <div class="rest room" data-room={JSON.stringify({ flyer: !!flyer, tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, drive: room.drive && audio(room.drive), words: room.words, lesson: room.lesson, hints: { key: room.key, water: room.thirst, taste: room.taste, plug: room.plug, sick: room.sick, tampon: room.need }, peels: room.peels, phone: clip && { video: clip, next, last, words: room.phone }, error: room.error })}>
     <h1 class="sr">One Night Only</h1>
     <canvas role="img" aria-label={room.alt}></canvas>
     <section class="room-reader" data-reader role="dialog" hidden>
@@ -83,10 +83,11 @@ const path = (rows: readonly string[]) => rows.flatMap((row, y) => [...row.match
     </div>
     <div class="room-peels" data-peels style={`--red: url(${papers}); --all: url(${stickers}); --star: url("${star}")`}><div aria-hidden="true"></div><span role="status"></span></div>
     <button class="room-leave" type="button" data-leave hidden>{room.leave}</button>
-    <p class="room-hint" data-hint hidden><span class="by-mouse">{room.hint}</span><span class="by-touch">{room.hintTouch}</span></p>
+    <p class="sr" data-hint hidden><span class="by-mouse">{room.hint}</span><span class="by-touch">{room.hintTouch}</span></p>
     <p class="room-hint room-tip off" data-tip role="status" hidden>{room.key}</p>
     <button class="room-act" type="button" tabindex="-1" data-act hidden></button>
     <div class="room-pad" data-pad aria-hidden="true" hidden><i data-stick></i></div>
+    <div class="room-lesson" data-lesson aria-hidden="true"></div>
     <section class="room-gate" data-gate role="dialog" aria-modal="true" aria-label={room.name}>
       <p class="room-title" aria-hidden="true">One<br />Night<br />Only</p>
       <div class="room-menu">
@@ -186,6 +187,9 @@ const path = (rows: readonly string[]) => rows.flatMap((row, y) => [...row.match
   .room-leave:hover { color: #fff; opacity: 1; }
   .room-hint { left: 16px; right: 16px; bottom: calc(26px + env(safe-area-inset-bottom)); text-align: center; font-size: 24px; pointer-events: none; transition: opacity 1.2s 1.5s; }
   .room-hint.off { opacity: 0; }
+  /* le mini tutoriel (room-lesson.ts) : ses dessins et son mot, qui laissent passer les doigts */
+  .room-lesson { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; color: #eef2e6; font-size: 28px; line-height: 1; text-shadow: 2px 2px 0 #0b1f15; white-space: nowrap; }
+  .room-lesson :global(:is(canvas, p)) { position: absolute; left: 0; top: 0; margin: 0; visibility: hidden; image-rendering: pixelated; }
   .room .room-tip { bottom: 25%; transition: opacity .8s; }
   .room-act { position: absolute; left: 50%; top: 56%; transform: translateX(-50%); min-width: 88px; min-height: 44px; padding: 0 12px; color: #eef2e6; font: inherit; font-size: 24px; text-shadow: 2px 2px 0 #0b1f15; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
   .room-act.on { opacity: 0.9; pointer-events: auto; }

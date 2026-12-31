@@ -550,6 +550,7 @@
     "exit": { "text": "You sure you want to leave?", "yes": "Leave", "no": "Stay", "again": "Restart" },
     "hint": "Arrows or WASD to walk, mouse to look, click to touch",
     "hintTouch": "Left thumb to walk, right thumb to look. Tap the words.",
+    "lesson": { "look": "Look", "walk": "Walk", "tap": "Tap", "click": "Click" },
     "thirst": "Maybe I should drink water...",
     "need": "I'm pretty sure I can find one around here...",
     "sick": "Uh oh... I'm getting sick",
