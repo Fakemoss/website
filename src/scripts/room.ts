@@ -9,6 +9,7 @@ import type { Altar } from './room-altar';
 import type { Ash, Favour } from './room-favour';
 import type { Butler } from './room-butler';
 import { type Look, type Papers, family } from './room-papers';
+import type { Drive } from './room-drive';
 import type { Key } from './room-key';
 import { type Club, DRYER } from './room-club';
 import type { Balloon } from './room-balloon';
@@ -23,7 +24,7 @@ import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
 import { FLICKS, scrubs } from './room-tasks';
 import { BLOCK, CLUB, EYE, FLYER, NOTE, NOTICE, ROW, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { key: string; water: string; taste: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
+interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; drive?: string; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { key: string; water: string; taste: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
 /** Entre les enceintes 2, 3 et 4 : elles y sont presque à égalité. */
 const MIDDLE = { x: 4.95, z: 6.4 };
@@ -32,6 +33,7 @@ const PACE = 1.55; // mètres par seconde
 const BODY = 0.24; // rayon du corps
 const REACH = 1.35; // à cette distance, on peut toucher une porte
 const SWING = 0.9; // secondes pour ouvrir ou fermer
+const MEMORY = 0.6; // volume du morceau de la clé USB, tout contre l'enceinte
 const THIRST = 10; // secondes de vue trouble avant de penser à boire
 const DAZE = 30; // secondes de vue trouble, une fois le téléphone reposé
 const FADE = 10; // dernières secondes : néons et son baissent
@@ -50,7 +52,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const [canvas, gate, clock, leave, hint, pad, stick, black] = [root.querySelector('canvas')!, $('gate'), $('clock'), $('leave'), $('hint'), $('pad'), $('stick'), $('black')];
   const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let torn: ReturnType<typeof buildRoom>['torn'] | undefined, stock: ReturnType<typeof buildRoom>['stock'] | undefined, walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, favour: Favour | undefined, keyring: Key | undefined, club: Club | undefined, balloon: Balloon | undefined, butler: Butler | undefined, papers: Papers | undefined, dog: Dog | undefined;
+  let torn: ReturnType<typeof buildRoom>['torn'] | undefined, stock: ReturnType<typeof buildRoom>['stock'] | undefined, walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, favour: Favour | undefined, keyring: Key | undefined, club: Club | undefined, balloon: Balloon | undefined, drive: Drive | undefined, butler: Butler | undefined, papers: Papers | undefined, dog: Dog | undefined;
   let playing = false, over = false, reading = false, asking = false, away = false, passing = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
@@ -323,7 +325,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture); ({ torn, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive); ({ drive, torn, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: load, start: () => { load(); if (!memory) return; memory.on = false; memory.gain.gain.value = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (memory) { memory.audio.currentTime = 0; memory.on = true; } }, pulled: () => { if (memory) memory.on = false; } }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
     if (favour) Object.assign(favour, { noise, read, knock: (door: Door, hits: [number, number][]) => knock(door, hits, true), has: () => !!stock?.pocket.tampon, spend: () => { stock!.pocket.tampon--; } }); favour?.litter(ash);
     if (stock) stock.noise = noise;
     if (club) Object.assign(club, { noise, knock: (at: { x: number; mid: number }, hits: [number, number][], near: boolean) => knock(at, hits, near, true) });
@@ -539,7 +541,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       note = faced;
     }
     if (!away && tasks) for (const spot of [...tasks.spots(me), ...(altar?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15); // une tâche passe devant la porte où elle se trouve
-    if (!away) for (const spot of [...(drink?.spots(me) ?? []), ...(favour?.spots(me) ?? []), ...(keyring?.spots(me) ?? []), ...(butler?.spots(me) ?? []), ...(stock?.spots(me) ?? []), ...(club?.spots(me) ?? []), ...bench.spots(me)]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
+    if (!away) for (const spot of [...(drink?.spots(me) ?? []), ...(favour?.spots(me) ?? []), ...(keyring?.spots(me) ?? []), ...(drive?.spots(me) ?? []), ...(butler?.spots(me) ?? []), ...(stock?.spots(me) ?? []), ...(club?.spots(me) ?? []), ...bench.spots(me)]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
     if (!away && !tasks?.still && !(level > 0 && daze > 1)) for (const spot of balloon?.spots(me) ?? []) aim(spot.x, spot.z, { word: spot.word, spot }, 0.18); // la vue trouble, on boit d'abord
     if (!away && !tasks?.still && !bench.still) for (const spot of papers?.spots(me) ?? []) if (!club?.wet || Math.hypot(spot.x - DRYER.x, spot.z - DRYER.z) > 0.4) aim(spot.x, spot.z, { word: spot.word, spot }, 0.25); // un autocollant regardé passe devant l'urinoir qui le porte
     if (!away && me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' }, note ? 0.4 : 0);
@@ -582,6 +584,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const sing = () => {
     const play = (audio: HTMLAudioElement) => void audio.play().catch(() => addEventListener('pointerup', sing, { once: true, signal }));
     for (const { audio } of voices.filter(Boolean)) if (document.hidden || away || over) audio.pause(); else play(audio);
+    if (memory && (document.hidden || over)) memory.audio.pause();
     if (trailer && away) { if (document.hidden || over) trailer.audio.pause(); else play(trailer.audio); }
   };
   // --- La garde : les quatre pistes passent avant tout le reste. Une piste en pause, bloquée ou figée repart, calée sur les autres. ---
@@ -610,6 +613,22 @@ function enter(root: HTMLElement, kept?: Kept) {
         audio.addEventListener('loadedmetadata', () => { audio.currentTime = guide?.currentTime ?? back; void audio.play().catch(() => {}); }, { once: true, signal });
       } else if (quiet) { join(); void audio.play().catch(() => {}); }
     });
+  };
+  // --- La clé USB (room-drive.ts) : son morceau sort de l'enceinte où elle est branchée, sous les quatre pistes, sans passer par leur chemin ni par celui des bruits. ---
+  let memory: { audio: HTMLAudioElement; gain: GainNode; side: StereoPannerNode; on: boolean; still: number } | undefined;
+  const load = () => {
+    if (memory || !sound || !mix || !config.drive) return;
+    const audio = Object.assign(new Audio(config.drive), { preload: 'auto' }), gain = new GainNode(sound, { gain: 0 }), side = sound.createStereoPanner();
+    sound.createMediaElementSource(audio).connect(gain).connect(side).connect(mix.rest); memory = { audio, gain, side, on: false, still: 0 };
+  };
+  /** Doux, plus fort tout près. Il s'arrête pendant la vidéo du téléphone, le plateau, la fin et l'autre pièce, puis reprend où il en était. */
+  const whisper = (dt: number) => {
+    if (!memory || !drive) return;
+    const { audio, gain, side, on } = memory, at = drive.at, heard = on && at >= 0 && !document.hidden && !audio.ended && !away && !passing && !hand?.loud && !butler?.busy && !finale?.busy && !finale?.over; drive.sounding = heard;
+    if (on && at >= 0) { const [dx, dz] = [SPEAKERS[at].x - me.x, SPEAKERS[at].z - me.z], far = Math.hypot(dx, dz); gain.gain.setTargetAtTime(heard ? MEMORY / (1 + far * far * 0.35) : 0, sound!.currentTime, 0.15); side.pan.setTargetAtTime(Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.75, sound!.currentTime, 0.1); }
+    else gain.gain.setTargetAtTime(0, sound!.currentTime, 0.04);
+    memory.still = heard || drive.state.u >= 0 ? 0 : memory.still + dt;
+    if (heard && audio.paused) void audio.play().catch(() => {}); else if (memory.still > 0.7 && !audio.paused) audio.pause();
   };
   const keeper = setInterval(() => revive(), 700);
   for (const name of ['pointerup', 'keydown'] as const) addEventListener(name, () => { if (sound && (sound.state !== 'running' || voices.some((v) => v?.audio.paused))) revive(true); }, { signal });
@@ -744,6 +763,8 @@ function enter(root: HTMLElement, kept?: Kept) {
       if (papers?.busy) showing = 0; else if (!reading) showing = Math.max(0, showing - step);
       peels.classList.toggle('on', showing > 0 && !reading && !away && !passing && !finale?.busy);
       if (favour && !away && !passing) { if (favour.still) speed.ahead = speed.east = 0; favour.live(performance.now() / 1000, step, me, calm); }
+      if (drive && !away && !passing) drive.live(step, me, EYE, calm);
+      whisper(step);
       if (keyring && !away && !passing && !finale?.busy) { if (keyring.busy) speed.ahead = speed.east = 0; keyring.live(step, me, EYE, calm); }
       if (butler && !away && !passing) butler.live(step, me, !!finale?.busy, calm);
       if (!away) soak.live(step, me);
@@ -817,12 +838,12 @@ function enter(root: HTMLElement, kept?: Kept) {
   signal.addEventListener('abort', () => {
     cancelAnimationFrame(frame); clearInterval(guard); clearInterval(keeper);
     document.exitPointerLock?.();
-    for (const { audio } of [...(handed ? [] : voices.filter(Boolean)), ...(trailer ? [trailer] : [])]) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    for (const { audio } of [...(handed ? [] : voices.filter(Boolean)), ...(trailer ? [trailer] : []), ...(memory ? [memory] : [])]) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
     hand?.close();
     if (!handed) void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get favour() { return favour; }, get keyring() { return keyring; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, away: () => away, get beyond() { return beyond; }, get mix() { return mix; }, get master() { return master; }, get music() { return music; }, get torn() { return torn; }, get stock() { return stock; }, get club() { return club; }, get balloon() { return balloon; }, bench, noise, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get favour() { return favour; }, get keyring() { return keyring; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, away: () => away, get beyond() { return beyond; }, get mix() { return mix; }, get master() { return master; }, get music() { return music; }, get torn() { return torn; }, get stock() { return stock; }, get club() { return club; }, get balloon() { return balloon; }, get drive() { return drive; }, get memory() { return memory; }, bench, noise, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 

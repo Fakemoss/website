@@ -11,6 +11,7 @@ import { buildFinale } from './room-finale';
 import { buildTraces } from './room-traces';
 import { type Butler, buildButler } from './room-butler';
 import { buildPapers } from './room-papers';
+import { buildDrive } from './room-drive';
 import { type Key, PORTRAIT, buildKey } from './room-key';
 import { buildDispensers } from './room-dispenser';
 import { buildTorn } from './room-dog';
@@ -19,7 +20,7 @@ import { AISLE, BASIN, BLOCK, CLUB, COLD, CURTAIN, EYE, GAP, LOW, NOTE, NOTICE, 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
 /** Une porte de cabine. Libre : elle tourne autour de (x, z), de 0 (fermée) à 1 (ouverte). Sans `turn`, elle est verrouillée ; `ajar` l'entrouvre à la fin des tâches, sauf si elle est occupée (`taken`). `bolt` : le verrou qu'on a mis. `later` : elle ne s'ouvre plus tant que le reste n'est pas fait. `hush` : verrouillée, elle ne dit rien, jusqu'à ce qu'on la débloque. `mute` : plus personne derrière ; devant elle, on ne propose rien, pas même la porte d'à côté. `flat` : celle du fond des urinoirs, fermée le long de x, elle s'ouvre vers +z. */
-export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean; later?: boolean; slam?: boolean; hush?: boolean; mute?: boolean; flat?: boolean }
+export interface Door { x: number; z: number; width: number; out: number; along: number; mid: number; z0: number; z1: number; open: number; goal: number; turn?: (open: number) => void; ajar?: (open: number) => void; taken?: boolean; bolt?: boolean; wait?: boolean; later?: boolean; slam?: boolean; hush?: boolean; mute?: boolean; flat?: boolean; leaf?: Mesh }
 /** Le téléphone posé près du papier : `gone` passe à vrai quand on a pris la ligne. `held` : on le prend en main ; `grip` : 0 sur l'étagère, 1 devant les yeux ; `hidden` : l'écran dessiné l'a remplacé.
  *  `view` : la hauteur des yeux, le champ, puis la taille et le décalage de l'écran dessiné, en parts de l'image. `landed` : il vient de se reposer. */
 export interface Phone { grip: number; hidden?: boolean; view?: { eye: number; fov: number; tall: number; low: number }; landed?: () => void; x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean; free?: boolean; held?: boolean }
@@ -45,7 +46,8 @@ const LIGHTS: { at: V; color: V; power: number }[] = [
   { at: [4.9, 1, 9.3], color: [0.8, 0.3, 1.2], power: 0.5 }
 ];
 
-export function buildRoom(image: HTMLImageElement) {
+/** `drives` : la clé USB est là (son fichier existe). */
+export function buildRoom(image: HTMLImageElement, drives = false) {
   const solids: Solid[] = [], walls: Wall[] = [], doors: Door[] = [];
   let phone: Phone | undefined, mess: Place | undefined, seat: Place | undefined, visit: Place | undefined, guarded: Place | undefined, guest: { x: number; z: number; out: number; wall: Wall } | undefined, feet: { x: number; z: number; out: number } | undefined;
   const basins: Bowl[] = [], stalls: Bowl[] = [];
@@ -339,7 +341,7 @@ export function buildRoom(image: HTMLImageElement) {
     });
     const g = new BufferGeometry(), color = new BufferAttribute(new Float32Array(p.length), 3), mesh = new Mesh(g, paint);
     g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('color', color);
-    mesh.position.set(door.x, 0, door.z); group.add(mesh);
+    mesh.position.set(door.x, 0, door.z); group.add(mesh); door.leaf = mesh;
     const turn = (open: number) => {
       door.open = open; mesh.rotation.y = angle(open);
       for (let i = 0; i < p.length; i++) color.array[i] = seen[0][i] + (seen[1][i] - seen[0][i]) * open;
@@ -616,7 +618,8 @@ export function buildRoom(image: HTMLImageElement) {
   const papers = mess && seat && buildPapers({ stall: seat, group, light, poster: texture('poster'), mess, shut: doors.find((d) => d.ajar && d.x > BLOCK.right + 1) });
   const stock = buildDispensers(group, light); moves.push((_, dt, me, calm) => stock.live(dt, me, calm));
   const club = buildClub(group, light, glasses, texture('beer')), balloon = buildBalloon(group);
+  const step = (ROW.to - ROW.from) / ROW.cabins, bare = drives && ROW.plain >= 0 ? doors.find((d) => d.leaf && d.turn && Math.abs(d.x - ROW.left) < 0.1 && Math.abs(d.mid - ROW.from - step * (ROW.plain + 0.5)) < 0.1) : undefined, drive = bare && buildDrive({ group, light, door: bare });
   // Le chien l'a traversé : le rideau reste déchiré jusqu'à la fin de la visite.
   const { torn } = buildTorn(light); torn.visible = false; group.add(torn);
-  return { group, torn, stock, club, balloon, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  return { group, torn, stock, club, balloon, drive, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }
