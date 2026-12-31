@@ -2,11 +2,11 @@
 // Les boutons de la page, transparents, sont posés sur les touches dessinées : doigt, souris, clavier et lecteur d'écran.
 import { CanvasTexture, Mesh, MeshBasicMaterial, NearestFilter, OrthographicCamera, PlaneGeometry, SRGBColorSpace, Scene, type WebGLRenderer } from 'three';
 
-export interface PhoneWords { code: string; hint: string; unlock: string; play: string; down: string; erase: string; by: string; next?: string; title?: string }
+export interface PhoneWords { code: string; hint: string; unlock: string; play: string; down: string; erase: string; by: string; next?: string; title?: string; last?: string }
 type State = 'lock' | 'code' | 'ready' | 'play';
 type Rect = [number, number, number, number];
 interface Key { label: string; name: string; at: Rect; act: () => void }
-interface Kit { words: PhoneWords; video: string; next?: string; keys: HTMLElement; calm: boolean; sound: () => AudioContext | undefined; out: () => AudioNode | undefined; done: () => void }
+interface Kit { words: PhoneWords; video: string; next?: string; last?: string; keys: HTMLElement; calm: boolean; sound: () => AudioContext | undefined; out: () => AudioNode | undefined; done: () => void }
 
 const INK = '#e8f2ea', DIM = '#7f9a8c', GLASS = '#0a100e';
 
@@ -14,6 +14,8 @@ const INK = '#e8f2ea', DIM = '#7f9a8c', GLASS = '#0a100e';
 const COLORS = ['050203', '1c0504', '340803', '4a1004', '701a08', '9c2a0a', 'cc4420', '5a2c0c', '8a4f20', 'b87436', 'e0a05a', 'ffdf8e', 'fff6d0', '1a2236', '4a6488', 'a8bcd0'].map((c) => [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16)));
 /** Ses couleurs à elle, pour la deuxième vidéo : sable, mer, peau. */
 const BEACH = ['171317', '2f2f38', '4f2b23', '182565', '424a5e', '69504c', '8e625c', '7b7679', 'b37f7b', '989192', 'b5a8a5', 'a0adbf', 'dfa19e', 'c2c1c7', 'f0c4bf', 'e4e6ed'].map((c) => [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16)));
+/** Et pour la troisième : noir, jaune acide, rouge, cheveux blonds. */
+const ACID = ['070205', '1a1114', '34150d', '2e2a26', '4a2410', '642314', '5a5a34', '8d531f', 'd8301a', 'e87a1c', '79785d', '9a9c2c', 'e6ea22', 'b2b38b', 'd9d49a', 'f2f3e6'].map((c) => [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16)));
 /** Combien de temps le titre de la deuxième vidéo reste affiché, en secondes. */
 const TITLE = 4.5;
 const DOTS = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v / 15 - 0.5) * 34), RATE = 12;
@@ -35,7 +37,7 @@ const nearest = (colors: number[][]) => {
   return table;
 };
 
-export const buildPhone = ({ words, video: first, next: second, keys: board, calm, sound, out, done }: Kit) => {
+export const buildPhone = ({ words, video: first, next: second, last: third, keys: board, calm, sound, out, done }: Kit) => {
   const scene = new Scene(), camera = new OrthographicCamera(0, 1, 1, 0, -1, 1), canvas = document.createElement('canvas'), pen = canvas.getContext('2d')!;
   const face = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ transparent: true, depthTest: false })), veil = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false }));
   veil.renderOrder = 0; face.renderOrder = 1; scene.add(veil, face);
@@ -44,7 +46,7 @@ export const buildPhone = ({ words, video: first, next: second, keys: board, cal
   /** Les vidéos du fil : on passe à la suivante en faisant glisser vers le haut. */
   interface Clip { src: string; by: string; title?: string; colors: number[][]; film?: HTMLVideoElement; speaker?: GainNode; coming?: Promise<void>; local: string; table?: Uint8Array; sprite: HTMLCanvasElement; beat: number }
   const clip = (src: string, by: string, colors: number[][]): Clip => ({ src, by, colors, local: '', sprite: document.createElement('canvas'), beat: -1 });
-  const feed = [clip(first, words.by, COLORS), ...(second ? [{ ...clip(second, words.next ?? words.by, BEACH), title: words.title }] : [])];
+  const feed = [clip(first, words.by, COLORS), ...(second ? [{ ...clip(second, words.next ?? words.by, BEACH), title: words.title }] : []), ...(second && third ? [clip(third, words.last ?? words.by, ACID)] : [])];
   /** Celle qu'on regarde, celle d'où l'on vient, et ce qu'il reste à glisser, de 1 ou -1 à 0. */
   let now = 0, past = 0, slide = 0;
 
@@ -103,8 +105,8 @@ export const buildPhone = ({ words, video: first, next: second, keys: board, cal
     if (c.film) return void fetchFilm(c);
     const film = c.film = Object.assign(document.createElement('video'), { playsInline: true, preload: 'auto' }), here = () => held && state === 'play' && feed[now] === c;
     film.addEventListener('ended', () => { if (here()) done(); }); // finie, le téléphone se repose tout seul
-    film.addEventListener('error', () => { if (!here()) return; if (now) turn(-1); else go('ready'); }); film.addEventListener('loadedmetadata', () => { if (held && feed[now] === c) refresh(); });
-    film.addEventListener('playing', () => { if (c === feed[0] && feed[1]) load(feed[1]); }); // la suivante se prépare pendant la première
+    film.addEventListener('error', () => { if (!here()) return; if (now) { slide = 0; turn(-1); } else go('ready'); }); film.addEventListener('loadedmetadata', () => { if (held && feed[now] === c) refresh(); });
+    film.addEventListener('playing', () => { const after = feed[feed.indexOf(c) + 1]; if (after) load(after); }); // la suivante se prépare pendant celle-ci
     const ctx = sound(), to = out();
     if (ctx && to) ctx.createMediaElementSource(film).connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 420 })).connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 4200 })).connect(c.speaker = new GainNode(ctx, { gain: near && feed[now] === c ? LOUD : 0 })).connect(to);
     void fetchFilm(c);
