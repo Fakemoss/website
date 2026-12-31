@@ -76,7 +76,7 @@ const shout = (shapes: P[][]) => {
 
 export const buildPig = ({ group, light, back, out, mid, x }: Kit) => {
   // --- Le mot, au-dessus de la cuvette ---
-  const words = new Mesh(new PlaneGeometry(0.72, 0.332), new MeshBasicMaterial({ map: write(), transparent: true, depthWrite: false, side: DoubleSide })), uv = words.geometry.attributes.uv;
+  const words = Object.assign(new Mesh(new PlaneGeometry(0.72, 0.332), new MeshBasicMaterial({ map: write(), transparent: true, depthWrite: false, side: DoubleSide })), { name: 'tag' }), uv = words.geometry.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); // le plan est en miroir, pas l'écriture
   words.position.set(back + out * 0.032, 1.56, mid - 0.01); words.rotation.y = (out * Math.PI) / 2; words.renderOrder = 1; group.add(words);
 

@@ -8,7 +8,7 @@ import { BASIN, TAPS } from './room-map';
 type V = [number, number, number];
 /** Une cabine : sa façade, son fond, vers où elle s'ouvre, son milieu et ses cloisons. */
 export interface Place { front: number; back: number; out: number; mid: number; z0: number; z1: number }
-export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz' | 'bark' | 'rip' | 'gallop' | 'step' | 'draw' | 'flick' | 'hum' | 'creak' | 'tray' | 'tear' | 'shine' | 'suso' | 'groan' | 'glug' | 'air' | 'splash' | 'pour' | 'hands' | 'sigh' | 'squelch' | 'cough' | 'gurgle' | 'heave';
+export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz' | 'blaze' | 'crackle' | 'scrape' | 'whisper' | 'step' | 'draw' | 'flick' | 'hum' | 'creak' | 'tray' | 'tear' | 'shine' | 'suso' | 'groan' | 'glug' | 'air' | 'splash' | 'pour' | 'hands' | 'sigh' | 'squelch' | 'cough' | 'gurgle' | 'heave';
 export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'rip' | 'peel' | 'look' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink' | 'smoke' | 'unlock' | 'turn' | 'help' | 'give' | 'up' | 'knock' | 'dry' | 'fill' | 'plug' | 'puke';
 export interface Spot { word: TaskWord | 'read' | 'open' | 'take'; x: number; z: number; act: () => void }
 export interface Body { x: number; z: number; turn: number; tilt: number }
@@ -50,7 +50,7 @@ const makeTag = (text: string, seed: number, shade: V) => {
   const plane = new PlaneGeometry(WIDE, TALL), uv = plane.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); // le plan est en miroir, les lettres non
   const mesh = new Mesh(plane, new MeshBasicMaterial({ map, color: new Color(...(shade.map((v) => Math.min(1.1, 0.35 + v * 0.65)) as V)), transparent: true, depthWrite: false, side: DoubleSide }));
-  mesh.renderOrder = 1; mesh.visible = false;
+  mesh.name = 'tag'; mesh.renderOrder = 1; mesh.visible = false;
   let [now, goal, wet, wiped, wipe] = [0, 0, 0, 0, 0];
   return {
     mesh,
