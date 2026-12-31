@@ -7,6 +7,9 @@ import { buildSoak } from './room-flood';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
 import type { Altar } from './room-altar';
 import type { Ash, Favour } from './room-favour';
+import type { Puddle } from './room-sick';
+import type { Scrap } from './room-balloon';
+import type { Dropped } from './room-dispenser';
 import type { Butler } from './room-butler';
 import { type Look, type Papers, family } from './room-papers';
 import type { Drive } from './room-drive';
@@ -44,8 +47,9 @@ const LINE = 10; // secondes qu'une ligne prend sur la visite ; un verre d'eau l
 const HAZE = [0, 0.8, 1.05, 1.3]; // une, deux, trois lignes : la vue se trouble un peu plus, jamais au-delà
 /** Ce qui passe d'une visite à la suivante quand on recommence : le son déjà autorisé par le visiteur, pour l'iPhone. */
 interface Kept { sound: AudioContext; mix: { fade: GainNode; music: AudioNode; rest: AudioNode }; voices: { audio: HTMLAudioElement; own: GainNode; gain: GainNode; side: StereoPannerNode }[]; rush?: AudioBuffer; chant?: AudioBuffer }
-/** Les mégots tombés, d'une visite à l'autre. Partir pour de bon les efface. */
-let ash: Ash[] = [];
+/** Ce qui traîne par terre, d'une visite à l'autre : mégots, vomi, ce qui est tombé des distributeurs, étuis déchirés. Partir pour de bon efface tout. */
+const CLEAN: { ash: Ash[]; puddles: Puddle[]; dropped: Dropped[][]; scraps: Scrap[] } = { ash: [], puddles: [], dropped: [], scraps: [] };
+let mess = CLEAN;
 
 function enter(root: HTMLElement, kept?: Kept) {
   const fresh = root.cloneNode(true) as HTMLElement; // la page d'avant, pour pouvoir recommencer
@@ -339,7 +343,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
   const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive); ({ hell, maxhete, sick, drive, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: () => { load(); hinted = 'plug'; told = 0; }, start: () => { load(); if (!memory) return; clearTimeout(resting); if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (!memory) return; if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; begun = memory.on = true; }, unplugged: () => silence() }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
-    if (favour) Object.assign(favour, { noise, read, knock: (door: Door, hits: [number, number][]) => knock(door, hits, true), has: () => !!stock?.pocket.tampon, spend: () => { stock!.pocket.tampon--; } }); favour?.litter(ash);
+    if (favour) Object.assign(favour, { noise, read, knock: (door: Door, hits: [number, number][]) => knock(door, hits, true), has: () => !!stock?.pocket.tampon, spend: () => { stock!.pocket.tampon--; } }); favour?.litter(mess.ash); sick?.litter(mess.puddles); stock?.litter(mess.dropped); balloon?.litter(mess.scraps);
     if (stock) stock.noise = noise;
     if (sick) Object.assign(sick, { noise, under, free: (a: { x: number; z: number }, b: { x: number; z: number }) => clear(a, b, 0.01), said: () => { hinted = 'sick'; told = 0; scales(); } });
     if (club) Object.assign(club, { noise, knock: (at: { x: number; mid: number }, hits: [number, number][], near: boolean) => knock(at, hits, near, true) });
@@ -510,12 +514,12 @@ function enter(root: HTMLElement, kept?: Kept) {
   const remain = () => { asking = false; ask.hidden = true; shut(); if (matchMedia('(pointer: fine)').matches) lock(); };
   stayer.addEventListener('click', remain, { signal });
   ask.querySelector('[data-exit]')!.addEventListener('click', () => { asking = false; ask.hidden = true; vanish(700); }, { signal });
-  /** Recommencer : la page redevient neuve, le son déjà permis reste, et les mégots aussi. */
+  /** Recommencer : la page redevient neuve, le son déjà permis reste, et ce qui traîne par terre aussi. */
   ask.querySelector('[data-again]')!.addEventListener('click', () => {
     asking = false; ask.hidden = true;
     vanish(500, () => {
       if (signal.aborted) return;
-      ash = [...favour?.ash ?? []]; handed = !!sound;
+      mess = { ash: favour?.ash ?? [], puddles: sick?.puddles ?? [], dropped: stock?.dropped ?? [], scraps: balloon?.scraps ?? [] }; handed = !!sound;
       for (const { audio, side } of voices.filter(Boolean)) { audio.pause(); side.disconnect(); }
       master?.disconnect(); music?.disconnect();
       again(root, fresh, sound && { sound, mix: mix!, voices, rush, chant });
@@ -898,6 +902,6 @@ function enter(root: HTMLElement, kept?: Kept) {
 let current: AbortController | undefined;
 /** Recommencer sans quitter la page : une salle neuve à la place de l'autre. */
 const again = (root: HTMLElement, fresh: HTMLElement, kept?: Kept) => { current?.abort(); root.replaceWith(fresh); current = enter(fresh, kept ?? undefined); };
-const start = () => { current?.abort(); ash = []; const root = document.querySelector<HTMLElement>('[data-room]'); current = root ? enter(root) : undefined; };
+const start = () => { current?.abort(); mess = CLEAN; const root = document.querySelector<HTMLElement>('[data-room]'); current = root ? enter(root) : undefined; };
 document.addEventListener('astro:page-load', start);
 document.addEventListener('astro:before-swap', () => { current?.abort(); current = undefined; });

@@ -8,6 +8,10 @@ import { foil } from './room-traces';
 const TURN = 0.45, FILL = 2.5, HAND = 0.35, SPEED = 6.4, DRY = 42;
 const soft = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
 
+/** Par terre : l'étui déchiré, ou l'anneau après l'éclat (`ring`). */
+export interface Scrap { x: number; z: number; turn: number; ring: boolean }
+const SCRAPS = 12;
+
 export const buildBalloon = (group: Group) => {
   let seed = 3; const some = () => { const v = Math.sin(++seed * 12.9898) * 43758.5453; return v - Math.floor(v); };
 
@@ -28,8 +32,9 @@ export const buildBalloon = (group: Group) => {
     blot(36, 35, 19); for (let i = 0; i < 20; i++) { const a = some() * 7, d = 17 + some() * 17; blot(36 + Math.cos(a) * d, 35 + Math.sin(a) * d, 0.8 + 3.6 * some() * (1 - (d - 17) / 24)); }
     return Object.assign(new CanvasTexture(board), { magFilter: NearestFilter, colorSpace: SRGBColorSpace });
   };
-  const marks: { mark: Group; wet: MeshBasicMaterial; runs: { m: Mesh; long: number; late: number }[]; t: number }[] = [], scraps: { m: Mesh; from: number; t: number }[] = [];
+  const marks: { mark: Group; wet: MeshBasicMaterial; runs: { m: Mesh; long: number; late: number }[]; t: number }[] = [], scraps: { m: Mesh; from: number; t: number; ring: boolean }[] = [];
   const latex = new MeshBasicMaterial({ color: '#b89a5c', side: DoubleSide }), wrapper = foil(0);
+  const ringed = () => new Mesh(new TorusGeometry(0.022, 0.0045, 5, 12).rotateX(Math.PI / 2), latex), torn = () => { const m = new Mesh(new PlaneGeometry(0.09, 0.09).rotateX(-Math.PI / 2), wrapper); m.geometry.setAttribute('color', new BufferAttribute(new Float32Array(12).fill(0.85), 3)); return m; };
 
   let step: 'none' | 'fill' | 'hand' | 'fly' = 'none', t = 0, burst = -1, sway = 0, swing = 0, hush = () => {}, from: Body = { x: 0, z: 0, turn: 0, tilt: 0 }, tap = { x: 0, z: 0 };
   const speed = new Vector3(), spot = new Vector3(), ray = new Raycaster(), away = new Vector3(), dir = new Vector3(), right = new Vector3(), up = new Vector3();
@@ -44,7 +49,7 @@ export const buildBalloon = (group: Group) => {
   const splash = (point: Vector3, normal: Vector3, on?: Object3D) => {
     const n = flip(normal.clone()), p = flip(point.clone());
     burst = 0; for (const s of spray) { s.m.visible = true; s.m.position.copy(p).addScaledVector(n, 0.03); s.m.scale.setScalar(0.5 + some() * 1.1); s.v.set(some() - 0.5, some() * 0.8 - 0.15, some() - 0.5).multiplyScalar(3.1).addScaledVector(n, 0.5 + 1.5 * some()); }
-    const scrap = new Mesh(new TorusGeometry(0.022, 0.0045, 5, 12).rotateX(Math.PI / 2), latex); scrap.position.copy(p).addScaledVector(n, 0.1); scrap.rotation.y = some() * 6; group.add(scrap); scraps.push({ m: scrap, from: scrap.position.y, t: 0 });
+    const scrap = ringed(); scrap.position.copy(p).addScaledVector(n, 0.1); scrap.rotation.y = some() * 6; group.add(scrap); scraps.push({ m: scrap, from: scrap.position.y, t: 0, ring: true });
     if (self.struck(p) || !on || !group.parent) return;
     // la tache se pose sur une surface plane : la plus grande qui tienne ici
     const wall = Math.abs(normal.y) < 0.7, top = wall ? new Vector3(0, 1, 0).addScaledVector(normal, -normal.y).normalize() : new Vector3(1, 0, 0).addScaledVector(normal, -normal.x).normalize(), side = top.clone().cross(normal), back = normal.clone().negate();
@@ -66,6 +71,9 @@ export const buildBalloon = (group: Group) => {
     left: (() => 0) as () => number, spend: () => {},
     /** Le majordome : l'a-t-on atteint en vol ; et quand ça éclate sur lui, il réagit (room-butler.ts). */
     touches: (() => false) as (p: Vector3) => boolean, struck: (() => false) as (p: Vector3) => boolean,
+    /** Ceux d'avant restent quand on recommence. */
+    get scraps(): Scrap[] { return scraps.map(({ m, ring }) => ({ x: m.position.x, z: m.position.z, turn: m.rotation.y, ring })).slice(-SCRAPS); },
+    litter: (before: Scrap[]) => { for (const { x, z, turn, ring } of before) { const m = ring ? ringed() : torn(); m.position.set(x, 0.01, z); m.rotation.y = turn; group.add(m); scraps.push({ m, from: 0.01, t: 9, ring }); } },
     get still() { return step === 'fill'; }, get held() { return step === 'hand'; }, get step() { return step; },
     get state() { return { step, marks: marks.length, at: [spot.x, spot.y, spot.z].map((v) => +v.toFixed(2)) }; },
     /** La fin commence : il disparaît des mains. */
@@ -73,8 +81,8 @@ export const buildBalloon = (group: Group) => {
     /** Devant le lavabo, tant qu'on ne regarde pas l'eau. */
     spots: (me: Body): Spot[] => step !== 'none' || !self.left() || me.tilt < -0.42 || Math.hypot(me.x - BASIN.x, me.z - BASIN.z) > 1.2 ? [] : [{ word: 'fill', x: BASIN.x, z: BASIN.z, act: () => {
       self.spend(); step = 'fill'; t = 0; from = { ...me }; tap = TAPS.map((a) => ({ x: BASIN.x + Math.sin(a) * 0.32, z: BASIN.z + Math.cos(a) * 0.32 })).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
-      self.noise('tear', 0.35); const scrap = new Mesh(new PlaneGeometry(0.09, 0.09).rotateX(-Math.PI / 2), wrapper); scrap.geometry.setAttribute('color', new BufferAttribute(new Float32Array(12).fill(0.85), 3));
-      scrap.position.set(me.x + (some() - 0.5) * 0.3, EYE - 0.6, me.z + (some() - 0.5) * 0.3); scrap.rotation.y = some() * 6; group.add(scrap); scraps.push({ m: scrap, from: scrap.position.y, t: 0 });
+      self.noise('tear', 0.35); const scrap = torn();
+      scrap.position.set(me.x + (some() - 0.5) * 0.3, EYE - 0.6, me.z + (some() - 0.5) * 0.3); scrap.rotation.y = some() * 6; group.add(scrap); scraps.push({ m: scrap, from: scrap.position.y, t: 0, ring: false });
     } }],
     throw: (me: Body, low: number) => {
       palm(me, low, spot); step = 'fly'; t = 0; speed.copy(dir).multiplyScalar(SPEED).addScaledVector(up, 0.9); self.noise('blow', 0.5);

@@ -7,6 +7,9 @@ import { foil } from './room-traces';
 type V = [number, number, number];
 /** Combien on en garde, et combien il y en a en tout. */
 const KEEP = 3, STOCK = 27;
+/** Un article par terre : le combientième c'était, où, et comment il est tourné. Au-delà de `PILE` par tas, recommencer enlève les plus anciens. */
+export interface Dropped { n: number; x: number; z: number; spin: number; lean: [number, number] }
+const PILE = 48;
 /** Le premier est un tampon, le seul qu'on puisse avoir ; puis des serviettes. Ceux qui tombent par terre alternent. */
 const isTampon = (n: number) => !n || (n >= KEEP && n % 2 === 0);
 /** Où ils sont le long du mur, leur bas, leur hauteur, leur largeur, leur profondeur, l'arrondi des arêtes. */
@@ -93,6 +96,9 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
     /** Ce qu'on a en poche. */
     pocket: { condom: 0, tampon: 0, pad: 0 },
     get taken() { return all.map((one) => one.taken); },
+    /** Ce qui traîne sous chaque appareil, et le remettre quand on recommence. */
+    get dropped() { return all.map((one) => one.dropped); },
+    litter: (before: Dropped[][]) => before.forEach((heap, i) => all[i].litter(heap)),
     get heaps() { return all.map((one) => one.heap); }
   };
 
@@ -156,25 +162,35 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
       g.visible = false; g.scale.setScalar(1.15); g.rotation.order = 'YXZ'; holder.add(g); return g;
     };
     // --- Le tas : chacun se pose sur ceux d'avant, là où il tombe ---
-    const heap: { x: number; y: number; z: number; thick: number }[] = [], falling: { item: Group; t: number; from: V; to: V; spin: number; lean: [number, number]; long: number; hop: number; landed: boolean }[] = [];
+    const heap: { x: number; y: number; z: number; thick: number }[] = [], falling: { item: Group; t: number; from: V; to: V; spin: number; lean: [number, number]; long: number; hop: number; landed: boolean; n: number }[] = [];
     let seed = rubber ? 0 : 500; const some = () => { const v = Math.sin(++seed * 12.9898) * 43758.5453; return v - Math.floor(v); };
     const under = lay(new CircleGeometry(1, 20).rotateX(-Math.PI / 2), '#000000'), dark: number[] = []; for (let i = 0; i < under.attributes.position.count; i++) dark.push(0, 0, 0, i ? 0 : 0.55);
     under.setAttribute('color', new BufferAttribute(new Float32Array(dark), 4)); // l'ombre du tas, qui grandit avec lui
     const shadow = new Mesh(under, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })); shadow.position.set(0, 0.004, face + 0.14); shadow.visible = false; holder.add(shadow);
     const drop = (item: Group, n: number) => {
-      const thick = rubber ? 0.0075 : isTampon(n) ? 0.03 : 0.018;
+      const thick = thickness(n);
       // plusieurs endroits possibles : il glisse vers le plus bas
-      const spot = Array.from({ length: 4 }, () => { const a = some() * 7, r = (rubber ? 0.12 : 0.15) * some() ** 0.7, x = Math.cos(a) * r * 1.2, z = face + 0.14 + Math.sin(a) * r * 0.85; return { x, z, y: Math.max(0, ...heap.filter((h) => Math.hypot(h.x - x, h.z - z) < 0.065).map((h) => h.y + h.thick)) }; }).sort((a, b) => a.y - b.y)[0], { x, y, z } = spot;
+      const spot = Array.from({ length: 4 }, () => { const a = some() * 7, r = (rubber ? 0.12 : 0.15) * some() ** 0.7, x = Math.cos(a) * r * 1.2, z = face + 0.14 + Math.sin(a) * r * 0.85; return { x, z, y: rest(x, z) }; }).sort((a, b) => a.y - b.y)[0], { x, y, z } = spot;
       heap.push({ x, y, z, thick });
       const hop = rubber ? 0 : 0.9, from: V = [item.position.x, item.position.y, item.position.z], fall = from[1] - y, long = (hop + Math.sqrt(hop * hop + 19.6 * fall)) / 9.8, tip = y ? 0.35 : 0;
-      falling.push({ item, t: 0, from, to: [x, y + thick / 2 + 0.002, z], spin: (some() - 0.5) * 5, lean: [(some() - 0.5) * tip, (some() - 0.5) * tip], long, hop, landed: false });
+      falling.push({ item, t: 0, from, to: [x, y + thick / 2 + 0.002, z], spin: (some() - 0.5) * 5, lean: [(some() - 0.5) * tip, (some() - 0.5) * tip], long, hop, landed: false, n });
     };
+    const thickness = (n: number) => rubber ? 0.0075 : isTampon(n) ? 0.03 : 0.018, rest = (x: number, z: number) => Math.max(0, ...heap.filter((h) => Math.hypot(h.x - x, h.z - z) < 0.065).map((h) => h.y + h.thick)), shade = () => { shadow.visible = true; shadow.scale.setScalar(0.1 + 0.13 * Math.min(1, heap.length / 8)); };
 
     let taken = 0, t = -1, no = -1, dropped = false, item: Group | undefined;
     const going: { item: Group; t: number; from: Vector3; lean: number }[] = [], pocket = new Vector3(), inverse = basis.clone().invert();
     return {
       get taken() { return taken; },
       get heap() { return heap; },
+      get dropped(): Dropped[] { return falling.map(({ n, to: [x, , z], spin, lean }) => ({ n, x, z, spin, lean })).slice(-PILE); },
+      /** Le tas d'avant, reposé dans l'ordre : ceux du dessus descendent si les plus anciens sont partis. */
+      litter: (before: Dropped[]) => {
+        for (const { n, x, z, spin, lean } of before) {
+          const item = article(n), thick = thickness(n), y = rest(x, z), to: V = [x, y + thick / 2 + 0.002, z]; heap.push({ x, y, z, thick }); item.visible = true; item.position.set(...to); item.rotation.set(-Math.PI / 2 + lean[0], spin, lean[1]);
+          falling.push({ item, n, t: 99, from: to, to, spin, lean, long: 0, hop: 0, landed: true });
+        }
+        seed += before.length * 9; if (before.length) shade(); // les suivants ne retombent pas aux mêmes endroits
+      },
       spots: (): Spot[] => [{ word: 'take', x: ROOM.width - 0.1, z: mid, act: () => {
         if (no >= 0 || t >= 0) return;
         if (taken >= STOCK) { no = 0; self.noise('rattle', 0.14); return; }
@@ -193,7 +209,7 @@ export const buildDispensers = (group: Group, light: (at: V, normal: V) => V) =>
           if (calm) f.t = 99;
           f.item.position.set(f.from[0] + (f.to[0] - f.from[0]) * e, u < 1 ? f.from[1] + f.hop * f.t - 4.9 * f.t * f.t : f.to[1] + (calm || v > 0.2 ? 0 : 0.028 * Math.sin((v / 0.2) * Math.PI)), f.from[2] + (f.to[2] - f.from[2]) * e);
           f.item.rotation.set(-Math.PI / 2 + f.lean[0] - (1 - u) * u * 7, f.spin * e, f.lean[1]);
-          if (u >= 1 && !f.landed) { f.landed = true; shadow.visible = true; shadow.scale.setScalar(0.1 + 0.13 * Math.min(1, heap.length / 8)); f.item.position.y = calm ? f.to[1] : f.item.position.y; self.noise('tap', 0.14); }
+          if (u >= 1 && !f.landed) { f.landed = true; shade(); f.item.position.y = calm ? f.to[1] : f.item.position.y; self.noise('tap', 0.14); }
           if (v > 0.35) f.item.position.set(...f.to);
         }
         if (no >= 0) { // il est vide
