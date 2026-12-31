@@ -24,12 +24,13 @@ import type { Finale } from './room-finale';
 import type { Maxhete } from './room-maxhete';
 import type { Hell } from './room-hell';
 import type { Drink } from './room-traces';
+import { type LessonWords, buildLesson } from './room-lesson';
 import { type HeldPhone, type PhoneWords, buildPhone } from './room-phone';
 import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
 import { FLICKS, scrubs } from './room-tasks';
 import { AISLE, BLOCK, CLUB, EYE, FLYER, NOTE, NOTICE, ROW, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { flyer?: boolean; phone?: { video: string; next?: string; last?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; drive?: string; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { key: string; water: string; taste: string; plug: string; sick: string; tampon: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
+interface Config { flyer?: boolean; lesson: LessonWords; phone?: { video: string; next?: string; last?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; drive?: string; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { key: string; water: string; taste: string; plug: string; sick: string; tampon: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
 /** Entre les enceintes 2, 3 et 4 : elles y sont presque à égalité. */
 const MIDDLE = { x: 4.95, z: 6.4 };
@@ -377,7 +378,9 @@ function enter(root: HTMLElement, kept?: Kept) {
   }, { signal });
   addEventListener('keyup', (e) => keys.delete(e.code), { signal });
   addEventListener('blur', () => keys.clear(), { signal });
-  const look = (dx: number, dy: number, k: number) => { me.turn += dx * k; me.tilt = Math.max(-1.1, Math.min(1.1, me.tilt - dy * k)); };
+  /** Les premiers gestes, montrés une fois par entrée ; pas quand on recommence. */
+  const lesson = kept ? undefined : buildLesson({ box: $('lesson'), pad, stick, act: $('act'), words: config.lesson, touch: matchMedia('(any-pointer: coarse) and (hover: none)').matches, calm });
+  const look = (dx: number, dy: number, k: number) => { lesson?.looked(Math.hypot(dx, dy) * k); me.turn += dx * k; me.tilt = Math.max(-1.1, Math.min(1.1, me.tilt - dy * k)); };
   const push = { id: -1, x: 0, y: 0, a: 0, b: 0 }, gaze = { id: -1, x: 0, y: 0 };
   const lock = () => { try { void (canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* on regarde en glissant */ } };
   addEventListener('mousemove', (e) => { if (playing && !reading && document.pointerLockElement === canvas) look(Math.max(-150, Math.min(150, e.movementX)), Math.max(-150, Math.min(150, e.movementY)), 0.0024); }, { signal });
@@ -577,8 +580,11 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (word && act.textContent !== word) { act.textContent = word; act.classList.toggle('dim', now!.word === 'locked'); }
   };
   const refuse = () => { act.classList.remove('no'); void act.offsetWidth; act.classList.add('no'); };
+  /** Un mot qu'on peut toucher pour de bon. */
+  const useful = () => !!facing && act.classList.contains('on') && !['locked', 'later'].includes(facing.word);
   const touch = () => {
     if (!playing || reading || passing || !facing) return;
+    if (useful()) lesson?.tapped();
     if (['force', 'again', 'harder', 'almost'].includes(facing.word)) return force();
     if (facing.spot) facing.spot.act();
     else if (facing.word === 'flush') { pull(facing.bowl!); tasks?.flushed(facing.bowl!); }
@@ -676,7 +682,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       away = !away && !!beyond; strain = secret.give = secret.jolt = 0;
       Object.assign(me, away ? ARRIVAL : { x: SECRET.x + 0.45, z: SECRET.z, turn: Math.PI / 2 }, { tilt: 0 }); if (soaked) soak.begin(me);
       speed.ahead = speed.east = 0; keys.clear(); push.id = gaze.id = -1; push.a = push.b = 0; place();
-      hear(true); hint.classList.add('off'); root.classList.toggle('beyond', away);
+      hear(true); root.classList.toggle('beyond', away);
       eye.near = away ? 0.12 : 0.05; fit();
       if (away) {
         mix?.fade.gain.setTargetAtTime(1, sound!.currentTime, 0.1); // même si l'on part dans les dernières secondes
@@ -717,7 +723,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     // passer une porte vers l'extérieur, c'est partir
     const outward = c * speed.ahead - s * speed.east;
     if (!away && Math.abs(me.x - CLUB.x) < CLUB.width / 2 && outward < -0.3 && me.z < BODY + 0.05) wonder(true);
-    if (gone > 0.004) hint.classList.add('off');
+    lesson?.walked(gone);
   };
 
   // --- Le temps ---
@@ -762,7 +768,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
     if (!playing || document.hidden) return 0;
-    if (!away && !passing && !finale?.busy && !favour?.still && !tasks?.drinking) left -= dt; // les cinq minutes attendent pendant la visite, et pendant qu'on boit
+    if (!away && !passing && !finale?.busy && !favour?.still && !tasks?.drinking && !lesson?.waiting) left -= dt; // les cinq minutes attendent pendant la visite, et pendant qu'on boit
     if (away && !passing) { stay -= dt; const flood = beyond!.flood; if (flood.time < 0 ? stay <= 0 : flood.over) pass(); } // la salle qui se remplit va jusqu'au bout
     if (finale?.busy) { daze = level = 0; owed = false; } // on y voit clair d'un coup
     else if (!hand?.held && daze > 0) { daze = Math.max(0, daze - dt); if (!daze) level = 0; }
@@ -862,7 +868,8 @@ function enter(root: HTMLElement, kept?: Kept) {
       if (!tasted && drink?.finished && told < 0 && !reading && !away) { tasted = true; hinted = 'taste'; told = 0; } // la dernière gorgée d'espresso martini
       if (told >= 0 && !reading) told = (hinted === 'water' ? !level : hinted === 'key' ? !!keyring?.taken : hinted === 'tampon' ? !!stock?.pocket.tampon : hinted === 'plug' && (drive?.state.where === 'speaker' || told > 5)) || (hinted === 'sick' && told > 5) || told > 7 ? -1 : told + dt;
       if (told > 0) { const text = config.hints[hinted]; if (tip.textContent !== text) tip.textContent = text; }
-      tip.classList.toggle('off', !(told > 0.3 && told < (hinted === 'plug' || hinted === 'sick' ? 4.8 : 6.5)) || !!finale?.busy || away); if (told > 0) hint.classList.add('off');
+      tip.classList.toggle('off', !(told > 0.3 && told < (hinted === 'plug' || hinted === 'sick' ? 4.8 : 6.5)) || !!finale?.busy || away);
+      if (playing && lesson) { if (reading || away) lesson.skip(); lesson.live(Math.min(dt, 0.1), useful(), reading || passing || away || !!finale?.busy); }
       smoke.live(Math.min(dt, 0.1), me, small.width / small.height, eye.fov, reading || !!finale?.busy || !!favour?.still || !!altar?.busy || away, !!drink?.busy || !!hand?.held || !!tasks?.gulping, away ? 0.8 : (favour?.light ?? 1) * (1 - 0.85 * (finale?.dark ?? 0)), calm); smoke.render(renderer, flat);
     renderer.setRenderTarget(null); renderer.render(screen, flat);
   };
@@ -895,7 +902,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (!handed) void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { get hell() { return hell; }, get maxhete() { return maxhete; }, me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get favour() { return favour; }, get keyring() { return keyring; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, away: () => away, get beyond() { return beyond; }, get mix() { return mix; }, get master() { return master; }, get music() { return music; }, get stock() { return stock; }, get club() { return club; }, get balloon() { return balloon; }, get sick() { return sick; }, get drive() { return drive; }, get memory() { return memory; }, bench, noise, loudness: () => loudness, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { get hell() { return hell; }, get maxhete() { return maxhete; }, me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get favour() { return favour; }, get keyring() { return keyring; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, lesson: () => lesson?.state, away: () => away, get beyond() { return beyond; }, get mix() { return mix; }, get master() { return master; }, get music() { return music; }, get stock() { return stock; }, get club() { return club; }, get balloon() { return balloon; }, get sick() { return sick; }, get drive() { return drive; }, get memory() { return memory; }, bench, noise, loudness: () => loudness, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 
