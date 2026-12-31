@@ -26,7 +26,7 @@ import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
 import { FLICKS, scrubs } from './room-tasks';
 import { AISLE, BLOCK, CLUB, EYE, FLYER, NOTE, NOTICE, ROW, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; drive?: string; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { key: string; water: string; taste: string; plug: string; sick: string; tampon: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
+interface Config { flyer?: boolean; phone?: { video: string; next?: string; last?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; drive?: string; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { key: string; water: string; taste: string; plug: string; sick: string; tampon: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
 /** Entre les enceintes 2, 3 et 4 : elles y sont presque à égalité. */
 const MIDDLE = { x: 4.95, z: 6.4 };
@@ -490,7 +490,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const water = () => { thirst = -1; const back = lost.pop() ?? 0; if (back) { left += back; tell(back); } if (owed) owed = false; else level = Math.max(0, level - 1); if (!level) daze = 0; };
   const pickUp = () => {
     if (!config.phone || !phone) return;
-    hand ??= buildPhone({ words: config.phone.words, video: config.phone.video, next: config.phone.next, keys: $('keys'), calm, sound: () => sound, out: () => master, done: () => putDown() });
+    hand ??= buildPhone({ words: config.phone.words, video: config.phone.video, next: config.phone.next, last: config.phone.last, keys: $('keys'), calm, sound: () => sound, out: () => master, done: () => putDown() });
     reading = phone.held = true; mobile.hidden = false; root.classList.add('reading');
     keys.clear(); push.id = gaze.id = -1; push.a = push.b = speed.ahead = speed.east = 0; place();
     document.exitPointerLock?.(); hand.lift();
