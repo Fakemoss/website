@@ -84,6 +84,8 @@ export const buildSick = (group: Group, light: (at: V, normal: V) => V, beer: Ca
     /** On vient de boire : un mot à l'écran. */
     said: () => {},
     get busy() { return sip >= 0 || t >= 0; }, get sick() { return wait >= 0; },
+    /** Ce qu'il reste à tenir, en secondes ; 0 : on n'est pas malade. */
+    get left() { return wait >= 0 ? Math.max(0, HOLD - since) : 0; },
     get low() { return t < 0 ? 0 : 0.42 * soft(t / BEND) * (1 - soft((t - UP) / (END - UP))); },
     /** Le malaise, de 0 à 1 : la vue se trouble, et penche. */
     get queasy() { return queasy; },

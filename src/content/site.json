@@ -517,12 +517,12 @@
           ] },
           { "name": "The pendrive", "spots": [
             { "name": "Forgotten on a hook", "text": "A green plush hangs inside the door of the toilet under speaker 2. Take it." },
-            { "name": "Plug me", "text": "Speaker 1. Look up, a small blue light blinks. Plug in: TMWYW plays in the whole room until the end." }
+            { "name": "Plug me", "text": "Speaker 1. Look up, a small blue light blinks. Plug in: TMWYW plays in the whole room until you Unplug it." }
           ] },
           { "name": "What you can drink", "spots": [
             { "name": "The fountain", "text": "Wash your hands. After a line, Drink: each time clears your sight a little and gives back 10 seconds. With a condom in your pocket, Fill makes a water balloon to Throw. After washing, Dry your hands at the dryer." }
           ], "marks": [
-            { "mark": "beer", "text": "Three beers: on the hand dryer, on the bench, and on the shelf in 2. Then Pee at the urinals on the left takes longer." },
+            { "mark": "beer", "text": "Three beers: on the hand dryer, on the bench, and on the shelf in 2. Then Pee at the urinals on the left takes longer. You can Pee only once, until you drink something." },
             { "mark": "butts", "text": "Two beers with cigarette butts: under speaker 2, and on the floor by a urinal on the right. One sip, and 20 seconds later you are sick. In front of a toilet bowl you can Puke in it, then Flush. If not, it goes on the floor." }
           ] },
           { "name": "Take your time", "spots": [
@@ -542,7 +542,7 @@
             { "mark": "suso", "text": "Susobrino: on the fourth urinal on the left, on the bench, on a door that never opens." },
             { "mark": "star", "text": "Star: at the bottom of the big mirror, on the first urinal on the left, on the wall in USE ME." }
           ] },
-          { "name": "Good to know", "text": ["You have five minutes. Each line costs 10 seconds and blurs your sight: drink water at the fountain. Posters, flyers and notes only need a closer look.", "What you carry shows under the timer: pendrive, key, condoms, tampon.", "One room is missing from this guide. It stays a secret.", "Everything resets when you leave."] }
+          { "name": "Good to know", "text": ["You have five minutes. Each line costs 10 seconds and blurs your sight: drink water at the fountain. Posters, flyers and notes only need a closer look.", "What you carry shows under the timer: pendrive, key, condoms, tampon.", "When you are sick or your sight is blurred, a small countdown shows under the timer.", "One room is missing from this guide. It stays a secret.", "Everything resets when you leave."] }
         ]
       }
     },
@@ -551,6 +551,7 @@
     "hint": "Arrows or WASD to walk, mouse to look, click to touch",
     "hintTouch": "Left thumb to walk, right thumb to look. Tap the words.",
     "thirst": "Maybe I should drink water...",
+    "need": "I'm pretty sure I can find one around here...",
     "sick": "Uh oh... I'm getting sick",
     "plug": "Could I plug this somewhere...",
     "taste": "Why does this taste like cum...",
@@ -558,7 +559,7 @@
     "key": "There must be a key somewhere...",
     "error": "This device can't open the room.",
     "alt": "Green toilets seen in first person, with urinals, cubicles and four speakers",
-    "words": { "puke": "Puke", "open": "Open", "close": "Close", "locked": "Locked", "help": "Help", "give": "Give", "later": "Not yet. Come back later", "flush": "Flush", "read": "Read", "note": "Open", "take": "Take", "force": "Force", "again": "Again", "harder": "Harder", "almost": "Almost", "kick": "Kick", "unroll": "Unroll", "throw": "Throw", "spray": "Spray", "rip": "Rip", "peel": "Peel", "look": "Look", "sit": "Sit", "up": "Get up", "knock": "Knock", "dry": "Dry", "fill": "Fill", "plug": "Plug in", "push": "Push", "wipe": "Wipe", "pee": "Pee", "wash": "Wash", "blow": "Blow", "drink": "Drink", "smoke": "Smoke", "unlock": "Unlock", "turn": "Turn", "pick": "Pick up", "roll": "Roll up", "tidy": "Tidy", "scrub": "Scrub" },
+    "words": { "puke": "Puke", "open": "Open", "close": "Close", "locked": "Locked", "help": "Help", "give": "Give", "later": "Not yet. Come back later", "flush": "Flush", "read": "Read", "note": "Open", "take": "Take", "force": "Force", "again": "Again", "harder": "Harder", "almost": "Almost", "kick": "Kick", "unroll": "Unroll", "throw": "Throw", "spray": "Spray", "rip": "Rip", "peel": "Peel", "look": "Look", "sit": "Sit", "up": "Get up", "knock": "Knock", "dry": "Dry", "fill": "Fill", "plug": "Plug in", "unplug": "Unplug", "push": "Push", "wipe": "Wipe", "pee": "Pee", "wash": "Wash", "blow": "Blow", "drink": "Drink", "smoke": "Smoke", "unlock": "Unlock", "turn": "Turn", "pick": "Pick up", "roll": "Roll up", "tidy": "Tidy", "scrub": "Scrub" },
     "flyer": "Horst Club, Sat. 14 → Sun. 15 Mar. Music: Aba Shanti-I, Daura, Davy, Elisethere & Pala10, Fake Moss (ambient), Francis99, Gilb’R, Lefto Early Bird’s Sunday Show, Loidis, DJ Marcelle, Sarah Wanita & v midi, Selmz & YAAri, Sixsixsixties, softi, Sookie, Stacks (live), DJ Subaru, Dj wiggles, Zip. Performance: Apolemia w/ Emil Cañita, Pierre Bayet & Carly Rae Heathcote. Kiosk Radio, Asiat Park",
     "note": {
       "title": "U=U",

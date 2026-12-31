@@ -107,13 +107,15 @@ export const buildDrive = ({ group, light, door }: Kit) => {
     return { x, z, aim, at, out, l, call };
   })(SPEAKERS[0]);
 
-  let where: 'door' | 'floor' | 'pocket' | 'speaker' = 'door', u = -1, from = new Vector3(), turned = 0, sway = 0, drift = 0, side = 0, slip = 0, was = door.open, spin = 0, time = 0, fall = 0; const lying = { x: door.x - door.out * 0.12, z: door.mid + 0.1 };
+  let where: 'door' | 'floor' | 'pocket' | 'speaker' | 'out' = 'door', u = -1, from = new Vector3(), turned = 0, sway = 0, drift = 0, side = 0, slip = 0, was = door.open, spin = 0, time = 0, fall = 0; const lying = { x: door.x - door.out * 0.12, z: door.mid + 0.1 };
   const HANG = 0.05, INTO = Math.PI / 2 + LEAN;
   const pose = (k: number) => { stick.rotation.set(INTO * k, 0, -0.62 * (1 - k)); stick.position.set(0, -0.012 * k, 0); plush.rotation.set(sway, 0, HANG * (1 - k) + side); };
   const self = {
     noise: (() => {}) as (what: Noise, loud?: number, side?: number) => void,
     /** Prise : room.ts charge le son. `start` : dans le geste du visiteur, l'iPhone ne l'accepte qu'à ce moment ; `plugged` : elle est entrée, le son commence. */
     ready: () => {}, start: () => {}, plugged: () => {},
+    /** Retirée (« Unplug ») : elle revient en poche, et on peut la remettre. */
+    unplugged: () => {},
     /** Le son joue en ce moment (room.ts le dit) : la petite lumière clignote. */
     sounding: false,
     get carried() { return where === 'pocket' && u < 0; },
@@ -126,7 +128,9 @@ export const buildDrive = ({ group, light, door }: Kit) => {
         return [{ word: 'take', x, z, act: () => { group.attach(bunch); from.copy(bunch.position); turned = bunch.rotation.y; where = 'pocket'; u = 0; self.noise('clink', 0.9); self.noise('tap', 0.35); self.ready(); } }];
       }
       if (where === 'floor') return [{ word: 'take', x: lying.x, z: lying.z, act: () => { from.copy(bunch.position); turned = bunch.rotation.y; where = 'pocket'; u = 0; self.noise('clink', 0.9); self.ready(); } }];
-      if (where !== 'pocket' || me.tilt < UP) return [];
+      if (me.tilt < UP) return [];
+      if (where === 'speaker') return [{ word: 'unplug', x: port.x, z: port.z, act: () => { where = 'out'; u = 0; from.set(me.x + Math.sin(me.turn) * 0.2, 1.2, me.z + Math.cos(me.turn) * 0.2); sway = side = drift = slip = 0; self.noise('tap', 0.8); self.noise('clink', 0.5); self.unplugged(); } }];
+      if (where !== 'pocket') return [];
       return [{ word: 'plug', x: port.x, z: port.z, act: () => { where = 'speaker'; u = 0; from.set(me.x + Math.sin(me.turn) * 0.2, 1.2, me.z + Math.cos(me.turn) * 0.2); bunch.visible = true; tint(port.l); sway = side = drift = slip = 0; self.start(); } }];
     },
     live: (dt: number, me: Body, eye: number, calm: boolean) => {
@@ -141,11 +145,12 @@ export const buildDrive = ({ group, light, door }: Kit) => {
           const k = soft(u / STOW), to = { x: me.x + Math.sin(me.turn) * 0.2, y: eye - 0.42, z: me.z + Math.cos(me.turn) * 0.2 };
           bunch.position.set(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k + Math.sin(Math.PI * k) * 0.05, from.z + (to.z - from.z) * k); bunch.rotation.set(0, turned, 0); pose(0);
           if (u >= STOW) { u = -1; bunch.visible = false; }
-        } else if (where === 'speaker') { // elle monte devant la prise, puis entre
-          const p = port, k = soft(u / REACH), gap = STEM + 0.05 * (1 - soft((u - REACH) / (CLICK - REACH)));
+        } else if (where === 'speaker' || where === 'out') { // elle monte devant la prise, puis entre ; retirée, le même chemin à l'envers
+          const at = where === 'out' ? Math.max(0, CLICK - u) : u, p = port, k = soft(at / REACH), gap = STEM + 0.05 * (1 - soft((at - REACH) / (CLICK - REACH)));
           const x = p.at.x + p.out.x * gap, y = p.at.y + p.out.y * gap + 0.012, z = p.at.z + p.out.z * gap;
           bunch.position.set(from.x + (x - from.x) * k, from.y + (y - from.y) * k, from.z + (z - from.z) * k); bunch.rotation.set(0, p.aim, 0); pose(k);
-          if (last < CLICK && u >= CLICK) { u = -1; self.noise('tap', 0.9); self.noise('clink', 0.4); if (!calm) { drift = -1.5; slip = 1.3; } self.plugged(); }
+          if (where === 'out') { if (u >= CLICK) { where = 'pocket'; u = -1; bunch.visible = false; } }
+          else if (last < CLICK && u >= CLICK) { u = -1; self.noise('tap', 0.9); self.noise('clink', 0.4); if (!calm) { drift = -1.5; slip = 1.3; } self.plugged(); }
         }
       }
       // --- Le balancement : la porte l'emporte, l'enceinte le laisse retomber ---
