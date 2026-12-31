@@ -113,6 +113,8 @@ const items = [
   .room-items svg.call { animation: room-call 2.4s ease-in-out infinite; }
   @keyframes room-call { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
   .room.show :is(.room-clock, .room-items, .room-pad) { opacity: 0; transition: opacity 0.5s; }
+  /* Les yeux fermés, sur le banc : il ne reste que le son. */
+  .room.doze :is(.room-clock, .room-items, .room-pad, .room-leave, .room-act) { opacity: 0; transition: opacity 0.9s; }
   .room-items span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @keyframes room-item { 0%, 45% { opacity: 0.22; } 22%, 70%, 100% { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .room-items svg:is(.on, .call) { animation: none; } .room-items svg.call { opacity: 0.7; } }
