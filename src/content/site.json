@@ -485,6 +485,7 @@
     "hint": "Arrows or WASD to walk, mouse to look, click to touch",
     "hintTouch": "Left thumb to walk, right thumb to look. Tap the words.",
     "thirst": "Maybe I should drink water...",
+    "plug": "Wondering if I could plug this somewhere...",
     "taste": "Why does this taste like cum...",
     "peels": { "kiosk": "Kiosk Radio", "suso": "Susobrino", "star": "Star" },
     "key": "There must be a key somewhere...",
@@ -518,6 +519,7 @@
       ],
       "note": "(+18)"
     },
+    "quest": "Secret quest",
     "slips": ["Do you have\na tampon?", "Thank you.\nI left something\nfor you 3 toilets\ndown."],
     "phone": { "code": "1312", "hint": "4 digits on a wall", "unlock": "Unlock", "play": "Play", "down": "Put down", "erase": "Delete", "by": "marbares_", "next": "sam.a.gram", "title": "Reconnecting with Nature" },
     "minutes": 5,

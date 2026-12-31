@@ -28,9 +28,10 @@ const items = [
   ['.#####.', '.#.#.#.', '.#.#.#.', '.#####.', '#######', '#.....#', '#..#..#', '#.....#', '#.....#', '#.....#', '#.....#', '#.###.#', '#.#.#.#', '#######'], // la clé USB, tant qu'on l'a en poche
   ['#.#.#.#.#.#', '###########', '#...###...#', '#..#...#..#', '#.#..#..#.#', '#.#.#.#.#.#', '#.#..#..#.#', '#..#...#..#', '#...###...#', '###########', '#.#.#.#.#.#'] // les préservatifs, et combien
 ];
+const path = (rows: string[]) => rows.flatMap((row, y) => [...row.matchAll(/#+/g)].map((m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`)).join('');
 ---
 <Base title="One Night Only" noindex bare>
-  <div class="rest room" data-room={JSON.stringify({ flyer: !!flyer, tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, drive: room.drive && audio(room.drive), words: room.words, hints: { key: room.key, water: room.thirst, taste: room.taste }, peels: room.peels, phone: clip && { video: clip, next, words: room.phone }, error: room.error })}>
+  <div class="rest room" data-room={JSON.stringify({ flyer: !!flyer, tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, drive: room.drive && audio(room.drive), words: room.words, hints: { key: room.key, water: room.thirst, taste: room.taste, plug: room.plug }, peels: room.peels, phone: clip && { video: clip, next, words: room.phone }, error: room.error })}>
     <h1 class="sr">One Night Only</h1>
     <canvas role="img" aria-label={room.alt}></canvas>
     <section class="room-reader" data-reader role="dialog" hidden>
@@ -54,8 +55,12 @@ const items = [
     </section>
     <p class="room-clock" data-clock role="timer" aria-live="off" hidden>{room.minutes}:00</p>
     <div class="room-items" data-items hidden>
-      {items.map((rows) => <svg viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={rows[0].length * 2} height={rows.length * 2} shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d={rows.flatMap((row, y) => [...row.matchAll(/#+/g)].map((m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`)).join('')} /></svg>)}
+      {items.slice(3).map((rows) => <svg viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={rows[0].length * 2} height={rows.length * 2} shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d={path(rows)} /></svg>)}
       <b data-many aria-hidden="true"></b>
+    </div>
+    <div class="room-quest" data-quest hidden>
+      <p>{room.quest}</p>
+      {items.slice(0, 3).map((rows) => <svg viewBox={`0 0 ${rows[0].length} ${rows.length}`} width={rows[0].length * 2} height={rows.length * 2} shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d={path(rows)} /></svg>)}
       <span role="status"></span>
     </div>
     <div class="room-peels" data-peels style={`--red: url(${papers}); --all: url(${stickers}); --star: url("${star}")`}><div aria-hidden="true"></div><span role="status"></span></div>
@@ -106,25 +111,29 @@ const items = [
   .room-clock.more { animation: room-more 1.8s; }
   @keyframes room-less { 0%, 55% { color: #ff5a45; opacity: 1; } }
   @keyframes room-more { 0%, 55% { color: #8fe08a; opacity: 1; } }
+  /* Sous la montre : ce qu'on a en poche. À gauche, sous les autocollants : la quête, dès la première chose trouvée. */
   .room-items { position: absolute; left: 0; right: 0; top: calc(56px + env(safe-area-inset-top)); display: flex; justify-content: center; align-items: flex-end; gap: 14px; color: #eef2e6; pointer-events: none; opacity: 0; transition: opacity 1.4s; }
-  .room-items.on { opacity: 0.85; }
-  .room-items svg { opacity: 0.22; filter: drop-shadow(2px 2px 0 #0b1f15); transition: opacity 0.9s; }
-  /* Les trois objets de la quête, puis ce qu'on a en poche. */
-  .room-items:not(.quest) svg:not(:nth-of-type(n + 4)), .room-items svg:nth-of-type(n + 4):not(.on), .room-items b:empty { display: none; }
-  .room-items svg:nth-of-type(5) { width: 21px; height: 42px; color: #a9d6ff; }
-  .room-items svg:nth-of-type(6) { width: 33px; height: 33px; }
+  .room-quest { position: absolute; left: calc(16px + env(safe-area-inset-left)); top: calc(53px + env(safe-area-inset-top)); display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 10px; width: 6em; font-size: 18px; color: #eef2e6; pointer-events: none; opacity: 0; transition: opacity 1.4s; }
+  .room-quest p { width: 100%; margin: 0; line-height: 1; white-space: nowrap; text-shadow: 2px 2px 0 #0b1f15; }
+  :is(.room-items, .room-quest).on { opacity: 0.85; }
+  :is(.room-items, .room-quest) svg { opacity: 0.22; filter: drop-shadow(2px 2px 0 #0b1f15); transition: opacity 0.9s; }
+  .room-quest svg:not(.on) { opacity: 0.3; }
+  .room-items svg:not(.on), .room-items b:empty { display: none; }
+  .room-items svg:nth-of-type(1) { width: 33px; height: 51px; color: #ecc873; }
+  .room-items svg:nth-of-type(2) { width: 21px; height: 42px; color: #a9d6ff; }
+  .room-items svg:nth-of-type(3) { width: 33px; height: 33px; }
   .room-items b { margin-left: -8px; font-weight: inherit; font-size: 24px; line-height: 33px; text-shadow: 2px 2px 0 #0b1f15; }
   .room-items svg:nth-of-type(4) { width: 33px; height: 51px; color: #ecc873; }
-  .room-items svg.on { opacity: 1; animation: room-item 1.6s 0.5s backwards; }
-  .room-items svg.half { opacity: 0.5; }
-  .room-items svg.call { animation: room-call 2.4s ease-in-out infinite; }
+  :is(.room-items, .room-quest) svg.on { opacity: 1; animation: room-item 1.6s 0.5s backwards; }
+  .room-quest svg.half { opacity: 0.5; }
+  .room-quest svg.call { animation: room-call 2.4s ease-in-out infinite; }
   @keyframes room-call { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
-  .room.show :is(.room-clock, .room-items, .room-pad) { opacity: 0; transition: opacity 0.5s; }
+  .room.show :is(.room-clock, .room-items, .room-quest, .room-pad) { opacity: 0; transition: opacity 0.5s; }
   /* Les yeux fermés, sur le banc : il ne reste que le son. */
-  .room.doze :is(.room-clock, .room-items, .room-pad, .room-leave, .room-act) { opacity: 0; transition: opacity 0.9s; }
-  .room-items span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .room.doze :is(.room-clock, .room-items, .room-quest, .room-pad, .room-leave, .room-act) { opacity: 0; transition: opacity 0.9s; }
+  .room-quest span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @keyframes room-item { 0%, 45% { opacity: 0.22; } 22%, 70%, 100% { opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { .room-items svg:is(.on, .call) { animation: none; } .room-items svg.call { opacity: 0.7; } }
+  @media (prefers-reduced-motion: reduce) { :is(.room-items, .room-quest) svg:is(.on, .call) { animation: none; } .room-quest svg.call { opacity: 0.7; } }
   /* Trois petits autocollants : ceux qu'on a, et la forme de ceux qui restent. */
   .room-peels { --w: 40px; position: absolute; left: calc(16px + env(safe-area-inset-left)); top: calc(19px + env(safe-area-inset-top)); pointer-events: none; opacity: 0; transition: opacity 0.5s; }
   .room-peels.on { opacity: 1; }
@@ -140,8 +149,8 @@ const items = [
   .room-peels span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @keyframes room-peel { from { opacity: 0; transform: translateY(-5px); } }
   @keyframes room-shine { 40% { filter: brightness(1.55) drop-shadow(0 0 5px rgb(255 244 205 / 0.9)); } }
-  @media (min-width: 700px) { .room-peels { --w: 60px; } .room-peels div { gap: 9px; height: 36px; } }
-  @media (max-width: 350px) { .room-peels { --w: 30px; left: 12px; } .room-peels div { gap: 4px; } }
+  @media (min-width: 700px) { .room-quest { top: calc(67px + env(safe-area-inset-top)); } .room-peels { --w: 60px; } .room-peels div { gap: 9px; height: 36px; } }
+  @media (max-width: 350px) { .room-quest { left: 12px; } .room-items { gap: 9px; padding-left: 30px; } .room-peels { --w: 30px; left: 12px; } .room-peels div { gap: 4px; } }
   @media (prefers-reduced-motion: reduce) { .room-peels.on :is(.new, .got) { animation: none !important; } }
   .room-leave { right: calc(16px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); min-height: 44px; padding: 0 8px; font: inherit; font-size: 24px; opacity: 0.85; }
   .room-leave:hover { color: #fff; opacity: 1; }
