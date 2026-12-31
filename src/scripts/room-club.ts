@@ -13,7 +13,9 @@ export const DRYER = { x: 3.25, y: 1.15, z: 0.09 };
 /** Le silence avant qu'on réponde à la vitre ; le temps que la main y reste. */
 const REPLY = 1.3, STAY = 3.4;
 /** Combien de temps les mains restent mouillées, et combien de temps le séchoir souffle. */
-const WET = 50, BLOW = 5;
+const WET = 50, BLOW = 4.9;
+/** Où l'on se penche pour se sécher, de combien, et en combien de temps. */
+const UNDER = { x: 3.25, z: 0.78, turn: Math.PI, tilt: -0.36 }, BEND = 0.1, LEAN = 0.5;
 const soft = (x: number) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
 
 export const buildClub = (group: Group, light: (at: V, normal: V) => V, glasses: Glass[], beer: CanvasTexture) => {
@@ -63,21 +65,21 @@ export const buildClub = (group: Group, light: (at: V, normal: V) => V, glasses:
       if (down) { pen.fillStyle = `rgba(${clear[0]},${clear[1]},${clear[2]},${clear[3] / 255})`; pen.fillRect(0, from, w, down); pen.fillStyle = 'rgba(243,236,201,.4)'; for (let i = 0; i < down * 1.4; i++) pen.fillRect((i * 37) % w, from + ((i * 53) % down), 1 + (i % 3), 1); }
       foam.position.y = TALL * (0.49 - 0.44 * k); foam.scale.setScalar(1 - 0.18 * k); foam.visible = k < 0.97; map.needsUpdate = true;
     };
-    return { whole, level, home: new Vector3(...at), turn: whole.rotation.y, z, empty: false, t: -1, seen: -1 };
+    return { whole, foam, level, home: new Vector3(...at), turn: whole.rotation.y, z, empty: false, t: -1, seen: -1 };
   });
   const LIFT = 0.45, GULP = 1.25;
   let owed = 0;
 
   // --- Le séchoir : l'air qu'on devine, les gouttes, et ce qui traîne dessous ---
   const air = new MeshBasicMaterial({ color: '#e9fff4', transparent: true, opacity: 0, depthWrite: false, side: DoubleSide }), streaks = Array.from({ length: 9 }, (_, i) => { const m = new Mesh(new PlaneGeometry(0.005, 0.15), air); m.position.set(DRYER.x + (i / 8 - 0.5) * 0.17, 1, DRYER.z + 0.02 + (i % 3) * 0.03); m.visible = false; group.add(m); return m; });
-  const drops = Array.from({ length: 9 }, () => { const m = new Mesh(new SphereGeometry(0.0055, 4, 3), new MeshBasicMaterial({ color: '#d8fff2' })); m.visible = false; group.add(m); return m; });
+  const drops = Array.from({ length: 26 }, (_, i) => { const m = new Mesh(new SphereGeometry(0.004 + (i % 3) * 0.0014, 4, 3), new MeshBasicMaterial({ color: '#d8fff2' })); m.visible = false; group.add(m); return m; });
   const litter = [[3.12, 0.3, 0.5], [3.42, 0.36, 1.9], [3.27, 0.46, 4]].map(([x, z, turn], i) => {
     const l = light([x, 0.03, z], [0, 1, 0]), g = i === 0 ? new PlaneGeometry(0.09, 0.09).rotateX(-Math.PI / 2) : new IcosahedronGeometry(0.03 + 0.006 * i, 0).scale(1.25, 0.62, 1), n = g.attributes.normal, p = g.attributes.position, c: number[] = [];
     if (i) for (let v = 0; v < p.count; v++) { const k = 1 + 0.35 * Math.sin(p.getX(v) * 310 + i) * Math.sin(p.getZ(v) * 270); p.setXYZ(v, p.getX(v) * k, p.getY(v), p.getZ(v) * k); }
     if (i) g.computeVertexNormals(); for (let v = 0; v < p.count; v++) c.push(...l.map((k) => Math.min(1.05, (0.35 + k * 0.7) * (i ? 0.6 + 0.24 * n.getY(v) : 1)))); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
     const m = new Mesh(g, i ? new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }) : foil(2)); m.position.set(x, i ? 0.02 : 0.009, z); m.rotation.y = turn; group.add(m); return { m, push: 0, way: (i - 1) * 0.55, flat: !i };
   });
-  let damp = 0, blow = -1, hush = () => {};
+  let damp = 0, blow = -1, hush = () => {}, lean: { from: Body; k: number; back: boolean } | undefined, bob = 0;
   const stop = () => { blow = -1; air.opacity = 0; for (const s of [...streaks, ...drops]) s.visible = false; };
 
   const self = {
@@ -85,7 +87,9 @@ export const buildClub = (group: Group, light: (at: V, normal: V) => V, glasses:
     /** Des coups sur la vitre ; `near` : les nôtres. */
     knock: (() => {}) as (at: { x: number; mid: number }, hits: [number, number][], near: boolean) => void,
     /** On porte un verre à la bouche. */
-    get busy() { return beers.some((b) => b.t >= 0); },
+    get busy() { return !!lean || beers.some((b) => b.t >= 0); },
+    /** Penché sous le séchoir : de combien les yeux descendent. */
+    get low() { return lean ? BEND * soft(lean.k) : 0; },
     /** Les mains sont mouillées, ou le séchoir souffle : « Dry » passe avant l'autocollant. */
     get wet() { return damp > 0 || blow >= 0; },
     /** Les bières bues depuis la dernière fois : elles se rendent aux urinoirs. */
@@ -96,12 +100,12 @@ export const buildClub = (group: Group, light: (at: V, normal: V) => V, glasses:
       const found: Spot[] = [];
       if (Math.abs(me.x - PANE.x) < 0.95 && me.z < 1.15) found.push({ word: 'knock', x: Math.max(PANE.x - 0.4, Math.min(PANE.x + 0.4, me.x)), z: 0, act: () => { if (answer >= 0) return; self.knock({ x: PANE.x, mid: 0 }, [[0, 0.5]], true); taps.push(now); if (taps.length > 5) taps.shift(); } });
       const ready = damp > 0 && blow < 0;
-      if (ready) found.push({ word: 'dry', x: DRYER.x, z: DRYER.z, act: () => { blow = 0; damp = 0; hush = self.noise('air'); } });
+      if (ready) found.push({ word: 'dry', x: DRYER.x, z: DRYER.z, act: () => { blow = 0; damp = 0; bob = 0; hush = self.noise('air'); lean = { from: { x: me.x, z: me.z, turn: me.turn, tilt: me.tilt }, k: 0, back: false }; } });
       for (const b of beers) if (!b.empty && !(b === beers[0] && (ready || blow >= 0)) && (!b.z || (me.x > ROW.left && me.z > b.z[0] && me.z < b.z[1]))) found.push({ word: 'drink', x: b.home.x, z: b.home.z, act: () => { b.t = 0; } });
       return found;
     },
-    /** `rinsing` : on se lave les mains. `low` : de combien on est assis. */
-    live: (time: number, dt: number, me: Body, low: number, rinsing: boolean, calm: boolean) => {
+    /** `leave` : on veut partir. `rinsing` : on se lave les mains. `low` : de combien on est assis. */
+    live: (time: number, dt: number, me: Body, low: number, rinsing: boolean, leave: boolean, calm: boolean) => {
       now += dt;
       // --- La vitre ---
       const far = Math.hypot(me.x - PANE.x, me.z); pane.visible = far < 6; const u = veil.uniforms; u.time.value = calm ? 1 : time % 3600; u.near.value = 0.22 + 0.78 * soft((3.2 - far) / 2.2);
@@ -121,14 +125,22 @@ export const buildClub = (group: Group, light: (at: V, normal: V) => V, glasses:
         if (t > LIFT * 2 + GULP) { b.t = -1; b.empty = true; owed++; b.whole.position.copy(b.home); b.whole.rotation.set(0, b.turn, 0); self.noise('clink', 0.8); }
       }
       // --- Le séchoir ---
+      if (lean) { // on se penche, on frotte dans l'air, on se redresse
+        if (leave || blow < 0) lean.back = true; lean.k = Math.max(0, Math.min(1, lean.k + ((lean.back ? -dt : dt) / LEAN) * (calm ? 99 : 1)));
+        const { from } = lean, k = soft(lean.k), turn = Math.atan2(Math.sin(UNDER.turn - from.turn), Math.cos(UNDER.turn - from.turn)), up = lean.back ? -0.1 : from.tilt, next = calm || lean.back ? 0 : 0.014 * Math.sin(blow * 10.5) * k;
+        me.x = from.x + (UNDER.x - from.x) * k; me.z = from.z + (UNDER.z - from.z) * k; if (lean.k < 1 || lean.back) { me.turn = from.turn + turn * (lean.back ? 1 : k); me.tilt = up + (UNDER.tilt - up) * k; } else me.tilt += next - bob; bob = next;
+        if (lean.back && !lean.k) lean = undefined;
+      }
       if (rinsing) damp = WET; else damp = Math.max(0, damp - dt);
       if (blow >= 0) {
         blow += dt; const power = soft(blow / 0.5) * (1 - soft((blow - BLOW + 0.6) / 0.6)), glass = beers[0];
-        air.opacity = 0.2 * power; streaks.forEach((s, i) => { const k = (blow * 2.3 + i * 0.37) % 1; s.visible = !calm; s.position.y = DRYER.y - 0.05 - k * 0.42; s.scale.set(1, 0.5 + Math.sin(Math.PI * k), 1); s.rotation.z = Math.sin(blow * 9 + i * 2) * 0.12; });
-        drops.forEach((d, i) => { const k = blow * 1.9 - i * 0.22, on = k > 0 && k < 1; d.visible = on && !calm; d.position.set(DRYER.x + Math.sin(i * 2.4) * (0.05 + 0.1 * k), DRYER.y - 0.2 - 0.9 * k * k, DRYER.z + 0.08 + 0.12 * k); });
-        if (!glass.empty || glass.t < 0) glass.whole.position.set(glass.home.x + (calm ? 0 : Math.sin(blow * 83) * 0.0022 * power), glass.home.y, glass.home.z + (calm ? 0 : Math.sin(blow * 71) * 0.0018 * power));
+        air.opacity = 0.2 * power; streaks.forEach((s, i) => { const k = (blow * 2.3 + i * 0.37) % 1; s.visible = !calm; s.position.y = DRYER.y - 0.05 - k * 0.42; s.scale.set(1.3, 0.5 + Math.sin(Math.PI * k), 1); s.rotation.z = Math.sin(blow * 9 + i * 2) * 0.12; });
+        const left = 1 - Math.max(0, blow - 0.5) / (BLOW - 1.5); // de moins en moins de gouttes, jusqu'aux mains sèches
+        drops.forEach((d, i) => { const w = blow * 2.4 + i * 0.618, k = w % 1, a = Math.floor(w) * 2.4 + i * 1.9, out = 0.03 + (0.1 + 0.05 * Math.sin(i * 3.7)) * k; d.visible = blow > 0.35 && !calm && i / drops.length < left; d.position.set(DRYER.x + Math.sin(a) * out * 1.5, 1.03 + 0.05 * Math.sin(a * 1.7) - 0.12 * k - 0.5 * k * k, DRYER.z + 0.14 + Math.abs(Math.cos(a)) * out); });
+        const shake = calm ? 0 : power * (0.75 + 0.25 * Math.sin(blow * 11)); // le verre tremble, tourne un peu, la mousse ballotte
+        if (glass.t < 0) { glass.whole.position.set(glass.home.x + Math.sin(blow * 61) * 0.0055 * shake, glass.home.y + Math.abs(Math.sin(blow * 47)) * 0.004 * shake, glass.home.z + Math.sin(blow * 53) * 0.004 * shake); glass.whole.rotation.set(Math.sin(blow * 49) * 0.05 * shake, glass.turn + Math.sin(blow * 5) * 0.12 * shake, Math.sin(blow * 57) * 0.06 * shake); glass.foam.rotation.set(Math.sin(blow * 19) * 0.16 * shake, 0, Math.sin(blow * 23) * 0.16 * shake); }
         for (const l of litter) { const add = calm ? 0 : dt * power * 0.12 * Math.exp(-l.push * 2.2) * (1 + 0.8 * Math.sin(blow * 7 + l.way * 9)); l.push += add; l.m.position.z += add; l.m.position.x += add * l.way; l.m.rotation.y += add * (l.way || 0.4) * 7; if (l.flat) l.m.rotation.x = calm ? 0 : -0.16 * power * Math.abs(Math.sin(blow * 13)); }
-        if (blow > BLOW || Math.hypot(me.x - DRYER.x, me.z - DRYER.z) > 1.5) { hush(); stop(); glass.whole.position.copy(glass.home); }
+        if (blow > BLOW || lean?.back || Math.hypot(me.x - DRYER.x, me.z - DRYER.z) > 1.5) { hush(); stop(); if (glass.t < 0) { glass.whole.position.copy(glass.home); glass.whole.rotation.set(0, glass.turn, 0); glass.foam.rotation.set(0, 0, 0); } }
       }
     }
   };

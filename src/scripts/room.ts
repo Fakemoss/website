@@ -20,6 +20,7 @@ import { type Dog, buildDog } from './room-dog';
 import type { Drink } from './room-traces';
 import { type HeldPhone, type PhoneWords, buildPhone } from './room-phone';
 import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
+import { FLICKS, scrubs } from './room-tasks';
 import { BLOCK, CLUB, EYE, FLYER, NOTE, NOTICE, ROW, SECRET, SPEAKERS, START, levels } from './room-map';
 
 interface Config { flyer?: boolean; phone?: { video: string; next?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { key: string; water: string; taste: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
@@ -206,8 +207,13 @@ function enter(root: HTMLElement, kept?: Kept) {
     wash: [5.6, 0.12, (t, hiss, low) => { const u = t - 0.95; return u < 0 || u > 4.4 ? 0 : Math.min(1, u * 6) * Math.min(1, (4.4 - u) * 5) * ((hiss - low) * 0.42 + low * (1.3 + 0.7 * Math.sin(u * 19 + Math.sin(u * 7) * 2))); }],
     shine: [1.1, 0.05, (t) => [1318.5, 1760].reduce((sum, f, i) => { const u = t - i * 0.13; return u < 0 ? sum : sum + Math.sin(2 * Math.PI * f * u) * Math.exp(-u * 5) * Math.min(1, u * 200); }, 0)],
     groan: [3.4, 0.2, (t, hiss, low) => { const u = t / 3.4, w = 2 * Math.PI * (61 * t + 2.6 * Math.sin(t * 2.3) + 0.5 * Math.sin(t * 9)); return Math.sin(Math.PI * u ** 0.6) * (Math.tanh(1.8 * Math.sin(w)) * 0.35 + 0.3 * Math.sin(w * 2.41 + Math.sin(w * 0.5)) + 0.16 * Math.sin(w * 5.13) + low * 1.4 + hiss * 0.03); }], // les tuyaux, quand on tourne la vanne
+    hands: [5.9, 0.12, (t, hiss, low) => { // l'eau, les mains qui frottent dedans, puis les deux secousses
+      const u = t - 0.95, run = u < 0 || u > 4.4 ? 0 : Math.min(1, u * 6) * Math.min(1, (4.4 - u) * 5), rub = scrubs(u); let s = run * ((hiss - low) * (0.34 + 0.5 * rub) + low * (1.2 + 0.7 * Math.sin(u * 19 + Math.sin(u * 7) * 2) + 2.2 * rub) + 0.35 * rub * rub * Math.sin(2 * Math.PI * (240 + 90 * Math.sin(u * 13)) * u) * Math.max(0, Math.sin(u * 61)));
+      for (const at of FLICKS) { const v = u - at; if (v > 0 && v < 0.3) s += (hiss - low) * 0.6 * Math.min(1, v * 40) * Math.exp(-v * 17); }
+      return s;
+    }],
     glug: [3, 0.2, (t, _, low) => { let s = low * 2 * Math.exp(-t * 3); for (let i = 0; i < 11; i++) { const v = t - 0.05 - i * 0.2 - 0.09 * Math.sin(i * 5.3); if (v > 0 && v < 0.22) s += Math.sin(2 * Math.PI * ((150 + 70 * Math.sin(i * 2.9)) * v + 700 * v * v)) * Math.exp(-v * 20) * Math.min(1, v * 200) * (1 - i * 0.07); } return s; }], // la tête passe sous l'eau
-    air: [5.1, 0.05, (t, hiss, low) => Math.min(1, t * 2.2) * Math.min(1, (5.1 - t) * 1.8) * ((hiss - low) * 0.34 + low * 1.3 + 0.1 * Math.sin(2 * Math.PI * (118 * Math.min(1, t * 2) * t)) + 0.05 * Math.sin(2 * Math.PI * 236 * t))], // le séchoir
+    air: [5.1, 0.05, (t, hiss, low) => Math.min(1, t * 2.2) * Math.min(1, (5.1 - t) * 1.8) * ((hiss - low) * 0.34 + low * 1.3 + 0.1 * Math.sin(2 * Math.PI * (118 * Math.min(1, t * 2) * t)) + 0.05 * Math.sin(2 * Math.PI * 236 * t) + 0.3 * Math.max(0, Math.sin(t * 94 + 2 * Math.sin(t * 11))) ** 12 * (0.6 + 0.4 * Math.sin(t * 11)) * (Math.sin(2 * Math.PI * 2310 * t) + 0.6 * Math.sin(2 * Math.PI * 3720 * t)))], // le séchoir, et le verre qui tinte dessus
     pour: [2.7, 0.1, (t, hiss, low) => Math.min(1, t * 9) * Math.min(1, (2.7 - t) * 12) * ((hiss - low) * 0.26 + low * 1.3 + 0.3 * Math.sin(2 * Math.PI * (210 * t + 62 * t * t) + 2 * Math.sin(t * 41)))], // l'eau dans le latex, de plus en plus aigu
     splash: [0.9, 0.26, (t, hiss, low) => hiss * 0.8 * Math.exp(-t * 190) + (hiss - low) * 0.5 * Math.min(1, t * 160) * Math.exp(-t * 13) + low * 1.9 * Math.exp(-t * 17) + (t > 0.12 ? (hiss - low) * 0.1 * Math.max(0, Math.sin(t * 71 + 5 * Math.sin(t * 23))) * Math.exp(-(t - 0.12) * 5) : 0)],
     push: [0.5, 0.135, (t, _, low) => low * 2.2 * Math.sin(Math.PI * Math.min(1, t / 0.5)) + 0.25 * Math.sin(2 * Math.PI * 74 * t) * Math.exp(-t * 14)]
@@ -745,14 +751,14 @@ function enter(root: HTMLElement, kept?: Kept) {
         const view = me.turn + me.tilt * 2, stir = moving || reading || !!club?.busy || !!balloon?.held || Math.abs(view - glance) > 0.002; if (finale?.busy) { bench.rise(me); balloon?.lose(); }
         bench.live(step, me, stir, moving && !reading, calm); glance = me.turn + me.tilt * 2;
         if (club?.busy || balloon?.still) speed.ahead = speed.east = 0;
-        club?.live(performance.now() / 1000, step, me, bench.low, (tasks?.rinsing ?? -1) > 1, calm); balloon?.live(step, me, bench.low, !!hand?.held, calm);
+        club?.live(performance.now() / 1000, step, me, bench.low, (tasks?.rinsing ?? -1) > 1, moving && !reading, calm); balloon?.live(step, me, bench.low, !!hand?.held, calm);
       }
       root.classList.toggle('doze', bench.lid > 0.55 && !reading);
       if (finale && !away) { if (tasks?.quest.candles && finale.time < 0) finale.begin(me); if (finale.busy) { speed.ahead = speed.east = 0; finale.live(step, me, calm); } }
       hear(); search();
       for (const r of [...running]) { r.time += dt; const over = r.time >= r.length; if (over) running.splice(running.indexOf(r), 1); if (r.time > 0) r.bowl.swirl(over ? 1 : r.time / r.length, r.time); }
     }
-    eye.position.set(me.x, EYE + (away ? STEP : (finale?.lift ?? 0) - (tasks?.sit.low ?? 0) - (favour?.low ?? 0) - (papers?.low ?? 0) - bench.low - bench.nod * 0.3) + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
+    eye.position.set(me.x, EYE + (away ? STEP : (finale?.lift ?? 0) - (tasks?.sit.low ?? 0) - (favour?.low ?? 0) - (papers?.low ?? 0) - bench.low - bench.nod * 0.3 - (club?.low ?? 0)) + (calm ? 0 : Math.sin(me.step * 4.4) * 0.022), -me.z);
     { const tense = away || calm ? 0 : (tasks?.sit.tense ?? 0); eye.rotation.set(me.tilt - tense * 0.07 - (calm ? 0 : bench.nod), -me.turn, tense * 0.012 * Math.sin(performance.now() / 28) + (away ? 0 : finale?.roll ?? 0)); } // on pousse
     if (phone && hand) { phone.view = { eye: eye.position.y, fov: eye.fov, ...hand.frame(small.width, small.height) }; phone.hidden = hand.held && hand.cover >= 1; }
     if (away) { const { flood, head } = beyond!, swim = !passing && flood.under > 0.5; if (swim) flood.drift(me, Math.min(dt, 0.1), calm);

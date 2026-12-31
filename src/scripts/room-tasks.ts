@@ -8,11 +8,16 @@ import { BASIN, TAPS } from './room-map';
 type V = [number, number, number];
 /** Une cabine : sa façade, son fond, vers où elle s'ouvre, son milieu et ses cloisons. */
 export interface Place { front: number; back: number; out: number; mid: number; z0: number; z1: number }
-export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz' | 'bark' | 'rip' | 'gallop' | 'step' | 'draw' | 'flick' | 'hum' | 'creak' | 'tray' | 'tear' | 'shine' | 'suso' | 'groan' | 'glug' | 'air' | 'splash' | 'pour';
+export type Noise = 'kick' | 'paper' | 'spray' | 'plop' | 'lock' | 'push' | 'pee' | 'scrub' | 'wash' | 'blow' | 'sip' | 'clink' | 'slam' | 'grunt' | 'tap' | 'thunder' | 'rattle' | 'boom' | 'buzz' | 'bark' | 'rip' | 'gallop' | 'step' | 'draw' | 'flick' | 'hum' | 'creak' | 'tray' | 'tear' | 'shine' | 'suso' | 'groan' | 'glug' | 'air' | 'splash' | 'pour' | 'hands';
 export type TaskWord = 'kick' | 'unroll' | 'throw' | 'pick' | 'roll' | 'tidy' | 'spray' | 'scrub' | 'rip' | 'peel' | 'look' | 'sit' | 'push' | 'wipe' | 'pee' | 'wash' | 'blow' | 'drink' | 'smoke' | 'unlock' | 'turn' | 'help' | 'give' | 'up' | 'knock' | 'dry' | 'fill';
 export interface Spot { word: TaskWord | 'read' | 'open' | 'take'; x: number; z: number; act: () => void }
 export interface Body { x: number; z: number; turn: number; tilt: number }
 interface Kit { group: Group; light: (at: V, normal: V) => V; mess: Place; seat: Place; bowl: Bowl; stalls: Bowl[]; doors: Door[] }
+
+/** Se laver les mains : quand on frotte et à quel rythme (par seconde), puis quand on les secoue. Le son `hands` (room.ts) suit les mêmes temps. */
+export const RUB = { from: 0.45, to: 3.35, pace: 2.2 }, FLICKS = [4, 4.36];
+/** La force d'un geste à l'instant t, de 0 à 1. */
+export const scrubs = (t: number) => (t < RUB.from || t > RUB.to ? 0 : Math.sin(Math.PI * (((t - RUB.from) * RUB.pace) % 1)) ** 2 * Math.min(1, (t - RUB.from) * 3) * Math.min(1, (RUB.to - t) * 3));
 
 const soft = (u: number) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
 
@@ -191,30 +196,48 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
     streamAt.needsUpdate = streamColor.needsUpdate = true;
   };
 
+  // --- Se laver les mains : on se penche, on frotte en mesure (l'eau gicle, la mousse gonfle puis part avec l'eau), et on secoue les mains deux fois ---
   // --- Au lavabo : le robinet le plus proche coule, l'eau ride le fond et éclabousse un peu. S'éloigner le ferme. Quand la vue est trouble, on se penche pour y boire ---
-  const WASH = 4.8, wash = { t: -1, hush: () => {}, drink: false, sips: 0, x: 0, z: 0 }, tap = new Group(), lit = light([BASIN.x, 1.1, BASIN.z], [0, 1, 0]);
+  const WASH = 4.8, wash = { t: -1, hush: () => {}, drink: false, sips: 0, x: 0, z: 0, bob: 0, sway: 0, far: 0.6 }, tap = new Group(), lit = light([BASIN.x, 1.1, BASIN.z], [0, 1, 0]);
   const wet = (r: number, g: number, b: number, opacity: number) => new MeshBasicMaterial({ color: new Color(r * (0.45 + lit[0] * 0.55), g * (0.45 + lit[1] * 0.55), b * (0.45 + lit[2] * 0.55)), transparent: true, opacity, side: DoubleSide, depthWrite: false });
   const jet = new Mesh(new CylinderGeometry(0.009, 0.013, 0.25, 7, 1, true).translate(0, -0.125, 0), wet(0.72, 0.95, 0.98, 0.8)), core = new Mesh(new CylinderGeometry(0.004, 0.005, 0.25, 5, 1, true).translate(0, -0.125, 0), wet(1, 1.1, 1.1, 1));
   const puddle = new Mesh(new RingGeometry(0, 0.13, 14).rotateX(-Math.PI / 2), wet(0.45, 0.72, 0.76, 0.5)), rings = [0, 1, 2].map(() => new Mesh(new RingGeometry(0.84, 1, 16).rotateX(-Math.PI / 2), wet(0.85, 1.05, 1.05, 0.7)));
   const drops = [...Array(7)].map(() => new Mesh(new SphereGeometry(0.006, 4, 3), wet(0.9, 1.08, 1.1, 0.95)));
+  const spray = [...Array(22)].map((_, i) => new Mesh(new SphereGeometry(0.0045 + (i % 3) * 0.0015, 4, 3), wet(0.9, 1.08, 1.1, 0.95))), froth = new MeshBasicMaterial({ color: new Color(0.62 + lit[0] * 0.38, 0.62 + lit[1] * 0.38, 0.62 + lit[2] * 0.38), transparent: true, opacity: 0.85 });
+  const foam = [...Array(30)].map((_, i) => new Mesh(new SphereGeometry(0.008 + ((i * 7) % 5) * 0.0028, 7, 5).scale(1, 0.62, 1), froth)); tap.add(...spray, ...foam);
   jet.position.y = core.position.y = 0.245; puddle.position.y = 0.004; tap.add(puddle, ...rings, jet, core, ...drops); tap.visible = false; group.add(tap);
   const dry = (me: Body) => {
     if (wash.t < 0) return;
     wash.t = -1; tap.visible = false; wash.hush();
-    if (wash.drink) { wash.drink = false; go(me, { x: wash.x, z: wash.z, turn: me.turn, tilt: -0.12 }, 0); } // on se redresse
+    wash.bob = wash.sway = 0; wash.drink = false; go(me, { x: wash.x, z: wash.z, turn: me.turn, tilt: -0.12 }, 0); // on se redresse
   };
   const rinse = (dt: number, me: Body, calm: boolean) => {
     if (wash.t < 0) return;
     if (!glide) wash.t += dt;
     if (wash.t > WASH) return dry(me);
     if (wash.drink && wash.sips < 3 && wash.t > 0.35 + wash.sips * 1.2) { wash.sips++; hooks.noise('sip'); if (wash.sips === 3) hooks.water(); }
+    const washing = !wash.drink && wash.t > 0;
     const t = wash.t, run = soft(t / 0.25) * (1 - soft((t - WASH + 0.7) / 0.25)), left = 1 - soft((t - WASH + 0.5) / 0.5), time = calm ? 0.4 : t;
     tap.visible = t > 0;
-    jet.scale.set(run * (1 + (calm ? 0 : 0.14 * Math.sin(t * 39))), Math.max(0.01, soft(t / 0.16)), run); core.scale.copy(jet.scale); core.position.x = calm ? 0 : Math.sin(t * 27) * 0.002;
+    jet.scale.set(run * (1 + (calm ? 0 : 0.14 * Math.sin(t * 39) + (washing ? 0.5 * scrubs(t) : 0))), Math.max(0.01, soft(t / 0.16)), run); core.scale.copy(jet.scale); core.position.x = calm ? 0 : Math.sin(t * 27) * 0.002;
     jet.visible = core.visible = run > 0.05;
     puddle.scale.setScalar(0.3 + 0.7 * soft(t / 1.2) * left); puddle.material.opacity = 0.5 * left;
     rings.forEach((ring, i) => { const u = (time * 1.5 + i / 3) % 1; ring.scale.setScalar(0.02 + u * 0.11); ring.position.y = 0.007; ring.material.opacity = 0.7 * (1 - u) * left; });
     drops.forEach((drop, i) => { const u = (time * 2.6 + i * 0.37) % 1, way = i * 2.4 + Math.floor(time * 2.6 + i * 0.37), far = 0.03 + u * 0.075; drop.visible = run > 0.5 && !calm; drop.position.set(Math.sin(way) * far, 0.01 + Math.sin(Math.PI * u) * (0.03 + (i % 3) * 0.014), Math.cos(way) * far); });
+    // --- Les mains ---
+    const rub = washing && !calm ? scrubs(t) : 0, beat = Math.max(0, (t - RUB.from) * RUB.pace), n = Math.floor(beat), u = beat - n, busy = washing && !calm && t > RUB.from && t < RUB.to;
+    const flick = FLICKS.findIndex((at) => t > at && t < at + 0.42), v = flick < 0 ? 0 : (t - FLICKS[flick]) / 0.42;
+    spray.forEach((drop, i) => { // en frottant, tout autour ; en secouant, de nous vers le fond
+      const seed = i * 2.4 + (flick < 0 ? n : flick + 40) * 1.7, wide = 0.5 + 0.5 * Math.sin(seed * 5.1);
+      if (washing && !calm && flick >= 0) { const k = Math.min(1, v * (0.8 + 0.5 * wide)), far = wash.far * 0.55 * (1 - k * 1.25), side = Math.sin(seed) * (0.03 + 0.1 * k), [s, c] = [Math.sin(me.turn), Math.cos(me.turn)]; drop.visible = k < 1 && 0.3 + 0.12 * wide - 0.4 * k * k > 0.05; drop.position.set(-s * far + c * side, 0.3 + 0.12 * wide - 0.4 * k * k, -c * far - s * side); }
+      else { const far = 0.02 + u * (0.07 + 0.1 * wide); drop.visible = busy && u < 0.85; drop.position.set(Math.sin(seed) * far, 0.02 + Math.sin(Math.PI * Math.min(1, u / 0.85)) * (0.05 + 0.08 * wide), Math.cos(seed) * far); }
+    });
+    const grown = washing ? soft((t - 0.5) / 2) : 0, gone = soft((t - 3.1) / 1.4); // la mousse tourne et file vers le fond
+    foam.forEach((ball, i) => { const a = i * 2.4 + (calm ? 0 : t * 0.35 + rub * 0.12) + gone * 4.5, far = (0.022 + 0.1 * Math.sqrt(i / 30)) * (0.4 + 0.6 * grown) * (1 - 0.85 * gone), size = Math.max(0.001, soft(grown * 2.2 - i / 25) * (1 - gone) * (1 + 0.2 * rub * Math.sin(i * 3))); ball.visible = size > 0.02; ball.scale.setScalar(size); ball.position.set(Math.sin(a) * far, 0.012 + (i % 3) * 0.004, Math.cos(a) * far); });
+    if (washing && !calm) { // le corps suit : un petit balancement, puis deux secousses
+      const bob = rub * 0.022 + (flick < 0 ? 0 : Math.sin(Math.PI * v) * (1 - v) * 0.075), sway = busy ? Math.sin(beat * Math.PI) * 0.014 * Math.min(1, (t - RUB.from) * 3) * Math.min(1, (RUB.to - t) * 3) : 0;
+      me.tilt -= bob - wash.bob; me.turn += sway - wash.sway; sit.low += (bob - wash.bob) * 0.35; wash.bob = bob; wash.sway = sway;
+    }
   };
 
   // --- Les trois choses à faire : s'enfermer et tirer la chasse, déverrouiller le téléphone, dans l'ordre qu'on veut ; puis souffler les bougies, qui lancent la fin (room-finale.ts). `met` : on a déjà vu la personne de dos. ---
@@ -260,9 +283,9 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
       } });
       if (Math.hypot(me.x - BASIN.x, me.z - BASIN.z) < 1.2) found.push({ word: hooks.dizzy() ? 'drink' : 'wash', x: BASIN.x, z: BASIN.z, act: () => {
         const near = TAPS.map((a) => ({ x: BASIN.x + Math.sin(a) * 0.32, z: BASIN.z + Math.cos(a) * 0.32 })).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0], far = Math.hypot(near.x - me.x, near.z - me.z);
-        tap.position.set(near.x, 0.795, near.z); Object.assign(wash, { t: 0, hush: hooks.noise('wash'), drink: hooks.dizzy(), sips: 0, x: me.x, z: me.z });
-        const close = wash.drink ? Math.max(0, 1 - 0.44 / far) : 0, reach = far * (1 - close);
-        go(me, { x: me.x + (near.x - me.x) * close, z: me.z + (near.z - me.z) * close, turn: Math.atan2(near.x - me.x, near.z - me.z), tilt: -Math.atan2(wash.drink ? 0.2 : 0.62, reach) }, wash.drink ? 0.42 : 0);
+        tap.position.set(near.x, 0.795, near.z); Object.assign(wash, { t: 0, hush: hooks.noise(hooks.dizzy() ? 'wash' : 'hands'), drink: hooks.dizzy(), sips: 0, x: me.x, z: me.z });
+        const close = Math.max(0, 1 - (wash.drink ? 0.44 : 0.46) / far), reach = far * (1 - close);
+        go(me, { x: me.x + (near.x - me.x) * close, z: me.z + (near.z - me.z) * close, turn: Math.atan2(near.x - me.x, near.z - me.z), tilt: -Math.atan2(wash.drink ? 0.2 : 0.4, reach) }, wash.drink ? 0.42 : 0.32); wash.far = reach;
       } });
       return found;
     },
