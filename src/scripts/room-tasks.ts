@@ -293,7 +293,7 @@ export const buildTasks = ({ group, light, mess, seat, bowl, stalls, doors }: Ki
       return found;
     },
     /** La chasse tirée après s'être essuyé termine la deuxième tâche. */
-    flushed: (which: Bowl) => { if (stalls.includes(which) && which.out > 0) { if (empty) rinsed.add(which); else which.shy = true; } if (which === bowl && sit.wiped && !relieved) { relieved = true; bowl.shy = bowl.taken = true; rising = 0; } },
+    flushed: (which: Bowl) => { if (stalls.includes(which)) { if (empty && which.out > 0) rinsed.add(which); else which.shy = true; } if (which === bowl && sit.wiped && !relieved) { relieved = true; bowl.shy = bowl.taken = true; rising = 0; } },
     /** `moving` : on essaie de marcher. `free` : on est dans la pièce, sans rien lire. */
     live: (dt: number, me: Body, moving: boolean, free: boolean, calm: boolean) => {
       hold -= dt; sit.rest -= dt;

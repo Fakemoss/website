@@ -1,15 +1,16 @@
-// Deux papiers qu'on peut arracher. L'affiche, entre les urinoirs de gauche : elle se déchire, tombe, et découvre une autre image. Neuf autocollants, trois de chaque : dans la cabine taguée, sur deux urinoirs, sur une porte condamnée, sur le banc et sur le distributeur de l'entrée ; les étoiles sur le miroir, un urinoir et dans la cabine au cochon : quelques centimètres, on se penche pour les décoller.
+// Deux papiers qu'on peut arracher. L'affiche, entre les urinoirs de gauche : elle se déchire, tombe, et découvre une autre image. Neuf autocollants, trois de chaque série, collés à trois places sur cinq, tirées à chaque partie (room-luck.ts) : quelques centimètres, on se penche pour les décoller.
 // Et le flyer, à gauche de la sortie, qu'on regarde de près (room.ts l'ouvre).
 // Une feuille est une grille recalculée à chaque image : un pli qui avance en travers, puis une chute en balançant.
 import { BackSide, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, FrontSide, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, SRGBColorSpace, type Texture, TextureLoader } from 'three';
-import { AISLE, BLOCK, EYE, FLYER, STAR, STUB } from './room-map';
+import { AISLE, BLOCK, EYE, FLYER, ROW, STAR, STUB } from './room-map';
+import { STUCK } from './room-luck';
 import type { Door } from './room-build';
 import type { Body, Noise, Place, Spot } from './room-tasks';
 
 type V = [number, number, number];
 /** Où la feuille est collée : son centre, la droite de qui la regarde, et vers où elle regarde. */
 interface Wall { at: V; right: V; out: V; tilt?: number; /** De combien la surface regarde vers le haut. */ pitch?: number }
-interface Kit { group: Group; light: (at: V, normal: V) => V; poster: Texture; mess: Place; /** La porte condamnée où l'on colle. */ shut?: Door; /** La cabine au cochon. */ stall: Place }
+interface Kit { group: Group; light: (at: V, normal: V) => V; poster: Texture; mess: Place; /** La porte condamnée où l'on colle. */ shut?: Door; /** La cabine au cochon. */ stall: Place; /** Les neuf places tirées pour cette partie (room-luck.ts). */ stuck: string[] }
 const [files] = [Object.values(import.meta.glob<string>('../assets/room/paper.webp', { query: '?url', import: 'default', eager: true }))];
 const sheets = Object.values(import.meta.glob<string>('../assets/room/stickers.webp', { query: '?url', import: 'default', eager: true }));
 const flyer = Object.values(import.meta.glob<string>('../assets/room/flyer.webp', { query: '?url', import: 'default', eager: true }));
@@ -25,7 +26,7 @@ export type Look = 'red' | 'black' | 'suso' | 'star';
 /** Sa série. */
 export const family = (look: Look) => (look === 'red' || look === 'black' ? 'kiosk' : look);
 
-export const buildPapers = ({ group, light, poster, mess, shut, stall }: Kit) => {
+export const buildPapers = ({ group, light, poster, mess, shut, stall, stuck }: Kit) => {
   if (!files[0]) return undefined;
   const print = Object.assign(new TextureLoader().load(files[0]), { colorSpace: SRGBColorSpace, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, anisotropy: 4 });
   /** Posé à plat, comme sur le banc, et non contre un mur. */
@@ -122,36 +123,50 @@ export const buildPapers = ({ group, light, poster, mess, shut, stall }: Kit) =>
     const leaf = sheet(w, size, map, part, roll, down, spin, 0.12, cut?.back, lit); follow(true);
     return { look, w, eye: w.at[1] + over[1], trace, leaf, can, follow: on && follow, t: -1, from: { x: 0, z: 0, turn: 0, tilt: 0 } as Body, near };
   };
-  const [far, wall] = [mess.front - mess.out * 0.4, mess.z1 - 0.031];
+  const { kiosk, suso, star: stars } = STUCK, here = (place: string) => stuck.includes(place), [far, , wall] = kiosk.tag;
   /** Le regard passe à moins de `wide` radians de l'autocollant. */
   const eyed = (me: Body, [x, y, z]: V, wide: number) => { const flat = Math.hypot(x - me.x, z - me.z), turn = Math.atan2(x - me.x, z - me.z) - me.turn, tilt = Math.atan2(y - EYE, flat) - me.tilt; return flat < 1.25 && Math.hypot(Math.atan2(Math.sin(turn), Math.cos(turn)), tilt) < wide; };
-  const stickers = [stick({ // à côté du tag, vers la porte
-    look: 'red', w: { at: [far, 1.44, wall], right: [1, 0, 0], out: [0, 0, -1], tilt: 0.11 }, size: [0.05, 0.03], map: print, part: uvs(STICKER), roll: 0.0042, far: 0.16, spin: 0.9,
+  const stickers: ReturnType<typeof stick>[] = [];
+  if (here('kiosk.tag')) stickers.push(stick({ // à côté du tag, vers la porte
+    look: 'red', w: { at: kiosk.tag, right: [1, 0, 0], out: [0, 0, -1], tilt: 0.11 }, size: [0.05, 0.03], map: print, part: uvs(STICKER), roll: 0.0042, far: 0.16, spin: 0.9,
     can: (me) => (me.x - mess.front) * mess.out < 0 && me.z > mess.z0 && me.z < mess.z1 && me.tilt > -0.5 && Math.cos(me.turn) > 0.5 && Math.abs(me.x + Math.tan(me.turn) * (wall - me.z) - far) < 0.16
-  })];
-  const crate: Wall = { at: [3.25, 1.325, 0.1715], right: [-1, 0, 0], out: [0, 0, 1], tilt: -0.12 };
-  stickers.push(stick({ // sur le distributeur blanc, sous la bière, à côté de la porte du club
+  }));
+  const crate: Wall = { at: kiosk.dryer, right: [-1, 0, 0], out: [0, 0, 1], tilt: -0.12 };
+  if (here('kiosk.dryer')) stickers.push(stick({ // sur le distributeur blanc, sous la bière, à côté de la porte du club
     look: 'red', w: crate, size: [0.17, 0.102], map: print, part: uvs(STICKER), roll: 0.012, far: 0.3, spin: -0.6,
     can: (me) => me.z > 0.3 && eyed(me, crate.at, 0.24)
   }));
+  if (here('kiosk.phone')) { // sur la cloison, dans la cabine du téléphone
+    const w: Wall = { at: kiosk.phone, right: [1, 0, 0], out: [0, 0, -1], tilt: 0.09 };
+    stickers.push(stick({ look: 'red', w, size: [0.15, 0.09], map: print, part: uvs(STICKER), roll: 0.0105, far: 0.24, spin: 0.7, can: (me) => me.x < BLOCK.right && me.z < w.at[2] && eyed(me, w.at, 0.22) }));
+  }
   { // les étoiles, dessinées ici : au bas du grand miroir, sur l'urinoir caché par le muret, et sur la cloison de la cabine au cochon
     const draw = (color: string, edge: string) => { const board = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), ink = board.getContext('2d')!; ink.scale(2.56, 2.56); ink.lineJoin = 'round'; ink.lineWidth = 9; ink.strokeStyle = edge; ink.fillStyle = color; const shape = new Path2D(`M${STAR.split(' ').join('L')}Z`); ink.stroke(shape); ink.fill(shape); return board; };
     const skin = (board: HTMLCanvasElement) => Object.assign(new CanvasTexture(board), { colorSpace: SRGBColorSpace, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, anisotropy: 4 });
-    const star = draw('#956c88', '#ffffff'), map = skin(star), back = skin(draw('#ffffff', '#ffffff')), side = stall.front - stall.out * 0.62;
-    const add = (w: Wall, wide: number, off: number, spin: number, can: (me: Body) => boolean, grime = false) => stickers.push(stick({ look: 'star', w, size: [wide, wide], map, part: [[0, 0, 0], [1, 1, 0]], roll: wide * 0.075, far: off, spin, grime, cut: { back, print: star, box: [0, 0, 256, 256] }, can: (me) => can(me) && eyed(me, w.at, 0.22) }));
-    add({ at: [2.34, 1.08, BLOCK.from - 0.016], right: [1, 0, 0], out: [0, 0, -1], tilt: 0.2 }, 0.14, 0.34, 0.6, (me) => me.z < BLOCK.from);
-    add({ at: [AISLE.left + 0.0785, 1.0, AISLE.from + 0.55 - 0.03], right: [0, 0, 1], out: [1, 0, 0], tilt: -0.25, pitch: 0.1 }, 0.075, 0.42, -0.6, (me) => me.x < AISLE.right, true);
-    add({ at: [side, 1.24, stall.z1 - 0.031], right: [1, 0, 0], out: [0, 0, -1], tilt: -0.18 }, 0.13, 0.2, 0.8, (me) => (me.x - stall.front) * stall.out < 0 && me.z > stall.z0 && me.z < stall.z1);
+    const star = draw('#956c88', '#ffffff'), map = skin(star), back = skin(draw('#ffffff', '#ffffff')), [bar, back9] = [stall.front, stall.out];
+    const add = (w: Wall, wide: number, off: number, spin: number, can: (me: Body) => boolean, grime = false) => here(`star.${Object.entries(stars).find(([, at]) => at === w.at)![0]}`) && stickers.push(stick({ look: 'star', w, size: [wide, wide], map, part: [[0, 0, 0], [1, 1, 0]], roll: wide * 0.075, far: off, spin, grime, cut: { back, print: star, box: [0, 0, 256, 256] }, can: (me) => can(me) && eyed(me, w.at, 0.22) }));
+    add({ at: stars.mirror, right: [1, 0, 0], out: [0, 0, -1], tilt: 0.2 }, 0.14, 0.34, 0.6, (me) => me.z < BLOCK.from);
+    add({ at: stars.left0, right: [0, 0, 1], out: [1, 0, 0], tilt: -0.25, pitch: 0.1 }, 0.075, 0.42, -0.6, (me) => me.x < AISLE.right, true);
+    add({ at: stars.stall, right: [1, 0, 0], out: [0, 0, -1], tilt: -0.18 }, 0.13, 0.2, 0.8, (me) => (me.x - bar) * back9 < 0 && me.z > stall.z0 && me.z < stall.z1);
+    add({ at: stars.curtain, right: [1, 0, 0], out: [0, 0, -1], tilt: 0.16 }, 0.14, 0.3, -0.5, (me) => me.x > BLOCK.right);
+    add({ at: stars.right4, right: [0, 0, -1], out: [-1, 0, 0], tilt: 0.2, pitch: 0.17 }, 0.075, 0.42, 0.7, (me) => me.x < AISLE.right, true);
   }
   if (sheets[0]) {
     const picture = Object.assign(new Image(), { src: sheets[0] }), board = Object.assign(document.createElement('canvas'), { width: 512, height: 256 }), ink = board.getContext('2d')!, back = Object.assign(new CanvasTexture(board), { colorSpace: SRGBColorSpace }), map = Object.assign(new TextureLoader().load(sheets[0]), { colorSpace: SRGBColorSpace, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, anisotropy: 4 });
     void picture.decode().then(() => { ink.drawImage(picture, 0, 0); ink.globalCompositeOperation = 'source-in'; ink.fillStyle = '#fff'; ink.fillRect(0, 0, 512, 256); back.needsUpdate = true; }).catch(() => {});
-    const urinal = (i: number) => AISLE.from + 0.55 + i * 0.82, add = (look: Look, w: Wall, size: [number, number], box: number[], off: number, spin: number) => stickers.push(stick({ look, w, size, map, part: uvs(box), roll: 0.0045, far: off, spin, grime: true, cut: { back, print: picture, box }, can: (me) => me.x < AISLE.right && eyed(me, w.at, 0.2) }));
-    add('black', { at: [AISLE.right - 0.0735, 1.035, urinal(1) - 0.05], right: [0, 0, -1], out: [-1, 0, 0], tilt: -0.24, pitch: 0.17 }, [0.05, 0.03], BLACK, 0.4, -0.7); // sur la céramique, en haut
-    add('suso', { at: [AISLE.left + 0.0785, 1.005, urinal(3) + 0.02], right: [0, 0, 1], out: [1, 0, 0], tilt: 0.1, pitch: 0.1 }, [0.1, 0.0456], CUT, 0.42, 0.8);
-    const bench: Wall = { at: [0.33, 0.4712, 2.12], right: [0, 0, 1], out: [1, 0, 0], tilt: 0.16, pitch: Math.PI / 2 };
-    stickers.push(stick({ look: 'suso', w: bench, size: [0.22, 0.1], lit: 1.15, map, part: uvs(CUT), roll: 0.013, far: 0.42, spin: -0.5, cut: { back, print: picture, box: CUT }, can: (me) => me.z < STUB.z && eyed(me, bench.at, 0.26) }));
-    if (shut) { // côté couloir, sur une porte qui ne s'ouvre pas
+    const add = (place: string, look: Look, w: Wall, size: [number, number], box: number[], off: number, spin: number) => here(place) && stickers.push(stick({ look, w, size, map, part: uvs(box), roll: 0.0045, far: off, spin, grime: true, cut: { back, print: picture, box }, can: (me) => me.x < AISLE.right && eyed(me, w.at, 0.2) }));
+    add('kiosk.right2', 'black', { at: kiosk.right2, right: [0, 0, -1], out: [-1, 0, 0], tilt: -0.24, pitch: 0.17 }, [0.05, 0.03], BLACK, 0.4, -0.7); // sur la céramique, en haut
+    add('suso.left3', 'suso', { at: suso.left3, right: [0, 0, 1], out: [1, 0, 0], tilt: 0.1, pitch: 0.1 }, [0.1, 0.0456], CUT, 0.42, 0.8);
+    const bench: Wall = { at: suso.bench, right: [0, 0, 1], out: [1, 0, 0], tilt: 0.16, pitch: Math.PI / 2 };
+    if (here('suso.bench')) stickers.push(stick({ look: 'suso', w: bench, size: [0.22, 0.1], lit: 1.15, map, part: uvs(CUT), roll: 0.013, far: 0.42, spin: -0.5, cut: { back, print: picture, box: CUT }, can: (me) => me.z < STUB.z && eyed(me, bench.at, 0.26) }));
+    const more = (w: Wall, off: number, spin: number, can: (me: Body) => boolean) => stickers.push(stick({ look: 'suso', w, size: [0.2, 0.091], map, part: uvs(CUT), roll: 0.012, far: off, spin, cut: { back, print: picture, box: CUT }, can: (me) => can(me) && eyed(me, w.at, 0.22) }));
+    if (here('suso.pillar')) more({ at: suso.pillar, right: [0, 0, 1], out: [1, 0, 0], tilt: 0.12 }, 0.34, -0.6, (me) => me.x > 0.35 && me.z < STUB.z);
+    if (here('suso.under2')) more({ at: suso.under2, right: [1, 0, 0], out: [0, 0, -1], tilt: -0.1 }, 0.24, 0.6, (me) => me.x < BLOCK.right && me.z < suso.under2[2]);
+    if (here('kiosk.corner')) { // à droite de l'affiche, près des distributeurs
+      const w: Wall = { at: kiosk.corner, right: [1, 0, 0], out: [0, 0, -1], tilt: -0.1 };
+      stickers.push(stick({ look: 'black', w, size: [0.16, 0.096], lit: 1.25, map, part: uvs(BLACK), roll: 0.011, far: 0.3, spin: -0.7, cut: { back, print: picture, box: BLACK }, can: (me) => me.z < ROW.from && eyed(me, w.at, 0.22) }));
+    }
+    if (shut && here('suso.shut')) { // côté couloir, sur une porte qui ne s'ouvre pas
       const w: Wall = { at: [0, 1.52, 0], right: [0, 0, 0], out: [0, 0, 0], tilt: -0.13 };
       stickers.push(stick({ look: 'suso', w, size: [0.22, 0.1], map, part: uvs(CUT), roll: 0.013, far: 0.34, spin: 0.7, cut: { back, print: picture, box: CUT }, on: { door: shut, along: shut.width * 0.43 },
         can: (me) => !shut.open && (me.x - w.at[0]) * shut.out > 0.05 && eyed(me, w.at, 0.22) }));

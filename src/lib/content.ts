@@ -6,7 +6,7 @@ import content from '../content/site.json';
 /** « Tips » : les indices, puis toutes les réponses (`full`). `mark` : la marque dessinée sur le plan. */
 export interface Tips {
   link: string; close: string; map: string; spots: { name: string; text: string }[]; more: string[];
-  full: { link: string; back: string; map: string; after?: { label: string; url: string; text: string }; credit?: { text: string; label: string; url: string }; groups: { name: string; text?: string[]; spots?: { name: string; text: string }[]; marks?: { mark: 'kiosk' | 'suso' | 'star' | 'beer' | 'butts'; text: string }[] }[] };
+  full: { link: string; back: string; map: string; after?: { label: string; url: string; text: string }; credit?: { text: string; label: string; url: string }; groups: { name: string; text?: string[]; spots?: { name: string; text: string }[]; marks?: { mark: 'beer' | 'butts'; text: string }[] }[] };
 }
 export interface Link { label: string; url?: string }
 export interface Image { file: string; alt?: string; credit?: string; /** Voile de la couleur du fond, 0.25 par défaut, moins pour une photo très sombre. */ veil?: number; /** Partie gardée au recadrage en 3:4 : « gauche-droite haut-bas », 50% 50% par défaut. */ focus?: string; /** Photos suivantes : un clic retourne la photo et montre la suivante. */ more?: Image[] }

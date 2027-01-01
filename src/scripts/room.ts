@@ -5,6 +5,7 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { ARRIVAL, STEP, buildBeyond, keep } from './room-beyond';
 import { buildSoak } from './room-flood';
 import { buildRoom, type Bowl, type Phone, type Door } from './room-build';
+import { deal, type Luck } from './room-luck';
 import type { Altar } from './room-altar';
 import type { Ash, Favour } from './room-favour';
 import type { Puddle } from './room-sick';
@@ -61,6 +62,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let hell: Hell | undefined, maxhete: Maxhete | undefined, sick: Sick | undefined, stock: ReturnType<typeof buildRoom>['stock'] | undefined, walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, favour: Favour | undefined, keyring: Key | undefined, club: Club | undefined, balloon: Balloon | undefined, drive: Drive | undefined, butler: Butler | undefined, papers: Papers | undefined;
+  let luck: Luck | undefined, tired = { glow: 1 }, played = 0;
   let playing = false, over = false, reading = false, asking = false, away = false, passing = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
@@ -274,7 +276,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     flow();
     if (!sound) return;
     for (const { bowl, time, gain, side } of wets) {
-      const [dx, dz] = [bowl.x - me.x, bowl.z - me.z], far = Math.hypot(dx, dz), force = bowl.brief ? 0.7 * Math.min(1, Math.max(0, (BRIEF - time) / 1.3)) : 1;
+      const [dx, dz] = [bowl.x - me.x, bowl.z - me.z], far = Math.hypot(dx, dz), force = bowl.faint ? 0.3 : bowl.brief ? 0.7 * Math.min(1, Math.max(0, (BRIEF - time) / 1.3)) : 1;
       gain!.gain.setTargetAtTime(away ? 0 : (finale?.water ?? 1) * force / (1 + far * far * 0.4), sound.currentTime, now ? 0.01 : 0.12); side!.pan.setTargetAtTime(Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.75, sound.currentTime, 0.1);
     }
     master!.gain.setTargetAtTime(bench.hush, sound.currentTime, 0.3); // sur le banc, il ne reste peu à peu que l'installation
@@ -343,7 +345,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive); ({ hell, maxhete, sick, drive, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: () => { load(); hinted = 'plug'; told = 0; }, start: () => { load(); if (!memory) return; clearTimeout(resting); if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (!memory) return; if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; begun = memory.on = true; }, unplugged: () => silence() }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive, { ...deal(), ...(import.meta.env.PUBLIC_ROOM_TEST ? (window as { __luck?: Partial<Luck> }).__luck : undefined) }); ({ luck, tired } = room); ({ hell, maxhete, sick, drive, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: () => { load(); hinted = 'plug'; told = 0; }, start: () => { load(); if (!memory) return; clearTimeout(resting); if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (!memory) return; if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; begun = memory.on = true; }, unplugged: () => silence() }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
     if (favour) Object.assign(favour, { noise, read, knock: (door: Door, hits: [number, number][]) => knock(door, hits, true), has: () => !!stock?.pocket.tampon, spend: () => { stock!.pocket.tampon--; } }); favour?.litter(mess.ash); sick?.litter(mess.puddles); stock?.litter(mess.dropped); balloon?.litter(mess.scraps);
     if (stock) stock.noise = noise;
     if (sick) Object.assign(sick, { noise, under, free: (a: { x: number; z: number }, b: { x: number; z: number }) => clear(a, b, 0.01), said: () => { hinted = 'sick'; told = 0; scales(); } });
@@ -764,6 +766,15 @@ function enter(root: HTMLElement, kept?: Kept) {
     peels.classList.toggle('full', full); heard.textContent = `${config.peels[set]}, ${looks.length} / ${of}`; showing = full ? 5 : 4;
     if (full) setTimeout(() => { if (!signal.aborted) noise(set === 'suso' && chant ? 'suso' : 'shine'); }, 700);
   };
+  /** Derrière une porte qui ne s'ouvre pas, ou chez le couple : une chasse, un verrou, une toux, tout bas. Tirés avec la partie ; ils attendent si l'on est occupé. */
+  const neighbours = (dt: number) => {
+    played += dt; const next = luck?.sounds[0];
+    if (!next || played < next.at || reading || hand?.held || bench.still || favour?.still || tasks?.still || sick?.busy || lesson?.waiting || memory?.on || hell?.level || (finale && finale.time >= 0)) return;
+    luck!.sounds.shift(); const shuts = doors.filter((d) => d.ajar && !d.taken), d = next.door < 3 ? shuts[next.door % shuts.length] : doors.find((o) => o.x === ROW.left && Math.abs(o.mid - (ROW.from + (ROW.kiss + 0.5) * 0.95)) < 0.1); if (!d) return;
+    const [dx, dz] = [d.x - me.x, d.mid - me.z], far = Math.hypot(dx, dz);
+    if (next.what === 'flush') pull({ faint: true, x: d.x - d.out * 0.8, z: d.mid, z0: d.z0, z1: d.z1, out: d.out, front: d.x, swirl: () => {} });
+    else noise(next.what, 0.55 / (1 + far * 0.22), Math.sin(Math.atan2(dx, dz) - me.turn) * Math.min(1, far / 1.2) * 0.7);
+  };
   const count = () => {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
@@ -777,8 +788,8 @@ function enter(root: HTMLElement, kept?: Kept) {
     const s = Math.max(0, Math.ceil(away ? stay : left + spin)), text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (clock.textContent !== text) clock.textContent = text;
     const rest = away ? beyond!.dusk(age()) : Math.max(0, Math.min(1, left / FADE));
-    print.uniforms.light.value = (rest * glow * (away ? 1 : (finale?.dim ?? 1) * (favour?.light ?? 1) * bench.light * (calm ? 1 - 0.4 * bench.lid : 1))) ** 1.6;
-    tally(dt);
+    print.uniforms.light.value = (rest * glow * (away ? 1 : (finale?.dim ?? 1) * (favour?.light ?? 1) * tired.glow * bench.light * (calm ? 1 - 0.4 * bench.lid : 1))) ** 1.6;
+    tally(dt); if (!away && !passing) neighbours(dt);
     if (!away && !passing && left < FADE && mix) mix.fade.gain.setTargetAtTime(rest, sound!.currentTime, 0.1);
     if (left <= 0 && !away && !passing) vanish(700);
     return dt;
@@ -902,7 +913,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (!handed) void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { get hell() { return hell; }, get maxhete() { return maxhete; }, me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get favour() { return favour; }, get keyring() { return keyring; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, lesson: () => lesson?.state, away: () => away, get beyond() { return beyond; }, get mix() { return mix; }, get master() { return master; }, get music() { return music; }, get stock() { return stock; }, get club() { return club; }, get balloon() { return balloon; }, get sick() { return sick; }, get drive() { return drive; }, get memory() { return memory; }, bench, noise, loudness: () => loudness, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { get hell() { return hell; }, get maxhete() { return maxhete; }, me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get favour() { return favour; }, get keyring() { return keyring; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, lesson: () => lesson?.state, away: () => away, get beyond() { return beyond; }, get mix() { return mix; }, get master() { return master; }, get music() { return music; }, get stock() { return stock; }, get club() { return club; }, get balloon() { return balloon; }, get sick() { return sick; }, get drive() { return drive; }, get memory() { return memory; }, bench, noise, loudness: () => loudness, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get luck() { return luck; }, get tired() { return tired; }, get played() { return played; }, set played(v: number) { played = v; }, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 

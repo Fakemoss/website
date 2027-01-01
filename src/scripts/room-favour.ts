@@ -141,6 +141,8 @@ export const buildFavour = ({ group, light, feet, from, place, to }: Kit) => {
     /** Ceux d'avant : recommencer la visite ne balaie pas le sol. */
     get ash(): Ash[] { return butts.map(({ x, z, turn }) => ({ x, z, turn })); },
     litter: (old: Ash[]) => { for (const { x, z, turn } of old) { const one = drop(); butts.push(one); Object.assign(one, { x, z, turn, fromX: x, fromZ: z, landing: 19.9 }); settle(one); } },
+    /** Des mégots d'avant nous, tirés à chaque partie : ils ne comptent pas parmi les nôtres. */
+    strew: (old: [number, number, number][]) => { for (const [x, z, turn] of old) { const one = drop(); one.stub.position.set(x, 0.012, z); one.stub.rotation.y = turn; Object.assign(one, { x, z, turn }); one.dying.visible = false; settle(one); } },
     /** Où sont les mégots, une fois par terre. */
     get butts() { return butts.filter((b) => b.landing > 1.4).map(({ stub: { position: p } }) => ({ x: p.x, y: p.y, z: p.z })); },
     /** On prend une cigarette dans l'étui. */
