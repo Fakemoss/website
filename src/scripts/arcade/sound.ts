@@ -17,6 +17,8 @@ export const buildSound = (ctx: AudioContext | undefined, out: AudioNode | undef
       case 'block': case 'armor': noise(p, 'bandpass', 1500, 700, 0.55, 0.09, 2.4); tone(p, 'triangle', 320, 180, 0.3, 0.08); break;
       case 'just': tone(p, 'sine', 1480, 1470, 0.3, 0.5); tone(p, 'sine', 2217, 2210, 0.16, 0.6); noise(p, 'bandpass', 1900, 900, 0.5, 0.08, 2); break;
       case 'shot': noise(p, 'bandpass', 300, 1800, 0.6, 0.3, 1.8); tone(p, 'sawtooth', 90, 240, 0.16, 0.24); break;
+      case 'dive': noise(p, 'bandpass', 3000, 260, 0.6, 0.2, 1.2); break;
+      case 'quake': tone(p, 'sine', 84, 22, 1.4, 0.8); noise(p, 'lowpass', 2400, 70, 1.1, 0.6); noise(p, 'bandpass', 900, 240, 0.4, 0.5, 1, 0.06); break;
       case 'super': tone(p, 'sawtooth', 55, 440, 0.24, 0.7); noise(p, 'bandpass', 200, 4200, 0.5, 0.75, 1.4); tone(p, 'sine', 90, 30, 1, 0.5, 0.02); break;
       case 'throw': case 'tech': noise(p, 'bandpass', 900, 400, 0.5, 0.12, 1.2); break;
       case 'jump': noise(p, 'bandpass', 400, 900, 0.16, 0.12); break;

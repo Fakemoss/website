@@ -2,25 +2,31 @@
 // Angles en degrés. Le buste à 0 nous fait face, à 90 il fait face à l'adversaire. Le bras gauche est devant, au fond ; le droit est derrière, près de nous.
 export type Flat = Float32Array;
 /** Où commence chaque morceau dans la liste à plat. */
-export const at = { hip: 0, root: 3, chest: 6, head: 9, left: 12, right: 19, footL: 26, footR: 31, size: 36 };
+export const at = { hip: 0, root: 3, chest: 6, head: 9, left: 12, right: 19, footL: 26, footR: 31, wings: 36, tail: 42, face: 50, size: 52 };
 type Three = [number, number, number];
 /** x, y, z, coude écarté, doigts fermés (0 à 1), poignet tourné, poignet plié. */
 type Hand = [number, number, number, number?, number?, number?, number?];
 /** x, hauteur, z, direction, talon levé. */
 type Foot = [number, number, number, number?, number?];
-export interface Pose { hip?: Three; root?: Three; chest?: Three; head?: Three; left?: Hand; right?: Hand; footL?: Foot; footR?: Foot }
+export interface Pose { hip?: Three; root?: Three; chest?: Three; head?: Three; left?: Hand; right?: Hand; footL?: Foot; footR?: Foot;
+  /** Les ailes : ouverte (0 à 1), levée, tirée en arrière ; puis l'autre, pareille si on ne dit rien. */ wings?: Three | [...Three, ...Three];
+  /** La queue, du bassin au bout : quatre directions (180 derrière, 90 vers nous, 0 devant), puis quatre pentes. */ tail?: [number, number, number, number, number, number, number, number];
+  /** La gueule ouverte, les oreilles couchées. */ face?: [number, number?] }
 
 const BASE: Required<Pose> = {
   hip: [0, 0.9, 0], root: [42, 4, 0], chest: [34, 10, 0], head: [72, 4, 0],
   left: [0.55, -0.12, 0.16, 25, 1, 0, 0], right: [0.5, -0.08, -0.1, 30, 1, 0, 0],
-  footL: [0.3, 0, -0.12, 72, 0], footR: [-0.34, 0, 0.14, 28, 12]
+  footL: [0.3, 0, -0.12, 72, 0], footR: [-0.34, 0, 0.14, 28, 12],
+  wings: [0.15, 0, 50, 0.15, 0, 50], tail: [180, 176, 160, 140, -58, -46, -6, 52], face: [0, 0]
 };
+const OWN = ['wings', 'tail', 'face'] as const;
 export const flat = (pose: Pose = {}, base: Pose = {}): Flat => {
   const out = new Float32Array(at.size);
   for (const k of ['hip', 'root', 'chest', 'head', 'left', 'right', 'footL', 'footR'] as const) {
     const all = BASE[k] as number[], mid = (base[k] ?? []) as number[], own = (pose[k] ?? []) as number[];
     all.forEach((v, i) => { out[at[k] + i] = own[i] ?? mid[i] ?? v; });
   }
+  for (const k of OWN) { const v = (pose[k] ?? base[k] ?? BASE[k]) as number[]; BASE[k]!.forEach((d, i) => { out[at[k] + i] = v[i] ?? (k === 'wings' ? v[i - 3] : undefined) ?? d!; }); }
   return out;
 };
 

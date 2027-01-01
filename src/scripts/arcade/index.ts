@@ -1,10 +1,11 @@
 // Le jeu de la console : il ne se charge qu'une fois la console ramassée. Tout vit dans la boîte qu'on lui donne, et tout s'efface en la reposant.
 import { Color, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, CanvasTexture, Scene, Vector3, WebGLRenderer } from 'three';
-import one from '../../assets/arcade/one.bin?url';
+import alzar from '../../assets/arcade/alzar.bin?url';
 import two from '../../assets/arcade/two.bin?url';
 import { buildActor, type Actor } from './act';
+import { buildAura } from './aura';
 import css from './arcade.css?inline';
-import { buildBody, fetchFlesh, type Body, type Flesh } from './body';
+import { buildBody, fetchFlesh, type Body, type Drift, type Flesh } from './body';
 import { buildFight, GAUGE, KEY, STAGE, type Fight } from './fight';
 import { FIGHTERS, type Fighter } from './fighters';
 import { buildHud, type Words } from './hud';
@@ -51,15 +52,23 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
   };
 
   // --- Les deux corps ---
-  interface Man { who: Fighter; body: Body; act: Actor; ink: Ink; shadow: Mesh<PlaneGeometry, MeshBasicMaterial> }
+  interface Man { who: Fighter; body: Body; act: Actor; ink: Ink; shadow: Mesh<PlaneGeometry, MeshBasicMaterial>; go: Drift; aura?: ReturnType<typeof buildAura> }
   let duo: [Man?, Man?] = [];
   const dark = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d')!; g.beginPath(); g.ellipse(64, 32, 60, 28, 0, 0, 7); g.clip(); g.fillStyle = '#120d14b0'; g.fillRect(0, 0, 128, 64); g.strokeStyle = '#120d14'; g.lineWidth = 3; for (let i = -64; i < 128; i += 9) { g.beginPath(); g.moveTo(i, 64); g.lineTo(i + 64, 0); g.stroke(); } return new CanvasTexture(c); })();
   const cast = (i: 0 | 1, who: Fighter) => {
     drop(i); const alike = i === 1 && duo[0]?.who === who, ink = mix(...(alike ? SECOND : who.colors)); ink.ink.value.set(who.ink); ink.high.value = H; ink.pen.value = Math.max(0.8, H / 620);
     const body = buildBody(flesh![who.body], ink), shadow = new Mesh(new PlaneGeometry(1.5, 0.75), new MeshBasicMaterial({ map: dark, transparent: true, depthWrite: false })); shadow.rotation.x = -Math.PI / 2;
-    scene.add(body.group, shadow); duo[i] = { who, body, act: buildActor(who), ink, shadow };
+    scene.add(body.group, shadow); duo[i] = { who, body, act: buildActor(who), ink, shadow, go: { vx: 0, vy: 0, y: 0, beat: Math.random() * 5 } }; if (who.aura) { const aura = duo[i]!.aura = buildAura(); scene.add(aura.group); }
   };
-  const drop = (i: 0 | 1) => { const d = duo[i]; if (!d) return; scene.remove(d.body.group, d.shadow); d.body.dispose(); d.shadow.geometry.dispose(); d.shadow.material.dispose(); duo[i] = undefined; };
+  const drop = (i: 0 | 1) => { const d = duo[i]; if (!d) return; scene.remove(d.body.group, d.shadow); if (d.aura) { scene.remove(d.aura.group); d.aura.dispose(); } d.body.dispose(); d.shadow.geometry.dispose(); d.shadow.material.dispose(); duo[i] = undefined; };
+
+  const float = (d: Man, p: { vx: number; vy: number; y: number; face: number }) => { const { go } = d; go.beat += 1 / 60; go.vx = Math.max(-5, Math.min(5, p.vx * p.face)); go.vy = Math.max(-6, Math.min(6, p.vy)); go.y = p.y; return go; };
+  /** Le sol qui se fend, là où il est retombé. */
+  const crack = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d')!; g.translate(256, 256); g.lineCap = 'round'; let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const [color, fat] of [['#f4e9cf', 2.1], ['#120d14', 1]] as const) { seed = 7; g.strokeStyle = g.fillStyle = color; for (let i = 0; i < 15; i++) { let a = (i / 15) * 6.283 + r() * 0.3, x = Math.cos(a) * 20, y = Math.sin(a) * 20; const long = 5 + Math.floor(r() * 4); for (let k = 0; k < long; k++) { const nx = x + Math.cos(a) * 32, ny = y + Math.sin(a) * 32; g.lineWidth = (9 - k) * fat * 0.9; g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); x = nx; y = ny; a += (r() - 0.5) * 1.1; } } g.beginPath(); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, q = (34 + r() * 26) * (fat > 1 ? 1.1 : 1); g.lineTo(Math.cos(a) * q, Math.sin(a) * q); } g.fill(); }
+    const mesh = new Mesh(new PlaneGeometry(3.4, 2.2), new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false })); mesh.rotation.x = -Math.PI / 2; mesh.position.y = 0.004; mesh.visible = false; scene.add(mesh); return { mesh, t: 999, dispose: () => { mesh.geometry.dispose(); mesh.material.map!.dispose(); mesh.material.dispose(); } };
+  })();
 
   // --- Choisir ---
   let mine = 0, ladder: number[] = [], rung = 0, chosen = -1, held = 0;
@@ -92,7 +101,7 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
   let fight: Fight | undefined, rival: (() => number) | undefined, names: [string, string] = ['', ''], shake = 0, look = new Vector3(0, 1.1, 8), flashed = -99, tick = 0;
   const start = () => {
     const foe = ladder[rung]; cast(0, FIGHTERS[mine]); cast(1, FIGHTERS[foe]); names = [words.names[mine], words.names[foe]]; fight = buildFight([FIGHTERS[mine], FIGHTERS[foe]]); rival = buildRival(fight, 1, Math.min(1, 0.12 + (rung / Math.max(1, ladder.length - 1)) * 0.62));
-    hud.reset(); page.innerHTML = ''; paused = false; look.set(0, 1.1, 8); show('fight'); pad.clear();
+    crack.t = 999; crack.mesh.visible = false; stage.reset(); hud.reset(); page.innerHTML = ''; paused = false; look.set(0, 1.1, 8); show('fight'); pad.clear();
   };
   const heard = () => {
     for (const e of fight!.news()) {
@@ -104,6 +113,8 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
         case 'armor': hud.mark('guard', e.x, e.y, 0.8, '#ffd84d'); break;
         case 'just': hud.mark('ring', e.x, e.y, 0.9, '#8fffe0'); hud.word(words.just, e.x, e.y + 0.7); break;
         case 'tech': hud.mark('ring', e.x, e.y, 1.2, '#fff6dc'); break;
+        case 'whoosh': { const p = fight!.men[e.by], m = fight!.move(p); if (p.move === 's' && m && m.reach[1] > 2) hud.slash(p.x + m.reach[1] * p.face, p.y + (m.reach[2] + m.reach[3]) / 2, m.reach[1] - 0.5, p.face); break; }
+        case 'quake': crack.t = 0; crack.mesh.position.x = e.x; crack.mesh.visible = true; for (const k of [-1, 0, 1]) hud.mark('dust', e.x + k * 0.7, 0, 1.7 - Math.abs(k) * 0.5); hud.noise('ko', e.x, 2, 0.8); shake = 0.2; break;
         case 'fall': hud.mark('dust', e.x, 0, 1.6); shake = Math.max(shake, 0.05); break;
         case 'land': case 'jump': hud.mark('dust', e.x, 0, 0.9); break;
         case 'super': hud.say('', 0); hud.noise('super', e.x, e.y + 0.5, 1.15); break;
@@ -122,17 +133,19 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
       const k = pad.now(), hit = k & ~before; before = k;
       if (chosen < 0) { const cols = W > 620 ? 8 : 4; if (hit & KEY.left) point((held + SLOTS - 1) % SLOTS); if (hit & KEY.right) point((held + 1) % SLOTS); if (hit & (KEY.up | KEY.down)) point((held + cols) % SLOTS); if (hit & (KEY.attack | KEY.skill | KEY.ultimate)) choose(); }
       else if (--chosen <= 0) { chosen = -1; start(); return; }
-      for (const d of duo) if (d) d.body.pose(d.act.live(IDLE(d.who, chosen > 0 && d === duo[0])));
+      for (const d of duo) if (d) { const p = IDLE(d.who, chosen > 0 && d === duo[0]); d.body.pose(d.act.live(p), float(d, p)); }
       return;
     }
     if (screen !== 'fight' && screen !== 'after') return;
     const f = fight!, { now, men } = f;
     f.tick([pad.now(), rival!()]); heard();
     const big = now.cinema > 0;
-    men.forEach((p, i) => { const d = duo[i]!; /* à l'impact le temps s'arrête, mais les corps finissent leur pose : le bras arrive au bout */ if ((!now.freeze || p.state === 'attack' || p.state === 'hit' || p.state === 'flung' || p.state === 'block') && (!!now.freeze || !now.slow || now.slow % 3 === 0) && (!big || i === now.star)) d.body.pose(d.act.live(p, big)); });
+    men.forEach((p, i) => { const d = duo[i]!; /* à l'impact le temps s'arrête, mais les corps finissent leur pose : le bras arrive au bout */ if ((!now.freeze || p.state === 'attack' || p.state === 'hit' || p.state === 'flung' || p.state === 'block') && (!!now.freeze || !now.slow || now.slow % 3 === 0) && (!big || i === now.star)) d.body.pose(d.act.live(p, big), float(d, p)); });
+    men.forEach((p, i) => { const d = duo[i]!; d.aura?.live(p.x, p.y, p.face, now.freeze || p.y > 3 ? 0 : (p.gauge / GAUGE) * 0.6 + 0.3 + (big || p.move === 'super' ? 0.5 : 0)); });
+    if (crack.t < 130) { crack.t++; crack.mesh.material.opacity = Math.min(1, (130 - crack.t) / 50); crack.mesh.visible = crack.t < 130; }
     shake *= 0.86; gauges(men[0].cool / men[0].who.cool, men[0].gauge / GAUGE);
     const swap = men.map((p, i) => (p.move === 'super' && !big ? 1 : big && i !== now.star ? 0.4 : 0)); duo.forEach((d, i) => { d!.ink.swap.value += (Math.min(0.85, swap[i]) - d!.ink.swap.value) * 0.3; });
-    dim += ((big ? 1 : men.some((p) => p.move === 'super') ? 0.72 : 0) - dim) * 0.25; stage.dim(dim);
+    dim += ((big ? 1 : men.some((p) => p.move === 'super') ? 0.72 : 0) - dim) * 0.25; stage.dim(dim); if (!calm && !now.freeze && !big) stage.live();
     if (now.phase === 'over' && screen === 'fight') after(now.winner === 0);
   };
   let before = 0, dim = 0;
@@ -161,17 +174,17 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
     const wide = W / H;
     if (screen === 'pick') {
       renderer.setScissorTest(true); stage.group.visible = false; camera.fov = 26; camera.aspect = W / 2 / H; camera.updateProjectionMatrix();
-      duo.forEach((d, i) => { if (!d) return; for (const o of duo) if (o) { o.body.group.visible = o === d; o.shadow.visible = false; } d.body.group.position.set(0, 0, 0); d.body.group.scale.x = i ? -1 : 1; const far = 3.5 * Math.max(1, 0.62 / camera.aspect), s = i ? -1 : 1, y = d.who.tall * 0.64; camera.position.set(0.5 * s, y + 0.2, far); camera.lookAt(0.14 * s, y, 0); renderer.setViewport(i ? W / 2 : 0, 0, W / 2, H); renderer.setScissor(i ? W / 2 : 0, 0, W / 2, H); renderer.setClearColor(i ? '#28406b' : '#8d2648', 1); renderer.clear(); renderer.render(scene, camera); });
+      duo.forEach((d, i) => { if (!d) return; for (const o of duo) if (o) { o.body.group.visible = o === d; if (o.aura) o.aura.group.visible = false; o.shadow.visible = false; } d.body.group.position.set(0, 0, 0); d.body.group.scale.x = i ? -1 : 1; const far = 3.5 * Math.max(1, 0.62 / camera.aspect), s = i ? -1 : 1, y = d.who.tall * 0.64; camera.position.set(0.5 * s, y + 0.2, far); camera.lookAt(0.14 * s, y, 0); renderer.setViewport(i ? W / 2 : 0, 0, W / 2, H); renderer.setScissor(i ? W / 2 : 0, 0, W / 2, H); renderer.setClearColor(i ? '#28406b' : '#8d2648', 1); renderer.clear(); renderer.render(scene, camera); });
       renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); return;
     }
     if (screen !== 'fight' && screen !== 'after') { renderer.setClearColor('#0d0a12', 1); renderer.clear(); return; }
     stage.group.visible = true; const { men, now } = fight!, [a, b] = men;
-    men.forEach((p, i) => { const d = duo[i]!; d.body.group.visible = d.shadow.visible = !now.cinema || i === now.star; const jolt = now.freeze && !calm && (p.state === 'hit' || p.state === 'flung' || p.state === 'block') ? Math.sin(now.freeze * 2.6) * 0.035 : 0; d.body.group.position.set(p.x + jolt, p.y, i ? -0.02 : 0.02); d.body.group.scale.x = p.face; d.shadow.position.set(p.x, 0.006 + i * 0.002, 0.02); const k = 1 - Math.min(0.5, p.y * 0.2); d.shadow.scale.set(k * (p.state === 'down' || p.state === 'flung' ? 1.5 : 1), k, 1); });
+    men.forEach((p, i) => { const d = duo[i]!; d.body.group.visible = d.shadow.visible = !now.cinema || i === now.star; if (d.aura) d.aura.group.visible = d.body.group.visible; const jolt = now.freeze && !calm && (p.state === 'hit' || p.state === 'flung' || p.state === 'block') ? Math.sin(now.freeze * 2.6) * 0.035 : 0; d.body.group.position.set(p.x + jolt, p.y, i ? -0.02 : 0.02); d.body.group.scale.x = p.face; d.shadow.position.set(p.x, 0.006 + i * 0.002, 0.02); const k = p.y > 2.5 ? 1.25 : 1 - Math.min(0.5, p.y * 0.2); d.shadow.scale.set(k * (p.state === 'down' || p.state === 'flung' ? 1.5 : 1), k, 1); });
     camera.fov = 30; camera.aspect = wide; const half = Math.tan((15 * Math.PI) / 180);
     const star = now.cinema > 0 ? men[now.star] : undefined, won = (now.phase === 'ko' && now.t > 120) || now.phase === 'over' ? men[now.winner] : undefined;
     if (star && !calm) { const k = 1 - now.cinema / 48; aim.set(star.x + 0.15 * star.face, 1.34 * (star.who.tall / 1.78), 0); eye.set(star.x + (1.1 - 0.5 * k) * star.face, 1.2, 2.5 - 0.5 * k); }
     else if (won) { aim.set(won.x, 1.15, 0); eye.set(won.x + 0.6 * won.face, 1.1, 4.4 * Math.max(1, 1.1 / wide)); }
-    else { const gap = Math.abs(a.x - b.x), need = Math.max(3.1, gap + 1.9), far = Math.max(need / 2 / half / wide, 5.3), limit = Math.max(0, STAGE + 1 - (far * half * wide)); const mid = Math.max(-limit, Math.min(limit, (a.x + b.x) / 2)); aim.set(mid, 1.08 + Math.max(a.y, b.y) * 0.22 + (far - 5.3) * 0.06, 0); eye.set(mid, aim.y + 0.12, far); }
+    else { const gap = Math.abs(a.x - b.x), need = Math.max(3.1, gap + 1.9), up = Math.min(1.7, Math.max(a.y, b.y)), far = Math.max(need / 2 / half / wide, 5.3) + up * 1.35, limit = Math.max(0, STAGE + 1 - (far * half * wide)); const mid = Math.max(-limit, Math.min(limit, (a.x + b.x) / 2)); aim.set(mid, 1.08 + up * 0.5 + (far - up * 1.35 - 5.3) * 0.06, 0); eye.set(mid, aim.y + 0.12, far); }
     const soft = star ? 0.3 : 0.14; if (look.z === 8 && now.tick < 3) { camera.position.copy(eye); target.copy(aim); } camera.position.lerp(eye, soft); target.lerp(aim, soft); look.copy(target); look.z = camera.position.z;
     camera.lookAt(target); if (!calm && shake > 0.002) { camera.position.x += Math.sin(tick * 2.9) * shake * 0.5; camera.position.y += Math.cos(tick * 3.7) * shake * 0.5; }
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(); renderer.setClearColor('#0d0a12', 1); renderer.render(scene, camera);
@@ -187,7 +200,7 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
   };
 
   const leave = () => { if (!closed) done(); };
-  const close = () => { if (closed) return; closed = true; cancelAnimationFrame(frame); end.abort(); watch.disconnect(); sound.dispose(); drop(0); drop(1); for (const f of Object.values(flesh ?? {})) f.geometry.dispose(); stage.dispose(); dark.dispose(); renderer.dispose(); renderer.forceContextLoss(); box.innerHTML = ''; };
+  const close = () => { if (closed) return; closed = true; cancelAnimationFrame(frame); end.abort(); watch.disconnect(); sound.dispose(); drop(0); drop(1); for (const f of Object.values(flesh ?? {})) f.geometry.dispose(); stage.dispose(); crack.dispose(); dark.dispose(); renderer.dispose(); renderer.forceContextLoss(); box.innerHTML = ''; };
   const key = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); if (!e.repeat) { if (screen === 'fight') { if (paused) resume(); else pause(); } else leave(); } return; }
     if (e.key === 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -203,9 +216,9 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
   root.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
   const watch = new ResizeObserver(size); watch.observe(root); size();
   page.innerHTML = '<div class="cx-sheet"><div class="cx-load"></div></div>'; last = performance.now(); frame = requestAnimationFrame(loop); quit.focus({ preventScroll: true });
-  void Promise.all([fetchFlesh(one), fetchFlesh(two), document.fonts?.load('italic 900 40px "Libre Franklin Variable"'), new Promise((r) => setTimeout(r, calm ? 0 : 900))]).then(([a, b]) => {
+  void Promise.all([fetchFlesh(alzar), fetchFlesh(two), document.fonts?.load('italic 900 40px "Libre Franklin Variable"'), new Promise((r) => setTimeout(r, calm ? 0 : 900))]).then(([a, b]) => {
     if (closed) { a.geometry.dispose(); b.geometry.dispose(); return; }
-    flesh = { one: a, two: b }; portraits(); size(); show('ask'); sheet(words.ask, [], [words.yes, pick], [words.no, leave]);
+    flesh = { alzar: a, two: b }; portraits(); size(); show('ask'); sheet(words.ask, [], [words.yes, pick], [words.no, leave]);
   }).catch(() => { if (closed) return; show('broken'); sheet(words.error, [], [words.down, leave]); });
   return { close, key, state: () => ({ screen, paused, fight, rung, mine, calls: renderer.info.render.calls, memory: renderer.info.memory }) };
 };

@@ -9,32 +9,43 @@ export const mix = (color: string, shade: string, rim = '#fff1c9'): Ink => ({ co
 
 const SKIN = /* glsl */ `#include <common>
 #include <skinning_pars_vertex>
-attribute float crease; varying vec3 vN; varying vec3 vP; varying float vC;`;
+attribute float crease, kind; attribute vec3 tint; varying vec3 vN; varying vec3 vP; varying float vC; varying vec3 vT; flat varying float vK;`;
 const MOVE = /* glsl */ `#include <skinbase_vertex>
 #include <beginnormal_vertex>
 #include <skinnormal_vertex>
 #include <begin_vertex>
 #include <skinning_vertex>
-vec4 world = modelMatrix * vec4(transformed, 1.0); vN = mat3(modelMatrix) * objectNormal; vP = world.xyz; vC = crease;`;
+vec4 world = modelMatrix * vec4(transformed, 1.0); vN = mat3(modelMatrix) * objectNormal; vP = world.xyz; vC = crease; vT = tint; vK = kind;`;
 
 export const inked = (ink: Ink) => new ShaderMaterial({
   uniforms: ink as unknown as Record<string, { value: unknown }>,
   vertexShader: `${SKIN}\nvoid main() {\n${MOVE}\ngl_Position = projectionMatrix * viewMatrix * world; }`,
   fragmentShader: /* glsl */ `#include <common>
-  uniform vec3 color, shade, rim, ink, light; uniform float pen, flash, swap; varying vec3 vN; varying vec3 vP; varying float vC;
+  uniform vec3 color, shade, rim, ink, light; uniform float pen, flash, swap; varying vec3 vN; varying vec3 vP; varying float vC; varying vec3 vT; flat varying float vK;
   float edge(float a, float x) { float w = fwidth(x) * 0.8 + 0.004; return smoothstep(a - w, a + w, x); }
   void main() {
     vec3 n = normalize(vN), eye = normalize(cameraPosition - vP);
     float lit = dot(n, light) - vC * 0.9, bright = edge(0.16, lit), deep = 1.0 - edge(-0.3, lit);
-    vec3 c = mix(color * shade, color, bright);
-    c = mix(c, color * shade * shade * 0.8, deep);
-    float shine = edge(0.93, dot(n, normalize(light + eye)) - vC * 0.3); c = mix(c, color + (1.0 - color) * 0.55 * step(0.02, color.r + color.g), shine);
+    vec3 own = color * vT * vT; // la couleur de la pièce ; vT² : du sRVB à la lumière
+    vec3 c = mix(own * shade, own, bright);
+    c = mix(c, own * shade * shade * 0.8, deep);
+    float seen = step(0.02, color.r + color.g), gloss = dot(n, normalize(light + eye)), back = dot(n, normalize(vec3(0.8, 0.15, 0.3))); bool skin = vK < 0.5;
+    if (skin) c = mix(c, own + (1.0 - own) * 0.55 * seen, edge(0.93, gloss - vC * 0.3));
+    else if (vK < 1.5) { // latex : presque noir, des reflets blancs à bord net
+      c = mix(own * 0.6, own + vec3(0.012, 0.011, 0.022) * seen, edge(0.35, lit)); c = mix(c, vec3(0.085, 0.085, 0.13) * seen, edge(0.86, gloss)); c = mix(c, vec3(0.95, 0.96, 1.0) * seen, edge(0.955, gloss)); c = mix(c, vec3(0.13, 0.11, 0.2) * seen, edge(0.86, back) * (1.0 - edge(0.96, back)));
+    } else if (vK < 2.5) { c = mix(c, own + vec3(0.03) * seen, edge(0.5, lit)); c = mix(c, own + vec3(0.2, 0.19, 0.22) * seen, edge(0.945, gloss)); }
+    else if (vK < 3.5) { c = mix(own * 0.18, own, edge(-0.05, n.y)); c = mix(c, own * 0.35, edge(0.42, n.y) * (1.0 - edge(0.62, n.y))); c = mix(c, vec3(seen), edge(0.86, gloss)); }
+    else if (vK < 4.5) { float hair = fract(vP.y * 46.0 + vP.x * 21.0 + sin(vP.x * 60.0) * 0.35); c = mix(c, c * 0.55, step(hair, 0.16) * (1.0 - deep)); c = mix(c, own + vec3(0.13) * seen, edge(0.9, gloss)); }
+    else if (vK < 5.5) { float w = sin(vP.x * 90.0 + vP.z * 70.0) * 0.03; c = own; c = mix(c, vec3(0.022, 0.023, 0.04) * seen, edge(0.72 + w, gloss)); c = mix(c, vec3(0.42, 0.45, 0.6) * seen, edge(0.965 + w * 0.5, gloss)); }
+    else if (vK < 6.5) { c = mix(own * 0.5, own, edge(-0.1, dot(n, light))); c = mix(c, own * 1.7 + vec3(0.015) * seen, edge(0.66, dot(n, light))); }
+    else if (vK < 7.5) c = own;
+    else { c = mix(own, own + vec3(0.12, 0.11, 0.16) * seen, edge(0.5, lit)); c = mix(c, vec3(0.8) * seen, edge(0.93, gloss)); }
     // des hachures, serrées quand l'ombre s'épaissit
     float band = smoothstep(0.34, 0.12, lit) * smoothstep(-0.5, -0.05, lit), at = (gl_FragCoord.x * 0.62 + gl_FragCoord.y * 0.78) / (pen * 5.2), near = abs(fract(at) - 0.5) * 2.0, thin = fwidth(at) * 2.0;
-    float hatch = smoothstep(band * 0.5 + thin, band * 0.5 - thin, near) * step(0.03, band);
+    float hatch = (vK < 0.5 || vK > 5.5 && vK < 6.5 || vK > 3.5 && vK < 4.5 ? 1.0 : 0.0) * smoothstep(band * 0.5 + thin, band * 0.5 - thin, near) * step(0.03, band);
     c = mix(c, ink, hatch * 0.82);
     c = mix(c, ink, edge(0.42, vC) * 0.9);
-    float side = 1.0 - max(0.0, dot(n, eye)), glow = edge(0.62, side) * step(0.1, dot(n, normalize(vec3(0.85, 0.35, -0.4)))); c = mix(c, rim, glow * 0.9);
+    float side = 1.0 - max(0.0, dot(n, eye)), glow = edge(0.62, side) * step(0.1, dot(n, normalize(vec3(0.85, 0.35, -0.4)))); c = mix(c, rim, glow * (vK > 6.5 && vK < 7.5 || vK > 4.5 && vK < 5.5 ? 0.0 : vK > 5.5 ? 0.0 : vK > 0.5 && vK < 1.5 ? 0.5 : 0.9));
     float grey = dot(c, vec3(0.3, 0.6, 0.1)); c = mix(c, mix(vec3(0.16, 0.02, 0.32), vec3(1.0, 0.86, 0.2), smoothstep(0.05, 0.6, grey)), swap);
     gl_FragColor = vec4(mix(c, vec3(1.0), flash), 1.0);
     #include <colorspace_fragment>

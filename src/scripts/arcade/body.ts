@@ -5,6 +5,8 @@ import { inked, outlined, type Ink } from './ink';
 import { at, type Flat } from './poses';
 
 interface Head { n: number; t: number; lo: number[]; hi: number[]; bones: [string, number, number, number, number][] }
+/** Ce qui emporte les ailes, la queue et les cheveux : vitesses dans le sens du corps, hauteur, temps. */
+export interface Drift { vx: number; vy: number; y: number; beat: number }
 export interface Flesh { head: Head; geometry: BufferGeometry }
 
 export const fetchFlesh = async (url: string): Promise<Flesh> => {
@@ -14,12 +16,13 @@ export const fetchFlesh = async (url: string): Promise<Flesh> => {
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, long))) as Head, { n, t, lo, hi } = head;
   let o = 4 + long;
   const cut = (size: number) => { const from = o; o += size; return raw.slice(from, o); };
-  const q = new Uint16Array(cut(n * 6)), face = new Uint16Array(cut(t * 6)), normal = new Int8Array(cut(n * 3)), bone = new Uint8Array(cut(n * 4)), weight = new Uint8Array(cut(n * 4)), crease = new Uint8Array(cut(n)), p = new Float32Array(n * 3);
+  const q = new Uint16Array(cut(n * 6)), face = new Uint16Array(cut(t * 6)), normal = new Int8Array(cut(n * 3)), bone = new Uint8Array(cut(n * 4)), weight = new Uint8Array(cut(n * 4)), crease = new Uint8Array(cut(n)), painted = raw.byteLength > o, tint = painted ? new Uint8Array(cut(n * 3)) : new Uint8Array(n * 3).fill(255), kind = painted ? new Uint8Array(cut(n)) : new Uint8Array(n), p = new Float32Array(n * 3);
   for (let i = 0; i < p.length; i++) p[i] = lo[i % 3] + (q[i] / 65535) * (hi[i % 3] - lo[i % 3]);
   const geometry = new BufferGeometry();
   geometry.setIndex(new BufferAttribute(face, 1));
   geometry.setAttribute('position', new BufferAttribute(p, 3)); geometry.setAttribute('normal', new BufferAttribute(normal, 3, true));
   geometry.setAttribute('skinIndex', new BufferAttribute(bone, 4)); geometry.setAttribute('skinWeight', new BufferAttribute(weight, 4, true)); geometry.setAttribute('crease', new BufferAttribute(crease, 1, true));
+  geometry.setAttribute('tint', new BufferAttribute(tint, 3, true)); geometry.setAttribute('kind', new BufferAttribute(kind, 1));
   return { head, geometry };
 };
 
@@ -64,7 +67,37 @@ export const buildBody = (flesh: Flesh, ink: Ink) => {
   };
   const grips = { L: grip('L'), R: grip('R') };
 
-  const pose = (p: Flat) => {
+  // --- Ce qui suit le corps : la queue, les ailes, les cheveux. Chacun rattrape sa place avec un peu de retard. ---
+  const has = (name: string) => index.has(name), tail = list.flatMap(([name], i) => (/^q\d+$/.test(name) ? [i] : [])), link = tail.length > 1 ? rest[tail[0]].distanceTo(rest[tail[1]]) : 0;
+  const bent = tail.map(() => [180, -40] as [number, number]), way = new Vector3(), was = new Vector3(), knot = (p: Flat, o: number, k: number) => { const x = k * 2.999, i = Math.floor(x), f = x - i, s = f * f * (3 - 2 * f); return p[o + i] + (p[o + i + 1] - p[o + i]) * s; };
+  let faced = 0;
+  const trail = (p: Flat, go: Drift, snap: boolean) => {
+    place[tail[0]].copy(rest[tail[0]]).sub(rest[0]).applyQuaternion(world[0]).add(place[0]); was.copy(BACK);
+    const spun = snap ? 0 : p[at.root] - faced; faced = p[at.root];
+    tail.forEach((i, n) => {
+      const k = n / (tail.length - 1), rate = snap ? 1 : 0.62 - 0.36 * k, own = bent[n]; own[0] -= spun * (1 - rate) * Math.max(0, 1 - k * 0.8); // quand il pivote, la queue part avec son dos
+      own[0] += (knot(p, at.tail, k) + Math.sin(go.beat * 2 - k * 3.2) * 13 * k - own[0]) * rate; own[1] += (knot(p, at.tail + 4, k) + Math.sin(go.beat * 1.5 - k * 2.6) * 7 * k - go.vy * 7 * k - own[1]) * rate;
+      const yaw = own[0] * RAD, up = own[1] * RAD; way.set(Math.cos(up) * Math.cos(yaw), Math.sin(up), Math.cos(up) * Math.sin(yaw));
+      const low = -go.y + 0.05; if (place[i].y + way.y * link < low) { way.y = Math.max(-0.98, (low - place[i].y) / link); const flatness = Math.hypot(way.x, way.z) || 1, r = Math.sqrt(Math.max(0, 1 - way.y * way.y)) / flatness; way.x *= r; way.z *= r; }
+      world[i].copy(q.setFromUnitVectors(was, way)); if (n) world[i].multiply(world[tail[n - 1]]); was.copy(way);
+      if (n < tail.length - 1) place[tail[n + 1]].copy(place[i]).addScaledVector(way, link);
+    });
+  };
+  /** Les angles des os de l'aile, fermée ; ouverte, elle est comme au repos. */
+  const SHUT = { wa: 21, wb: 25, w0: -54, w1: -28, w2: -13, w3: -4 }, lifts = [0, 0];
+  const wing = (p: Flat, n: 0 | 1, go: Drift, snap: boolean) => {
+    const s = n ? 'R' : 'L', o = at.wings + n * 3, left = n ? -1 : 1, open = p[o], beat = Math.sin(go.beat * 1.7 + n * 0.5) * 2.5, lift = p[o + 1] + beat; lifts[n] += (lift - go.vy * 4 - lifts[n]) * (snap ? 1 : 0.3);
+    a.copy(rest[id('wb' + s)]).sub(rest[id('wa' + s)]).setY(0).normalize().cross(UP); // l'axe autour duquel elle se replie
+    q2.copy(world[id('chest')]).multiply(q.setFromAxisAngle(UP, p[o + 2] * RAD * left));
+    for (const name of ['wa', 'wb', 'wc', 'w0', 'w1', 'w2', 'w3'] as const) { const i = id(name + s), late = name === 'wa' || name === 'wb' ? lift : lifts[n]; world[i].copy(q2).multiply(q.setFromAxisAngle(a, ((name === 'wc' ? SHUT.wb : SHUT[name]) * (1 - open) + late) * RAD)); put(i); }
+  };
+  /** Une mèche, une chaîne : elle tombe, et le mouvement la tire. */
+  const locks = [['h1', 0.5], ['h2', 0.75], ['h3', 0.9], ['c1', 0.9], ['c2', 1], ['c3', 1]].flatMap(([name, loose]) => (has(name as string) ? [{ i: id(name as string), loose: loose as number, dir: new Vector3(0, -1, 0) }] : []));
+  const hang = (go: Drift, snap: boolean) => { for (const l of locks) { const up = list[l.i][1]; way.set(0, -1, 0).applyQuaternion(world[up]); a.copy(way).multiplyScalar(1 - l.loose).add(b.set(-go.vx * 0.11 + Math.sin(go.beat * 1.9) * 0.03, -1 - go.vy * 0.12, 0).multiplyScalar(l.loose)).normalize(); if (snap) l.dir.copy(a); else l.dir.lerp(a, 0.24).normalize(); world[l.i].setFromUnitVectors(way, l.dir).multiply(world[up]); put(l.i); } };
+  const STILL: Drift = { vx: 0, vy: 0, y: 0, beat: 0 };
+
+  /** `go` : le mouvement, pour ce qui flotte ; sans lui, tout se met en place d'un coup. */
+  const pose = (p: Flat, go?: Drift) => {
     turn(world[0], p[at.root], p[at.root + 1], p[at.root + 2]);
     place[0].set(p[at.hip] * leg, p[at.hip + 1] * stand + (hip - stand), p[at.hip + 2] * leg);
     const spine = id('spine'), chest = id('chest'), neck = id('neck'), head = id('head');
@@ -97,8 +130,13 @@ export const buildBody = (flesh: Flesh, ink: Ink) => {
       world[foot].setFromAxisAngle(UP, yaw).multiply(q.setFromAxisAngle(EAST, tip * RAD)); put(toe);
       world[toe].setFromAxisAngle(UP, yaw).multiply(q.setFromAxisAngle(EAST, (p[o + 1] < 0.03 ? 0 : tip) * RAD));
     }
-    bones[0].position.copy(place[0]);
-    list.forEach(([, up], i) => { if (up < 0) bones[i].quaternion.copy(world[i]); else bones[i].quaternion.copy(q2.copy(world[up]).invert()).multiply(world[i]); });
+    const drift = go ?? STILL;
+    if (tail.length) trail(p, drift, !go);
+    if (has('waL')) { wing(p, 0, drift, !go); wing(p, 1, drift, !go); }
+    hang(drift, !go);
+    for (const s of ['L', 'R']) if (has('ear' + s)) { const i = id('ear' + s); world[i].copy(world[head]).multiply(q.setFromAxisAngle(EAST, -p[at.face + 1] * 55 * RAD)); put(i); }
+    if (has('jaw')) { const i = id('jaw'); world[i].copy(world[head]).multiply(q.setFromAxisAngle(EAST, p[at.face] * 30 * RAD)); put(i); }
+    list.forEach(([, up], i) => { if (up < 0) { bones[i].position.copy(place[i]); bones[i].quaternion.copy(world[i]); } else bones[i].quaternion.copy(q2.copy(world[up]).invert()).multiply(world[i]); });
   };
   return { group, pose, skin, line, tall: flesh.head.hi[1], /** Où est un os, dans l'espace du corps. */ where: (name: string) => place[id(name)], dispose: () => { skin.material.dispose(); line.material.dispose(); skeleton.dispose(); } };
 };

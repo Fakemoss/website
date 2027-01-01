@@ -9,7 +9,7 @@ const MOST = 14, AIRBORNE = 5;
 const EARN = { attack: 6, skill: 16 };
 const SKILLS = { s: 1, sf: 1, sd: 1 };
 export type State = 'idle' | 'walk' | 'back' | 'crouch' | 'leap' | 'air' | 'dash' | 'retreat' | 'attack' | 'block' | 'hit' | 'flung' | 'down' | 'rise' | 'hold' | 'held' | 'win' | 'sulk';
-export type What = 'whoosh' | 'hit' | 'heavy' | 'block' | 'just' | 'shot' | 'super' | 'throw' | 'tech' | 'land' | 'fall' | 'jump' | 'ko' | 'armor' | 'round' | 'go' | 'time';
+export type What = 'whoosh' | 'hit' | 'heavy' | 'block' | 'just' | 'shot' | 'dive' | 'quake' | 'super' | 'throw' | 'tech' | 'land' | 'fall' | 'jump' | 'ko' | 'armor' | 'round' | 'go' | 'time';
 export interface Event { what: What; x: number; y: number; by: number; power: number }
 export interface Player {
   who: Fighter; x: number; y: number; vx: number; vy: number; face: 1 | -1; life: number; gauge: number; state: State; /** Depuis combien de pas. */ t: number; /** Combien de pas il reste à être sonné. */ stun: number;
@@ -74,6 +74,12 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
       if (m.step && p.y <= 0) { const near = Math.abs(other.x - p.x) < p.who.width + other.who.width + 0.12; p.vx = p.t >= m.step[0] && p.t < m.step[1] && !(near && other.state !== 'down') ? m.step[2] * p.face : 0; }
       if (m.rise && p.t === m.rise[0]) { p.vx = m.rise[1] * p.face; p.vy = m.rise[2]; p.y = 0.01; }
       if (!m.air && !m.step && p.y <= 0 && !m.rise) p.vx *= 0.7;
+      if (m.fly) { // parti, il suit l'autre d'en haut ; puis il choisit son point et n'en bouge plus
+        const { up, fall, down, speed, high } = m.fly, k = p.t < fall ? Math.min(1, Math.max(0, (p.t - up) / 16)) : Math.max(0, 1 - (p.t - fall) / down);
+        p.vx = 0; p.vy = 0; p.y = p.t >= fall + down ? 0 : high * k * k;
+        if (p.t > up + 10 && p.t < fall - 8) p.x += Math.max(-speed / 60, Math.min(speed / 60, other.x - p.x));
+        if (p.t === up) say('jump', p, 0, 2); if (p.t === fall) say('dive', p, 0, 2); if (p.t === fall + down) { say('quake', p, 0, 3); now.freeze = 8; }
+      }
       const whole = m.start + m.active + m.end;
       if (p.t >= whole && p.y <= 0) go(p, 'idle'); else if (m.air && p.t >= whole) go(p, 'air');
     } else if (p.state === 'hit' || p.state === 'block') { p.vx *= 0.86; if (--p.stun <= 0) { if (p.state === 'hit') { p.combo = 0; p.air = 0; } go(p, 'idle'); } }
@@ -85,8 +91,8 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
       if (p.t === 24) { const dmg = p.who.moves.throw.damage; harm(other, dmg); other.face = -p.face as 1 | -1; go(other, 'flung'); other.y = 0.6; other.vy = 3.6; other.vx = 4.4 * p.face; say('heavy', other, 0.4, 2); now.freeze = 7; earn(p, EARN.skill); }
       if (p.t > 46) go(p, 'idle');
     }
-    if (p.y > 0 || p.vy > 0) {
-      p.vy -= p.who.weight * dt; p.y += p.vy * dt;
+    if ((p.y > 0 || p.vy > 0) && !(m?.fly && p.state === 'attack')) {
+      p.vy -= p.who.weight * dt; if (p.who.glide && p.state === 'air' && hands[men.indexOf(p)].now & KEY.up) p.vy = Math.max(p.vy, -p.who.glide); p.y += p.vy * dt;
       if (p.y <= 0) {
         p.y = 0; p.vy = 0;
         if (p.state === 'flung') { go(p, 'down'); say('fall', p, 0, 1); p.vx *= 0.5; }
@@ -131,7 +137,7 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
     now.freeze = !p.life ? 16 : m.big ? (by.move === 'super' && !last ? 3 : 10) : 6; now.events.push({ what: m.big ? 'heavy' : 'hit', x, y, by: men.indexOf(by), power: m.big ? 2 : 1 });
   };
   const box = (p: Player): [number, number, number, number] => { const w = p.who.width, low = p.state === 'crouch' || (p.state === 'block' && p.low) || p.move === 'cl' || p.move === 'ch'; return p.state === 'flung' ? [p.x - 0.6, p.x + 0.6, p.y, p.y + 1] : [p.x - w, p.x + w, p.y, p.y + p.who.tall * (low ? 0.64 : 1)]; };
-  const open = (p: Player) => { const m = move(p); return p.state !== 'down' && p.state !== 'rise' && p.state !== 'hold' && p.state !== 'held' && p.combo < MOST && p.air < AIRBORNE && !(m?.safe && p.t >= m.safe[0] && p.t <= m.safe[1]) && !(p.state === 'retreat' && p.t < 8); };
+  const open = (p: Player) => { const m = move(p); return p.state !== 'down' && p.state !== 'rise' && p.state !== 'hold' && p.state !== 'held' && p.combo < MOST && p.air < AIRBORNE && !(m?.safe && p.t >= m.safe[0] && p.t <= m.safe[1]) && !(p.state === 'retreat' && p.t < 8) && p.y < 2.6; };
   const meet = () => {
     const due: (() => void)[] = [];
     men.forEach((p, i) => {
@@ -153,7 +159,7 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
     for (const f of due) f();
     for (const ball of now.balls) {
       const o = men[1 - ball.by], [l, r, d, u] = box(o), s = ball.shot.size;
-      if (ball.left > 0 && ball.x + s > l && ball.x - s < r && ball.y + s > d && ball.y - s < u && open(o)) { ball.left = 0; take(o, men[ball.by], { ...men[ball.by].who.moves.l2, damage: ball.shot.damage, stun: ball.shot.stun, block: ball.shot.block, push: 3, kind: 'mid', big: true, skill: true }, hands[1 - ball.by], true, ball.x, ball.y); }
+      if (ball.left > 0 && ball.x + s > l && ball.x - s < r && ball.y + s > d && ball.y - s < u && open(o)) { ball.left = 0; take(o, men[ball.by], { ...men[ball.by].who.moves.l2, damage: ball.shot.damage, stun: ball.shot.stun, block: ball.shot.block, push: 3, kind: ball.shot.floor ? 'low' : 'mid', big: true, skill: true }, hands[1 - ball.by], true, ball.x, ball.y); }
       for (const two of now.balls) if (two.by !== ball.by && ball.left > 0 && two.left > 0 && Math.abs(two.x - ball.x) < s * 1.6) { ball.left = two.left = 0; now.events.push({ what: 'block', x: ball.x, y: ball.y, by: ball.by, power: 2 }); }
     }
   };
