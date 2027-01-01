@@ -39,7 +39,7 @@ const spells = [
 const path = (rows: readonly string[]) => rows.flatMap((row, y) => [...row.matchAll(/#+/g)].map((m) => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`)).join('');
 ---
 <Base title="One Night Only" noindex bare>
-  <div class="rest room" data-room={JSON.stringify({ flyer: !!flyer, tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, drive: room.drive && audio(room.drive), words: room.words, lesson: room.lesson, hints: { key: room.key, water: room.thirst, taste: room.taste, plug: room.plug, sick: room.sick, tampon: room.need }, peels: room.peels, phone: clip && { video: clip, next, last, words: room.phone }, error: room.error })}>
+  <div class="rest room" data-room={JSON.stringify({ flyer: !!flyer, tracks: room.tracks.map(audio), image, back, minutes: room.minutes, flush: audio(room.flush), beyond: { image: buried, audio: audio(room.beyond) }, drive: room.drive && audio(room.drive), words: room.words, lesson: room.lesson, hints: { key: room.key, water: room.thirst, taste: room.taste, plug: room.plug, sick: room.sick, tampon: room.need }, peels: room.peels, console: room.console, phone: clip && { video: clip, next, last, words: room.phone }, error: room.error })}>
     <h1 class="sr">One Night Only</h1>
     <canvas role="img" aria-label={room.alt}></canvas>
     <section class="room-reader" data-reader role="dialog" hidden>
@@ -100,6 +100,7 @@ const path = (rows: readonly string[]) => rows.flatMap((row, y) => [...row.match
       <div data-keys tabindex="-1"></div>
       <button class="room-shut" type="button" data-down>{room.phone.down}</button>
     </section>
+    <section class="room-console" data-console role="dialog" aria-modal="true" aria-label={room.console.name} hidden></section>
     <section class="room-ask" data-ask role="dialog" aria-modal="true" aria-label={room.exit.text} hidden>
       <p>{room.exit.text}</p>
       <div class="room-menu">
@@ -273,6 +274,7 @@ const path = (rows: readonly string[]) => rows.flatMap((row, y) => [...row.match
   @media (max-height: 480px) { .room-gate { --s: min(22vw, 25vh); } .room-menu button { min-height: 44px; font-size: 30px; } .room-advice { max-width: none; margin-top: 6px !important; } }
   @media (prefers-reduced-motion: reduce) { .room-gate, .room-ask, .room-loading b, .room-menu button.on::before { animation: none; } }
   /* Le téléphone en main : des touches transparentes sur celles qui sont dessinées. */
+  .room-console { position: absolute; inset: 0; z-index: 30; }
   .room-phone, .room-phone div { position: absolute; inset: 0; outline: 0; }
   .room-phone div button { position: absolute; padding: 0; color: transparent; font-size: 1px; }
   .room-phone div button { outline: 0; }

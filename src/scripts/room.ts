@@ -1,4 +1,6 @@
 // One Night Only : marcher dans les toilettes. Quatre pistes, une par enceinte, et cinq minutes avant de disparaître.
+import type { Arcade, ConsoleWords } from './arcade';
+import type { Found } from './room-console';
 import { navigate } from 'astro:transitions/client';
 import { Color, Fog, Mesh, MeshBasicMaterial, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget, WebGLRenderer, Vector2 } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
@@ -31,7 +33,7 @@ import type { Noise, Spot, TaskWord, Tasks } from './room-tasks';
 import { FLICKS, scrubs } from './room-tasks';
 import { AISLE, BLOCK, CLUB, EYE, FLYER, NOTE, NOTICE, ROW, SECRET, SPEAKERS, START, levels } from './room-map';
 
-interface Config { flyer?: boolean; lesson: LessonWords; phone?: { video: string; next?: string; last?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; drive?: string; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { key: string; water: string; taste: string; plug: string; sick: string; tampon: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
+interface Config { /** Les mots de la console, et ceux du jeu. */ console: ConsoleWords; flyer?: boolean; lesson: LessonWords; phone?: { video: string; next?: string; last?: string; words: PhoneWords }; beyond: { image: string; audio?: string }; drive?: string; tracks: (string | undefined)[]; image: string; back: string; minutes: number; error: string; flush?: string; hints: { key: string; water: string; taste: string; plug: string; sick: string; tampon: string }; peels: { kiosk: string; suso: string; star: string }; words: { open: string; close: string; locked: string; later: string; flush: string; read: string; note: string; take: string; force: string; again: string; harder: string; almost: string } & Record<TaskWord, string> }
 
 /** Entre les enceintes 2, 3 et 4 : elles y sont presque à égalité. */
 const MIDDLE = { x: 4.95, z: 6.4 };
@@ -64,6 +66,8 @@ function enter(root: HTMLElement, kept?: Kept) {
   const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let hell: Hell | undefined, maxhete: Maxhete | undefined, sick: Sick | undefined, stock: ReturnType<typeof buildRoom>['stock'] | undefined, walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, favour: Favour | undefined, keyring: Key | undefined, club: Club | undefined, balloon: Balloon | undefined, drive: Drive | undefined, butler: Butler | undefined, papers: Papers | undefined;
+  /** La console trouvée dans la poubelle, et le jeu qui tourne dessus : tant qu'il est là, toute la salle est arrêtée. */
+  let found: Found | undefined, arcade: Arcade | undefined, gaming = false;
   let dry: Bowl[] = [], luck: Luck | undefined, tired = { glow: 1 }, played = 0;
   let playing = false, over = false, reading = false, asking = false, away = false, passing = false, left = config.minutes * 60;
 
@@ -347,7 +351,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive, { ...deal(), ...(import.meta.env.PUBLIC_ROOM_TEST ? (window as { __luck?: Partial<Luck> }).__luck : undefined) }); ({ luck, tired, dry } = room); ({ hell, maxhete, sick, drive, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: () => { load(); hinted = 'plug'; told = 0; }, start: () => { load(); if (!memory) return; clearTimeout(resting); if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (!memory) return; if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; begun = memory.on = true; }, unplugged: () => silence() }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive, { ...deal(), ...(import.meta.env.PUBLIC_ROOM_TEST ? (window as { __luck?: Partial<Luck> }).__luck : undefined) }); ({ luck, tired, dry, found } = room); found.noise = noise; found.play = play; ({ hell, maxhete, sick, drive, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: () => { load(); hinted = 'plug'; told = 0; }, start: () => { load(); if (!memory) return; clearTimeout(resting); if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (!memory) return; if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; begun = memory.on = true; }, unplugged: () => silence() }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
     if (favour) Object.assign(favour, { noise, read, knock: (door: Door, hits: [number, number][]) => knock(door, hits, true), has: () => !!stock?.pocket.tampon, spend: () => { stock!.pocket.tampon--; } }); favour?.litter(mess.ash); sick?.litter(mess.puddles); stock?.litter(mess.dropped); balloon?.litter(mess.scraps);
     if (stock) stock.noise = noise;
     if (sick) Object.assign(sick, { noise, under, free: (a: { x: number; z: number }, b: { x: number; z: number }) => clear(a, b, 0.01), said: () => { hinted = 'sick'; told = 0; scales(); } });
@@ -366,6 +370,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       else if (['ArrowUp', 'ArrowDown', 'KeyW', 'KeyS'].includes(e.code)) { e.preventDefault(); if (!e.repeat) other(ways, e); }
       return;
     }
+    if (gaming) { arcade?.key(e); return; }
     if (hand?.held) { // les chiffres font le code, Échap repose le téléphone
       if (e.key === 'Escape') { e.preventDefault(); putDown(); } else if (!e.repeat && hand.key(e)) e.preventDefault();
       return;
@@ -499,6 +504,14 @@ function enter(root: HTMLElement, kept?: Kept) {
   /** Depuis combien de secondes on voit trouble sans avoir bu : la ligne du téléphone, et la première du plateau seulement. -1 : on n'en parle pas. */
   let thirst = -1, served = false;
   const water = () => { thirst = -1; const back = lost.pop() ?? 0; if (back) { left += back; tell(back); } if (owed) owed = false; else level = Math.max(0, level - 1); if (!level) daze = 0; };
+  /** Jouer : le jeu se charge, la salle se fige et les pistes passent derrière. « Put down » rend tout comme c'était. */
+  const play = () => {
+    const box = $('console'), shelve = () => { arcade?.close(); arcade = undefined; if (!gaming) return; gaming = false; box.hidden = true; last = performance.now(); found?.back(); shut(); music?.gain.setTargetAtTime(1, sound!.currentTime, 0.4); noise('paper'); if (!signal.aborted && matchMedia('(pointer: fine)').matches) lock(); };
+    gaming = reading = true; root.classList.add('reading'); box.hidden = false; keys.clear(); push.id = gaze.id = -1; push.a = push.b = speed.ahead = speed.east = 0; place(); document.exitPointerLock?.();
+    music?.gain.setTargetAtTime(0.16, sound!.currentTime, 0.4);
+    void import('./arcade').then(({ openArcade }) => { if (gaming && !signal.aborted) arcade = openArcade({ box, words: config.console, calm, context: sound, out: master, done: shelve }); }).catch(shelve);
+    signal.addEventListener('abort', () => { gaming = false; arcade?.close(); arcade = undefined; }, { once: true });
+  };
   const pickUp = () => {
     if (!config.phone || !phone) return;
     hand ??= buildPhone({ words: config.phone.words, video: config.phone.video, next: config.phone.next, last: config.phone.last, keys: $('keys'), calm, sound: () => sound, out: () => master, done: () => putDown(), slipped: () => letGo(true) });
@@ -570,7 +583,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       note = faced;
     }
     if (!away && tasks) for (const spot of [...tasks.spots(me), ...(altar?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15); // une tâche passe devant la porte où elle se trouve
-    if (!away) for (const spot of [...(drink?.spots(me) ?? []), ...(favour?.spots(me) ?? []), ...(keyring?.spots(me) ?? []), ...(drive?.spots(me) ?? []), ...(butler?.spots(me) ?? []), ...(stock?.spots(me) ?? []), ...(club?.spots(me) ?? []), ...bench.spots(me)]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
+    if (!away) for (const spot of [...(drink?.spots(me) ?? []), ...(favour?.spots(me) ?? []), ...(keyring?.spots(me) ?? []), ...(drive?.spots(me) ?? []), ...(butler?.spots(me) ?? []), ...(stock?.spots(me) ?? []), ...(club?.spots(me) ?? []), ...(hell?.level ? [] : found?.spots(me) ?? []), ...bench.spots(me)]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
     if (!away && !tasks?.still) for (const spot of sick?.spots(me, [...bowls, ...dry].filter((b) => !running.some((r) => r.bowl === b) && within(b))) ?? []) aim(spot.x, spot.z, { word: spot.word, spot }, spot.word === 'puke' ? 0.35 : 0.04); // malade, la cuvette d'abord
     if (!away && !tasks?.still && !(level > 0 && daze > 1)) for (const spot of balloon?.spots(me) ?? []) aim(spot.x, spot.z, { word: spot.word, spot }, 0.18); // la vue trouble, on boit d'abord
     if (!away && !tasks?.still && !bench.still) for (const spot of papers?.spots(me) ?? []) if (!club?.wet || Math.hypot(spot.x - DRYER.x, spot.z - DRYER.z) > 0.4) aim(spot.x, spot.z, { word: spot.word, spot }, 0.25); // un autocollant regardé passe devant l'urinoir qui le porte
@@ -780,7 +793,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const count = () => {
     const now = performance.now(), dt = (now - last) / 1000;
     last = now;
-    if (!playing || document.hidden) return 0;
+    if (!playing || document.hidden || gaming) return 0; // la console à la main, le temps s'arrête
     if (!away && !passing && !finale?.busy && !favour?.still && !tasks?.drinking && !lesson?.waiting) left -= dt; // les cinq minutes attendent pendant la visite, et pendant qu'on boit
     if (away && !passing) { stay -= dt; const flood = beyond!.flood; if (flood.time < 0 ? stay <= 0 : flood.over) pass(); } // la salle qui se remplit va jusqu'au bout
     if (finale?.busy) { daze = level = 0; owed = false; } // on y voit clair d'un coup
@@ -812,6 +825,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const draw = () => {
     frame = requestAnimationFrame(draw);
     const dt = count();
+    if (gaming) return;
     if (!playing && !over) { // écran titre : on regarde la salle, à peine en mouvement
       const t = calm ? 0 : (performance.now() - opened) / 1000;
       Object.assign(me, { x: START.x + Math.sin(t * 0.21) * 0.12, z: START.z + 0.4 * (1 - Math.cos(t * 0.16)), turn: Math.sin(t * 0.13) * 0.2, tilt: 0 });
@@ -915,7 +929,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     if (!handed) void sound?.close();
     renderer.dispose(); renderer.forceContextLoss();
   });
-  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { get hell() { return hell; }, get maxhete() { return maxhete; }, me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get favour() { return favour; }, get keyring() { return keyring; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, lesson: () => lesson?.state, away: () => away, get beyond() { return beyond; }, get mix() { return mix; }, get master() { return master; }, get music() { return music; }, get stock() { return stock; }, get club() { return club; }, get balloon() { return balloon; }, get sick() { return sick; }, get drive() { return drive; }, get memory() { return memory; }, bench, noise, loudness: () => loudness, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get luck() { return luck; }, get tired() { return tired; }, get played() { return played; }, set played(v: number) { played = v; }, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
+  (window as { __room?: unknown }).__room = import.meta.env.PUBLIC_ROOM_TEST ? { get found() { return found; }, get arcade() { return arcade; }, get gaming() { return gaming; }, get hell() { return hell; }, get maxhete() { return maxhete; }, me, smoke, voices, running, get tasks() { return tasks; }, get altar() { return altar; }, get finale() { return finale; }, get drink() { return drink; }, get daze() { return daze; }, set daze(v: number) { daze = v; level = v ? Math.max(1, level) : 0; }, get high() { return { level, haze, lost: [...lost], owed }; }, get sound() { return sound; }, renderer, get hand() { return hand; }, get phone() { return phone; }, get favour() { return favour; }, get keyring() { return keyring; }, get butler() { return butler; }, get papers() { return papers; }, clear, facing: () => facing?.word, lesson: () => lesson?.state, away: () => away, get beyond() { return beyond; }, get mix() { return mix; }, get master() { return master; }, get music() { return music; }, get stock() { return stock; }, get club() { return club; }, get balloon() { return balloon; }, get sick() { return sick; }, get drive() { return drive; }, get memory() { return memory; }, bench, noise, loudness: () => loudness, strain: () => strain, get stay() { return stay; }, set stay(v: number) { stay = v; }, trailer: () => trailer, doors: () => doors, get luck() { return luck; }, get tired() { return tired; }, get played() { return played; }, set played(v: number) { played = v; }, get left() { return left; }, set left(v: number) { left = v; }, walls: () => walls } : undefined;
   return stop;
 }
 

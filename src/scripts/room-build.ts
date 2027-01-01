@@ -18,6 +18,7 @@ import { buildDrive } from './room-drive';
 import { type Key, PORTRAIT, buildKey } from './room-key';
 import { buildDispensers } from './room-dispenser';
 import { buildMaxhete } from './room-maxhete';
+import { buildConsole } from './room-console';
 import { AISLE, BASIN, BLOCK, CLUB, COLD, CURTAIN, EYE, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
 import type { Luck } from './room-luck';
 
@@ -657,6 +658,7 @@ export function buildRoom(image: HTMLImageElement, drives: boolean, luck: Luck) 
   buildBlood(group);
   const club = buildClub(group, light, glasses, texture('beer')), balloon = buildBalloon(group), sick = buildSick(group, light, texture('beer'), dregs);
   const under = drives ? doors.find((d) => d.leaf && d.turn && Math.abs(d.x - BLOCK.right) < 0.1 && d.z0 < BLOCK.from + 0.1) : undefined, drive = under && buildDrive({ group, light, door: under }); // la porte des toilettes sous l'enceinte 2
+  const found = buildConsole({ group, light }); walls.push(found.wall); moves.push((_, dt, __, calm) => found.live(dt, calm));
   infect(group); const hell = buildHell(group, [...basins, ...stalls]);
   const maxhete = finale && buildMaxhete(group, doors);
   favour?.strew(luck.ash);
@@ -670,5 +672,5 @@ export function buildRoom(image: HTMLImageElement, drives: boolean, luck: Luck) 
     weak.material.color.copy(bright).multiplyScalar(1 - 0.8 * k); tired.glow = 1 - (0.14 * k) / (1 + far * far * 0.12);
     if (!k && sag > 0.1 && sag >= dips * 0.75) { sag = -1; rest = 11 + Math.random() * 14; }
   });
-  return { luck, tired, group, hell, maxhete, stock, club, balloon, sick, drive, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], dry, tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  return { luck, tired, group, found, hell, maxhete, stock, club, balloon, sick, drive, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], dry, tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }
