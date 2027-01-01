@@ -30,12 +30,12 @@ export const inked = (ink: Ink) => new ShaderMaterial({
     vec3 c = mix(own * shade, own, bright);
     c = mix(c, own * shade * shade * 0.8, deep);
     float seen = step(0.02, color.r + color.g), gloss = dot(n, normalize(light + eye)), back = dot(n, normalize(vec3(0.8, 0.15, 0.3))); bool skin = vK < 0.5;
-    if (skin) c = mix(c, own + (1.0 - own) * 0.55 * seen, edge(0.93, gloss - vC * 0.3));
+    if (skin) { float warm = smoothstep(0.05, 0.2, own.r - own.b); c = mix(c, own + (mix(vec3(1.0), vec3(1.0, 0.7, 0.45), warm) - own) * mix(0.55, 0.5, warm) * seen, edge(0.93 + warm * 0.018, gloss - vC * 0.3)); }
     else if (vK < 1.5) { // latex : presque noir, des reflets blancs à bord net
       c = mix(own * 0.6, own + vec3(0.012, 0.011, 0.022) * seen, edge(0.35, lit)); c = mix(c, vec3(0.085, 0.085, 0.13) * seen, edge(0.86, gloss)); c = mix(c, vec3(0.95, 0.96, 1.0) * seen, edge(0.955, gloss)); c = mix(c, vec3(0.13, 0.11, 0.2) * seen, edge(0.86, back) * (1.0 - edge(0.96, back)));
     } else if (vK < 2.5) { c = mix(c, own + vec3(0.03) * seen, edge(0.5, lit)); c = mix(c, own + vec3(0.2, 0.19, 0.22) * seen, edge(0.945, gloss)); }
     else if (vK < 3.5) { c = mix(own * 0.18, own, edge(-0.05, n.y)); c = mix(c, own * 0.35, edge(0.42, n.y) * (1.0 - edge(0.62, n.y))); c = mix(c, vec3(seen), edge(0.86, gloss)); }
-    else if (vK < 4.5) { float hair = fract(vP.y * 46.0 + vP.x * 21.0 + sin(vP.x * 60.0) * 0.35); c = mix(c, c * 0.55, step(hair, 0.16) * (1.0 - deep)); c = mix(c, own + vec3(0.13) * seen, edge(0.9, gloss)); }
+    else if (vK < 4.5) { float hair = fract(vP.y * 30.0 + vP.x * 34.0 + sin(vP.x * 90.0 + vP.y * 40.0) * 0.22); c = mix(c, c * 0.6, step(hair, 0.14) * step(0.2, lit) * (1.0 - step(0.62, lit))); c = mix(c, own + vec3(0.035, 0.033, 0.045) * seen, edge(0.93 + sin(vP.x * 120.0 + vP.y * 80.0) * 0.012, gloss)); }
     else if (vK < 5.5) { float w = sin(vP.x * 90.0 + vP.z * 70.0) * 0.03; c = own; c = mix(c, vec3(0.022, 0.023, 0.04) * seen, edge(0.72 + w, gloss)); c = mix(c, vec3(0.42, 0.45, 0.6) * seen, edge(0.965 + w * 0.5, gloss)); }
     else if (vK < 6.5) { c = mix(own * 0.5, own, edge(-0.1, dot(n, light))); c = mix(c, own * 1.7 + vec3(0.015) * seen, edge(0.66, dot(n, light))); }
     else if (vK < 7.5) c = own;

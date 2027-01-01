@@ -1,7 +1,7 @@
 // Le jeu de la console : il ne se charge qu'une fois la console ramassée. Tout vit dans la boîte qu'on lui donne, et tout s'efface en la reposant.
 import { Color, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, CanvasTexture, Scene, Vector3, WebGLRenderer } from 'three';
 import alzar from '../../assets/arcade/alzar.bin?url';
-import two from '../../assets/arcade/two.bin?url';
+import papi from '../../assets/arcade/papi.bin?url';
 import { buildActor, type Actor } from './act';
 import { buildAura } from './aura';
 import css from './arcade.css?inline';
@@ -144,7 +144,7 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
     men.forEach((p, i) => { const d = duo[i]!; d.aura?.live(p.x, p.y, p.face, now.freeze || p.y > 3 ? 0 : (p.gauge / GAUGE) * 0.6 + 0.3 + (big || p.move === 'super' ? 0.5 : 0)); });
     if (crack.t < 130) { crack.t++; crack.mesh.material.opacity = Math.min(1, (130 - crack.t) / 50); crack.mesh.visible = crack.t < 130; }
     shake *= 0.86; gauges(men[0].cool / men[0].who.cool, men[0].gauge / GAUGE);
-    const swap = men.map((p, i) => (p.move === 'super' && !big ? 1 : big && i !== now.star ? 0.4 : 0)); duo.forEach((d, i) => { d!.ink.swap.value += (Math.min(0.85, swap[i]) - d!.ink.swap.value) * 0.3; });
+    const swap = men.map((p, i) => (p.move === 'super' && !big ? (p.who.moves.super.dive ? 0 : 1) : big && i !== now.star ? 0.4 : 0)); duo.forEach((d, i) => { d!.ink.swap.value += (Math.min(0.85, swap[i]) - d!.ink.swap.value) * 0.3; });
     dim += ((big ? 1 : men.some((p) => p.move === 'super') ? 0.72 : 0) - dim) * 0.25; stage.dim(dim); if (!calm && !now.freeze && !big) stage.live();
     if (now.phase === 'over' && screen === 'fight') after(now.winner === 0);
   };
@@ -182,10 +182,10 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
     men.forEach((p, i) => { const d = duo[i]!; d.body.group.visible = d.shadow.visible = !now.cinema || i === now.star; if (d.aura) d.aura.group.visible = d.body.group.visible; const jolt = now.freeze && !calm && (p.state === 'hit' || p.state === 'flung' || p.state === 'block') ? Math.sin(now.freeze * 2.6) * 0.035 : 0; d.body.group.position.set(p.x + jolt, p.y, i ? -0.02 : 0.02); d.body.group.scale.x = p.face; d.shadow.position.set(p.x, 0.006 + i * 0.002, 0.02); const k = p.y > 2.5 ? 1.25 : 1 - Math.min(0.5, p.y * 0.2); d.shadow.scale.set(k * (p.state === 'down' || p.state === 'flung' ? 1.5 : 1), k, 1); });
     camera.fov = 30; camera.aspect = wide; const half = Math.tan((15 * Math.PI) / 180);
     const star = now.cinema > 0 ? men[now.star] : undefined, won = (now.phase === 'ko' && now.t > 120) || now.phase === 'over' ? men[now.winner] : undefined;
-    if (star && !calm) { const k = 1 - now.cinema / 48; aim.set(star.x + 0.15 * star.face, 1.34 * (star.who.tall / 1.78), 0); eye.set(star.x + (1.1 - 0.5 * k) * star.face, 1.2, 2.5 - 0.5 * k); }
+    if (star && !calm) { const k = 1 - now.cinema / 48, h = duo[now.star]!.body.where('head'), hx = star.x + h.x * star.face, low = Math.min(1, Math.max(0, 1.5 - h.y)); aim.set(hx + 0.1 * star.face, h.y - 0.1 - low * 0.12, 0); eye.set(hx + (1.1 - 0.5 * k) * star.face, h.y - 0.24 + low * 0.3, 2.5 - 0.5 * k); }
     else if (won) { aim.set(won.x, 1.15, 0); eye.set(won.x + 0.6 * won.face, 1.1, 4.4 * Math.max(1, 1.1 / wide)); }
-    else { const gap = Math.abs(a.x - b.x), need = Math.max(3.1, gap + 1.9), up = Math.min(1.7, Math.max(a.y, b.y)), far = Math.max(need / 2 / half / wide, 5.3) + up * 1.35, limit = Math.max(0, STAGE + 1 - (far * half * wide)); const mid = Math.max(-limit, Math.min(limit, (a.x + b.x) / 2)); aim.set(mid, 1.08 + up * 0.5 + (far - up * 1.35 - 5.3) * 0.06, 0); eye.set(mid, aim.y + 0.12, far); }
-    const soft = star ? 0.3 : 0.14; if (look.z === 8 && now.tick < 3) { camera.position.copy(eye); target.copy(aim); } camera.position.lerp(eye, soft); target.lerp(aim, soft); look.copy(target); look.z = camera.position.z;
+    else { const gap = Math.abs(a.x - b.x), need = Math.max(3.1, gap + 1.9), held = a.state === 'held' || b.state === 'held', up = Math.min(2.1, Math.max(a.y, b.y) * (held ? 1.25 : 1)) - (held ? 0 : Math.max(0, Math.min(2.1, Math.max(a.y, b.y)) - 1.7)), far = Math.max(need / 2 / half / wide, 5.3) + up * 1.35, limit = Math.max(0, STAGE + 1 - (far * half * wide)); const mid = Math.max(-limit, Math.min(limit, (a.x + b.x) / 2)); aim.set(mid, 1.08 + up * 0.5 + (far - up * 1.35 - 5.3) * 0.06, 0); eye.set(mid, aim.y + 0.12, far); }
+    const soft = star ? 0.3 : men.some((p) => p.state === 'held') ? 0.24 : 0.14; if (look.z === 8 && now.tick < 3) { camera.position.copy(eye); target.copy(aim); } camera.position.lerp(eye, soft); target.lerp(aim, soft); look.copy(target); look.z = camera.position.z;
     camera.lookAt(target); if (!calm && shake > 0.002) { camera.position.x += Math.sin(tick * 2.9) * shake * 0.5; camera.position.y += Math.cos(tick * 3.7) * shake * 0.5; }
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(); renderer.setClearColor('#0d0a12', 1); renderer.render(scene, camera);
     const [, low] = spot(target.x, 0), [, top] = spot(target.x, 1), moving = !paused;
@@ -216,9 +216,9 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
   root.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
   const watch = new ResizeObserver(size); watch.observe(root); size();
   page.innerHTML = '<div class="cx-sheet"><div class="cx-load"></div></div>'; last = performance.now(); frame = requestAnimationFrame(loop); quit.focus({ preventScroll: true });
-  void Promise.all([fetchFlesh(alzar), fetchFlesh(two), document.fonts?.load('italic 900 40px "Libre Franklin Variable"'), new Promise((r) => setTimeout(r, calm ? 0 : 900))]).then(([a, b]) => {
+  void Promise.all([fetchFlesh(alzar), fetchFlesh(papi), document.fonts?.load('italic 900 40px "Libre Franklin Variable"'), new Promise((r) => setTimeout(r, calm ? 0 : 900))]).then(([a, b]) => {
     if (closed) { a.geometry.dispose(); b.geometry.dispose(); return; }
-    flesh = { alzar: a, two: b }; portraits(); size(); show('ask'); sheet(words.ask, [], [words.yes, pick], [words.no, leave]);
+    flesh = { alzar: a, papi: b }; portraits(); size(); show('ask'); sheet(words.ask, [], [words.yes, pick], [words.no, leave]);
   }).catch(() => { if (closed) return; show('broken'); sheet(words.error, [], [words.down, leave]); });
   return { close, key, state: () => ({ screen, paused, fight, rung, mine, calls: renderer.info.render.calls, memory: renderer.info.memory }) };
 };

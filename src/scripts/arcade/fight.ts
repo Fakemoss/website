@@ -71,8 +71,8 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
     else if (p.state === 'retreat') { p.vx = -p.who.dash * 0.9 * p.face * Math.max(0, 1 - p.t / 20); if (p.t > 20) go(p, 'idle'); }
     else if (p.state === 'attack' && m) {
       if (p.t === m.start) { say('whoosh', p, 1.2, m.big ? 2 : 1); if (m.shot) { now.balls.push({ by: men.indexOf(p), x: p.x + 0.8 * p.face, y: m.shot.high, vx: m.shot.speed * p.face, left: m.shot.life, shot: m.shot }); say('shot', p); } }
-      if (m.step && p.y <= 0) { const near = Math.abs(other.x - p.x) < p.who.width + other.who.width + 0.12; p.vx = p.t >= m.step[0] && p.t < m.step[1] && !(near && other.state !== 'down') ? m.step[2] * p.face : 0; }
-      if (m.rise && p.t === m.rise[0]) { p.vx = m.rise[1] * p.face; p.vy = m.rise[2]; p.y = 0.01; }
+      if (m.step && p.y <= 0) { const near = Math.abs(other.x - p.x) < p.who.width + other.who.width + (m.dive ? 1.1 : 0.12); p.vx = p.t >= m.step[0] && p.t < m.step[1] && !(near && other.state !== 'down') ? m.step[2] * p.face : 0; }
+      if (m.rise && p.t === m.rise[0]) { p.vx = (m.dive ? Math.max(0.6, Math.min(6.5, ((other.x - p.x) * p.face) / 0.6)) : m.rise[1]) * p.face; p.vy = m.rise[2]; p.y = 0.01; if (m.dive) say('jump', p, 0, 2); }
       if (!m.air && !m.step && p.y <= 0 && !m.rise) p.vx *= 0.7;
       if (m.fly) { // parti, il suit l'autre d'en haut ; puis il choisit son point et n'en bouge plus
         const { up, fall, down, speed, high } = m.fly, k = p.t < fall ? Math.min(1, Math.max(0, (p.t - up) / 16)) : Math.max(0, 1 - (p.t - fall) / down);
@@ -87,8 +87,9 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
     else if (p.state === 'rise' && p.t > 20) { p.combo = p.air = 0; go(p, 'idle'); }
     else if (p.state === 'hold') {
       p.vx = 0; const d = p.who.width + other.who.width + 0.1;
-      if (p.t < 24) { other.x = Math.max(-STAGE, Math.min(STAGE, p.x + d * p.face)); p.x = other.x - d * p.face; }
-      if (p.t === 24) { const dmg = p.who.moves.throw.damage; harm(other, dmg); other.face = -p.face as 1 | -1; go(other, 'flung'); other.y = 0.6; other.vy = 3.6; other.vx = 4.4 * p.face; say('heavy', other, 0.4, 2); now.freeze = 7; earn(p, EARN.skill); }
+      if (p.t < 24) { other.x = Math.max(-STAGE, Math.min(STAGE, p.x + d * p.face)); p.x = other.x - d * p.face;
+        if (p.who.lift && p.t > 6) { const k = Math.min(1, (p.t - 6) / 9), s = k * k * (3 - 2 * k); other.y = 1.72 * s + 0.01; other.vy = 0; other.x = p.x + d * (1 - s) * p.face; } }
+      if (p.t === 24) { const dmg = p.who.moves.throw.damage; harm(other, dmg); other.face = -p.face as 1 | -1; go(other, 'flung'); other.y = Math.max(0.6, other.y); other.vy = p.who.lift ? 1.5 : 3.6; other.vx = 4.4 * p.face; say('heavy', other, 0.4, 2); now.freeze = 7; earn(p, EARN.skill); }
       if (p.t > 46) go(p, 'idle');
     }
     if ((p.y > 0 || p.vy > 0) && !(m?.fly && p.state === 'attack')) {
@@ -97,7 +98,7 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
         p.y = 0; p.vy = 0;
         if (p.state === 'flung') { go(p, 'down'); say('fall', p, 0, 1); p.vx *= 0.5; }
         else if (p.state === 'air' || (p.state === 'attack' && m?.air)) { say('land', p, 0); go(p, 'idle'); p.vx = 0; }
-        else p.vx = 0;
+        else { if (m?.dive) { say('quake', p, 0, 3); now.freeze = 6; } p.vx = 0; }
       }
     }
     if (p.stuck <= 0) p.x += p.vx * dt;
@@ -164,7 +165,7 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
     }
   };
   const apart = () => {
-    const [a, b] = men; if (['down', 'flung'].includes(a.state) || ['down', 'flung'].includes(b.state) || Math.abs(a.y - b.y) > 1.15) return;
+    const [a, b] = men; if (a.state === 'hold' || b.state === 'hold' || ['down', 'flung'].includes(a.state) || ['down', 'flung'].includes(b.state) || Math.abs(a.y - b.y) > 1.15) return;
     const need = a.who.width + b.who.width, gap = b.x - a.x, side = gap === 0 ? (a.face > 0 ? 1 : -1) : Math.sign(gap), over = need - Math.abs(gap);
     if (over > 0) { a.x -= (over / 2) * side; b.x += (over / 2) * side; for (const [p, q] of [[a, b], [b, a]] as const) if (Math.abs(p.x) > STAGE) { const k = Math.abs(p.x) - STAGE; p.x = Math.sign(p.x) * STAGE; q.x -= Math.sign(p.x) * k; } }
   };

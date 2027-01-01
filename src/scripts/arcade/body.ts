@@ -92,7 +92,7 @@ export const buildBody = (flesh: Flesh, ink: Ink) => {
     for (const name of ['wa', 'wb', 'wc', 'w0', 'w1', 'w2', 'w3'] as const) { const i = id(name + s), late = name === 'wa' || name === 'wb' ? lift : lifts[n]; world[i].copy(q2).multiply(q.setFromAxisAngle(a, ((name === 'wc' ? SHUT.wb : SHUT[name]) * (1 - open) + late) * RAD)); put(i); }
   };
   /** Une mèche, une chaîne : elle tombe, et le mouvement la tire. */
-  const locks = [['h1', 0.5], ['h2', 0.75], ['h3', 0.9], ['c1', 0.9], ['c2', 1], ['c3', 1]].flatMap(([name, loose]) => (has(name as string) ? [{ i: id(name as string), loose: loose as number, dir: new Vector3(0, -1, 0) }] : []));
+  const locks = [['h1', 0.5], ['h2', 0.75], ['h3', 0.9], ['earL', 0.55], ['earR', 0.55], ['c1', 0.9], ['c2', 1], ['c3', 1]].flatMap(([name, loose]) => (has(name as string) ? [{ i: id(name as string), loose: loose as number, dir: new Vector3(0, -1, 0) }] : []));
   const hang = (go: Drift, snap: boolean) => { for (const l of locks) { const up = list[l.i][1]; way.set(0, -1, 0).applyQuaternion(world[up]); a.copy(way).multiplyScalar(1 - l.loose).add(b.set(-go.vx * 0.11 + Math.sin(go.beat * 1.9) * 0.03, -1 - go.vy * 0.12, 0).multiplyScalar(l.loose)).normalize(); if (snap) l.dir.copy(a); else l.dir.lerp(a, 0.24).normalize(); world[l.i].setFromUnitVectors(way, l.dir).multiply(world[up]); put(l.i); } };
   const STILL: Drift = { vx: 0, vy: 0, y: 0, beat: 0 };
 
@@ -134,7 +134,6 @@ export const buildBody = (flesh: Flesh, ink: Ink) => {
     if (tail.length) trail(p, drift, !go);
     if (has('waL')) { wing(p, 0, drift, !go); wing(p, 1, drift, !go); }
     hang(drift, !go);
-    for (const s of ['L', 'R']) if (has('ear' + s)) { const i = id('ear' + s); world[i].copy(world[head]).multiply(q.setFromAxisAngle(EAST, -p[at.face + 1] * 55 * RAD)); put(i); }
     if (has('jaw')) { const i = id('jaw'); world[i].copy(world[head]).multiply(q.setFromAxisAngle(EAST, p[at.face] * 30 * RAD)); put(i); }
     list.forEach(([, up], i) => { if (up < 0) { bones[i].position.copy(place[i]); bones[i].quaternion.copy(world[i]); } else bones[i].quaternion.copy(q2.copy(world[up]).invert()).multiply(world[i]); });
   };
