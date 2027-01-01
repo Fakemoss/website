@@ -41,7 +41,7 @@ const BODY = 0.24; // rayon du corps
 const REACH = 1.35; // à cette distance, on peut toucher une porte
 const SWING = 0.9; // secondes pour ouvrir ou fermer
 /** Tout ce qui n'est pas l'œuvre (pistes 1 à 4, TMWYW) passe dessous : un seul réglage pour tous les bruits. */
-const REST = 0.6;
+const REST = 0.48;
 const LOUD = 0.15; /* la musique à partir de laquelle le vomi garde toute sa force */
 const MEMORY = 0.13, FLOOR = 0.5; // le morceau de la clé USB : sa force contre l'enceinte 1, et la part qui reste partout dans la salle
 const THIRST = 10; // secondes de vue trouble avant de penser à boire
