@@ -54,7 +54,7 @@ const LIGHTS: { at: V; color: V; power: number }[] = [
 export function buildRoom(image: HTMLImageElement, drives: boolean, luck: Luck) {
   const solids: Solid[] = [], walls: Wall[] = [], doors: Door[] = [];
   let phone: Phone | undefined, mess: Place | undefined, seat: Place | undefined, visit: Place | undefined, guarded: Place | undefined, guest: { x: number; z: number; out: number; wall: Wall } | undefined, feet: { x: number; z: number; out: number } | undefined;
-  const basins: Bowl[] = [], stalls: Bowl[] = [];
+  const basins: Bowl[] = [], stalls: Bowl[] = [], /** Les cuvettes sans chasse : on peut seulement y vomir, et ça y reste. */ dry: Bowl[] = [];
   const parts = new Map<Texture, { p: number[]; n: number[]; uv: number[]; c: number[] }>();
   const part = (t: Texture) => parts.get(t) ?? parts.set(t, { p: [], n: [], uv: [], c: [] }).get(t)!;
   const rgb = (hex: string) => { const c = new Color(hex); return [c.r, c.g, c.b]; };
@@ -175,6 +175,7 @@ export function buildRoom(image: HTMLImageElement, drives: boolean, luck: Luck) 
       if (!sprayed) { shape('plain', new CylinderGeometry(0.055, 0.048, 0.15, 9, 1), move(bx, 0.075, bz), WHITE); pipe([bx, 0.14, bz], [bx, 0.43, bz], 0.011, WHITE); }
       /** Un rouleau de papier, debout ou couché ; `y` est ce sur quoi il est posé. */
       const roll = (x: number, y: number, z: number, lying = 0) => shape('plain', new CylinderGeometry(0.055, 0.055, 0.1, 10, 1), lying ? new Matrix4().makeTranslation(x, y + 0.055, z).multiply(new Matrix4().makeRotationY(lying)).multiply(new Matrix4().makeRotationX(Math.PI / 2)) : move(x, y + 0.05, z), '#f2f1ea');
+      if (!flush && !sat) dry.push({ x: at, z: mid, z0, z1, out: nx, front, swirl: () => {} });
       if (taken) {
         // tout près de la porte, pour qu'on l'aperçoive du couloir ; tant qu'elle est ouverte, on n'entre pas
         const wall = { x0: front - 0.05, x1: front + 0.05, z0, z1 };
@@ -601,16 +602,16 @@ export function buildRoom(image: HTMLImageElement, drives: boolean, luck: Luck) 
     });
   }
   // --- L'eau de la cuvette : elle tourne, descend, puis remonte ---
-  for (const b of basins) {
+  for (const b of [...basins, ...dry]) {
     const g = new CircleGeometry(0.125, 12).toNonIndexed(), shade = light([b.x, 0.4, b.z], [0, 1, 0]), c: number[] = [];
     for (let i = 0; i < 36; i++) c.push(...[0.5, 0.72, 0.74].map((v, k) => v * shade[k] * (Math.floor(i / 3) % 4 === 0 && i % 3 !== 0 ? 1.7 : 1)));
     g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
     const still = new MeshBasicMaterial({ color: new Color(0.5 * shade[0], 0.7 * shade[1], 0.7 * shade[2]), side: DoubleSide }), wild = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
     const water = new Mesh(g, still);
-    water.rotation.x = -Math.PI / 2; water.position.set(b.x, 0.375, b.z); group.add(water);
+    water.rotation.x = -Math.PI / 2; water.position.set(b.x, 0.375, b.z); group.add(water); if (dry.includes(b)) water.visible = false;
     const clear = still.color.clone(), brown = new Color(0.3 * shade[0], 0.17 * shade[1], 0.07 * shade[2]), white = new Color('#ffffff'), murk = new Color(0.62, 0.25, 0.1);
     let dirt = 0;
-    b.stain = (much) => { dirt = much; still.color.lerpColors(clear, brown, much); wild.color.lerpColors(white, murk, much); };
+    b.stain = (much) => { dirt = much; water.visible ||= much > 0.04; still.color.lerpColors(clear, brown, much); wild.color.lerpColors(white, murk, much); };
     b.swirl = (progress, time) => {
       if (dirt && progress > 0.3) b.stain!(progress >= 1 ? 0 : Math.min(dirt, Math.max(0, 1 - (progress - 0.3) / 0.35))); // la chasse l'emporte
       const moving = progress > 0 && progress < 1, down = moving ? Math.min(1, progress / 0.25, (1 - progress) / 0.45) : 0;
@@ -669,5 +670,5 @@ export function buildRoom(image: HTMLImageElement, drives: boolean, luck: Luck) 
     weak.material.color.copy(bright).multiplyScalar(1 - 0.8 * k); tired.glow = 1 - (0.14 * k) / (1 + far * far * 0.12);
     if (!k && sag > 0.1 && sag >= dips * 0.75) { sag = -1; rest = 11 + Math.random() * 14; }
   });
-  return { luck, tired, group, hell, maxhete, stock, club, balloon, sick, drive, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  return { luck, tired, group, hell, maxhete, stock, club, balloon, sick, drive, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], dry, tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }

@@ -40,6 +40,8 @@ const PACE = 1.55; // mètres par seconde
 const BODY = 0.24; // rayon du corps
 const REACH = 1.35; // à cette distance, on peut toucher une porte
 const SWING = 0.9; // secondes pour ouvrir ou fermer
+/** Tout ce qui n'est pas l'œuvre (pistes 1 à 4, TMWYW) passe dessous : un seul réglage pour tous les bruits. */
+const REST = 0.6;
 const LOUD = 0.15; /* la musique à partir de laquelle le vomi garde toute sa force */
 const MEMORY = 0.13, FLOOR = 0.5; // le morceau de la clé USB : sa force contre l'enceinte 1, et la part qui reste partout dans la salle
 const THIRST = 10; // secondes de vue trouble avant de penser à boire
@@ -62,7 +64,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   const [act, reader, sheets] = [$<HTMLButtonElement>('act'), $('reader'), [...root.querySelectorAll<HTMLElement>('[data-sheet]')]];
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let hell: Hell | undefined, maxhete: Maxhete | undefined, sick: Sick | undefined, stock: ReturnType<typeof buildRoom>['stock'] | undefined, walls: ReturnType<typeof buildRoom>['walls'] = [], doors: Door[] = [], bowls: Bowl[] = [], phone: Phone | undefined, live: ReturnType<typeof buildRoom>['live'] | undefined, tasks: Tasks | undefined, altar: Altar | undefined, drink: Drink | undefined, finale: Finale | undefined, favour: Favour | undefined, keyring: Key | undefined, club: Club | undefined, balloon: Balloon | undefined, drive: Drive | undefined, butler: Butler | undefined, papers: Papers | undefined;
-  let luck: Luck | undefined, tired = { glow: 1 }, played = 0;
+  let dry: Bowl[] = [], luck: Luck | undefined, tired = { glow: 1 }, played = 0;
   let playing = false, over = false, reading = false, asking = false, away = false, passing = false, left = config.minutes * 60;
 
   document.querySelector<HTMLElement>('[data-player-close]')?.click(); // la musique du site s'arrête
@@ -106,11 +108,11 @@ function enter(root: HTMLElement, kept?: Kept) {
       void sound.resume(); return sing();
     }
     // quatre pistes fortes au même moment ne doivent pas saturer ; le dernier volume annule celui que le limiteur ajoute
-    const fade = new GainNode(sound, { gain: 0 }), hold = () => { const limit = new DynamicsCompressorNode(sound!, { threshold: -3, knee: 0, ratio: 20, attack: 0.003, release: 0.25 }); limit.connect(new GainNode(sound!, { gain: 0.82 })).connect(fade); return limit; };
+    const fade = new GainNode(sound, { gain: 0 }), hold = (level = 1) => { const limit = new DynamicsCompressorNode(sound!, { threshold: -3, knee: 0, ratio: 20, attack: 0.003, release: 0.25 }); limit.connect(new GainNode(sound!, { gain: 0.82 * level })).connect(fade); return limit; };
     // les deux chemins ensemble : intacts jusqu'à 0,8, puis arrondis, jamais au-delà de 1
     const curve = Float32Array.from({ length: 4097 }, (_, i) => { const x = (i / 2048 - 1) * 2, a = Math.abs(x); return a < 0.8 ? x : Math.sign(x) * (0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18)); });
     fade.connect(new GainNode(sound, { gain: 0.5 })).connect(new WaveShaperNode(sound, { curve })).connect(sound.destination);
-    mix = { fade, music: hold(), rest: hold() }; music.connect(mix.music); master.connect(mix.rest);
+    mix = { fade, music: hold(), rest: hold(REST) }; music.connect(mix.music); master.connect(mix.rest);
     fade.gain.setTargetAtTime(1, sound.currentTime, 0.7);
     config.tracks.forEach((src, i) => {
       if (!src) return;
@@ -269,7 +271,7 @@ function enter(root: HTMLElement, kept?: Kept) {
       const source = sound.createBufferSource(), gain = sound.createGain(); gain.gain.value = 0; Object.assign(source, { buffer, loop: true }); source.connect(gain).connect(muffle); source.start(); pour = { source, gain };
     }
     if (!pour) return;
-    pour.gain.gain.setTargetAtTime(on ? 0.2 * Math.min(1, flood.time / 2.5) * (passing ? 0 : flood.light) : 0, sound.currentTime, 0.2);
+    pour.gain.gain.setTargetAtTime(on ? 0.2 * REST * Math.min(1, flood.time / 2.5) * (passing ? 0 : flood.light) : 0, sound.currentTime, 0.2);
     if (!on && !passing) { pour.source.stop(sound.currentTime + 1.2); pour = undefined; }
   };
   const hear = (now = false) => {
@@ -345,7 +347,7 @@ function enter(root: HTMLElement, kept?: Kept) {
   };
   addEventListener('resize', fit, { signal }); fit();
   const picture = Object.assign(new Image(), { src: config.image });
-  const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive, { ...deal(), ...(import.meta.env.PUBLIC_ROOM_TEST ? (window as { __luck?: Partial<Luck> }).__luck : undefined) }); ({ luck, tired } = room); ({ hell, maxhete, sick, drive, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: () => { load(); hinted = 'plug'; told = 0; }, start: () => { load(); if (!memory) return; clearTimeout(resting); if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (!memory) return; if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; begun = memory.on = true; }, unplugged: () => silence() }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
+  const ready = picture.decode().then(() => { const room = buildRoom(picture, !!config.drive, { ...deal(), ...(import.meta.env.PUBLIC_ROOM_TEST ? (window as { __luck?: Partial<Luck> }).__luck : undefined) }); ({ luck, tired, dry } = room); ({ hell, maxhete, sick, drive, stock, walls, doors, bowls, phone, secret, notice, live, tasks, altar, drink, finale, favour, keyring, club, balloon, butler, papers } = room); if (papers) { papers.noise = noise; papers.landed = landed; } if (butler) Object.assign(butler, { noise, clear, fit: part, taken: () => { spend(); blur(); if (!served) { served = true; thirst = 0; } } }); if (drive) Object.assign(drive, { noise, ready: () => { load(); hinted = 'plug'; told = 0; }, start: () => { load(); if (!memory) return; clearTimeout(resting); if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; void memory.audio.play().catch(() => {}); }, plugged: () => { if (!memory) return; if (!begun && memory.audio.readyState) memory.audio.currentTime = 0; begun = memory.on = true; }, unplugged: () => silence() }); if (keyring) Object.assign(keyring, { noise, tried: () => { refuse(); hinted = 'key'; told = 0; } });
     if (favour) Object.assign(favour, { noise, read, knock: (door: Door, hits: [number, number][]) => knock(door, hits, true), has: () => !!stock?.pocket.tampon, spend: () => { stock!.pocket.tampon--; } }); favour?.litter(mess.ash); sick?.litter(mess.puddles); stock?.litter(mess.dropped); balloon?.litter(mess.scraps);
     if (stock) stock.noise = noise;
     if (sick) Object.assign(sick, { noise, under, free: (a: { x: number; z: number }, b: { x: number; z: number }) => clear(a, b, 0.01), said: () => { hinted = 'sick'; told = 0; scales(); } });
@@ -569,7 +571,7 @@ function enter(root: HTMLElement, kept?: Kept) {
     }
     if (!away && tasks) for (const spot of [...tasks.spots(me), ...(altar?.spots(me) ?? [])]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15); // une tâche passe devant la porte où elle se trouve
     if (!away) for (const spot of [...(drink?.spots(me) ?? []), ...(favour?.spots(me) ?? []), ...(keyring?.spots(me) ?? []), ...(drive?.spots(me) ?? []), ...(butler?.spots(me) ?? []), ...(stock?.spots(me) ?? []), ...(club?.spots(me) ?? []), ...bench.spots(me)]) aim(spot.x, spot.z, { word: spot.word, spot }, 0.15);
-    if (!away && !tasks?.still) for (const spot of sick?.spots(me, bowls.filter((b) => !running.some((r) => r.bowl === b) && within(b))) ?? []) aim(spot.x, spot.z, { word: spot.word, spot }, spot.word === 'puke' ? 0.35 : 0.04); // malade, la cuvette d'abord
+    if (!away && !tasks?.still) for (const spot of sick?.spots(me, [...bowls, ...dry].filter((b) => !running.some((r) => r.bowl === b) && within(b))) ?? []) aim(spot.x, spot.z, { word: spot.word, spot }, spot.word === 'puke' ? 0.35 : 0.04); // malade, la cuvette d'abord
     if (!away && !tasks?.still && !(level > 0 && daze > 1)) for (const spot of balloon?.spots(me) ?? []) aim(spot.x, spot.z, { word: spot.word, spot }, 0.18); // la vue trouble, on boit d'abord
     if (!away && !tasks?.still && !bench.still) for (const spot of papers?.spots(me) ?? []) if (!club?.wet || Math.hypot(spot.x - DRYER.x, spot.z - DRYER.z) > 0.4) aim(spot.x, spot.z, { word: spot.word, spot }, 0.25); // un autocollant regardé passe devant l'urinoir qui le porte
     if (!away && me.x < BLOCK.left && me.z < NOTE.z) aim(NOTE.x, NOTE.z, { word: 'note' }, note ? 0.4 : 0);
