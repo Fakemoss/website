@@ -19,12 +19,12 @@ export interface Move {
   step?: [number, number, number]; /** Sauter avec. */ rise?: [number, number, number];
   shot?: Shot; /** Encaisse un coup sans s'arrêter : de, à. */ armor?: [number, number]; /** Intouchable : de, à. */ safe?: [number, number];
   /** Touche plusieurs fois, tous les tant. */ hits?: number; every?: number;
-  air?: boolean; big?: boolean;
+  air?: boolean; big?: boolean; /** Compte comme une technique pour charger le coup final. */ skill?: boolean;
   /** Les poses : armer, toucher, et une de plus pour les coups répétés. */
   poses: [Name | Pose, Name | Pose, (Name | Pose)?];
 }
 export interface Fighter {
-  id: string; life: number; walk: number; back: number; dash: number; leap: [number, number]; weight: number; width: number; tall: number;
+  id: string; life: number; /** Attente entre deux techniques, en pas. */ cool: number; walk: number; back: number; dash: number; leap: [number, number]; weight: number; width: number; tall: number;
   body: 'one' | 'two'; colors: [string, string, string]; ink: string; moves: Record<string, Move>; poses?: Partial<Record<Name, Pose>>;
 }
 const SPECIALS = ['s', 'sf', 'sd', 'super'];
@@ -42,7 +42,7 @@ const COMMON: Record<string, Move> = {
 /** Deux corps gris, en attendant les vrais : le premier vif, à distance ; le second lourd, qui encaisse. */
 export const FIGHTERS: Fighter[] = [
   {
-    id: 'one', life: 960, walk: 2.5, back: 2, dash: 6.4, leap: [2.9, 7.6], weight: 21, width: 0.34, tall: 1.75, body: 'one', colors: ['#c9ccd6', '#8a86b4', '#ffe9b0'], ink: '#120d14',
+    id: 'one', life: 960, cool: 200, walk: 2.5, back: 2, dash: 6.4, leap: [2.9, 7.6], weight: 21, width: 0.34, tall: 1.75, body: 'one', colors: ['#c9ccd6', '#8a86b4', '#ffe9b0'], ink: '#120d14',
     moves: {
       ...COMMON,
       s: { start: 13, active: 2, end: 22, damage: 0, stun: 0, block: 0, push: 0, reach: [0, 0, 0, 0], shot: { speed: 6.6, high: 1.15, size: 0.3, life: 90, damage: 62, stun: 20, block: 14 }, poses: [{ hip: [-0.06, 0.8, 0], root: [30, 4, 0], chest: [10, 6, 0], left: [-0.1, -0.35, 0.3, 30, 0.2], right: [-0.3, -0.4, 0.3, 30, 0.2] }, { hip: [0.12, 0.78, 0], root: [66, 12, 0], chest: [80, 16, 0], head: [82, 8, 0], left: [0.9, 0.02, 0.14, 30, 0, 0, -60], right: [0.9, -0.06, -0.1, 30, 0, 0, -60], footL: [0.44, 0, -0.12, 78, 0] }] },
@@ -52,7 +52,7 @@ export const FIGHTERS: Fighter[] = [
     }
   },
   {
-    id: 'two', life: 1000, walk: 1.8, back: 1.5, dash: 5, leap: [2.4, 7.3], weight: 22, width: 0.42, tall: 1.95, body: 'two', colors: ['#9fa6a0', '#5d6b86', '#ffd9c0'], ink: '#120d14',
+    id: 'two', life: 960, cool: 250, walk: 1.8, back: 1.5, dash: 5, leap: [2.4, 7.3], weight: 22, width: 0.42, tall: 1.95, body: 'two', colors: ['#9fa6a0', '#5d6b86', '#ffd9c0'], ink: '#120d14',
     poses: {
       idle: { hip: [0, 0.84, 0], root: [36, 8, 0], chest: [26, 18, 0], head: [70, 8, 0], left: [0.52, -0.42, 0.24, 46, 0.3], right: [0.32, -0.5, 0.2, 52, 0.3], footL: [0.36, 0, -0.14, 66, 0], footR: [-0.38, 0, 0.16, 20, 6] },
       breath: { hip: [0, 0.82, 0], root: [36, 8, 0], chest: [25, 21, 0], head: [70, 9, 0], left: [0.5, -0.47, 0.25, 48, 0.3], right: [0.3, -0.55, 0.22, 54, 0.3], footL: [0.36, 0, -0.14, 66, 0], footR: [-0.38, 0, 0.16, 20, 6] },
@@ -62,7 +62,7 @@ export const FIGHTERS: Fighter[] = [
       ...COMMON,
       l1: { ...COMMON.l1, start: 7, end: 9, damage: 36, reach: [0.2, 1.08, 1.1, 1.7] },
       l2: { ...COMMON.l2, start: 8, end: 12, damage: 44, stun: 19, reach: [0.2, 1.18, 1.05, 1.7] },
-      h: { ...COMMON.h, start: 16, end: 22, damage: 100, reach: [0.2, 1.52, 0.9, 1.7], armor: [6, 16] },
+      h: { ...COMMON.h, start: 16, end: 22, damage: 92, reach: [0.2, 1.5, 0.9, 1.7], armor: [6, 16] },
       ch: { ...COMMON.ch, start: 11, damage: 70, reach: [0.2, 1.36, 0, 0.55] },
       throw: { ...COMMON.throw, damage: 145, reach: [0, 1.06, 0.3, 1.9] },
       s: { start: 18, active: 5, end: 24, damage: 110, stun: 26, block: 20, push: 5, reach: [0.1, 1.6, 0, 2.1], kind: 'high', armor: [3, 18], step: [6, 18, 3], big: true, chain: ['super'], poses: [{ hip: [-0.06, 0.95, 0], root: [40, -10, 0], chest: [34, -20, 0], left: [0.1, 0.94, 0.16, 20], right: [0, 0.94, -0.1, 20] }, { hip: [0.16, 0.62, 0], root: [66, 30, 0], chest: [72, 50, 0], head: [80, 20, 0], left: [0.9, -0.34, 0.1, 20], right: [0.9, -0.38, -0.08, 20], footL: [0.5, 0, -0.14, 78, 0], footR: [-0.46, 0, 0.16, 50, 46] }] },

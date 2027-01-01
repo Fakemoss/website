@@ -14,7 +14,7 @@ import { buildRival } from './rival';
 import { buildSound } from './sound';
 import { buildStage } from './stage';
 
-export interface ConsoleWords extends Words { ask: string; yes: string; no: string; down: string; pick: string; soon: string; names: string[]; light: string; heavy: string; special: string; super: string; pause: string; resume: string; change: string; again: string; win: string; lose: string; next: string; champion: string; error: string; stick: string }
+export interface ConsoleWords extends Words { ask: string; yes: string; no: string; down: string; pick: string; soon: string; names: string[]; jump: string; attack: string; skill: string; ultimate: string; pause: string; resume: string; change: string; again: string; win: string; lose: string; next: string; champion: string; error: string; stick: string }
 interface Kit { box: HTMLElement; words: ConsoleWords; calm: boolean; context?: AudioContext; out?: AudioNode; done: () => void }
 type Screen = 'load' | 'ask' | 'pick' | 'fight' | 'after' | 'broken';
 const SLOTS = 8, SECOND: [string, string, string] = ['#a9826f', '#6f6a9c', '#c9f2ff'];
@@ -25,8 +25,10 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
     <div class="cx-stick" data-lever role="img"><i></i></div><div class="cx-keys" data-buttons></div><div class="cx-bar"><button type="button" data-halt hidden></button><button type="button" data-quit></button></div></div>`;
   const $ = <T extends HTMLElement>(n: string) => box.querySelector<T>(`[data-${n}]`)!, root = box.querySelector<HTMLElement>('.cx')!, glass = box.querySelector<HTMLElement>('.cx-glass')!, page = $('page'), halt = $<HTMLButtonElement>('halt'), quit = $<HTMLButtonElement>('quit');
   halt.textContent = words.pause; quit.textContent = words.down; $('lever').ariaLabel = words.stick;
-  for (const [name, key, code] of [['light', KEY.light, 'X'], ['heavy', KEY.heavy, 'C'], ['special', KEY.special, 'V'], ['super', KEY.special | KEY.heavy, 'C+V']] as const) { const b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1; b.dataset[name] = ''; b.dataset.key = String(key); b.append(words[name]); const k = document.createElement('kbd'); k.textContent = code; b.append(k); $('buttons').append(b); }
-  const pad = buildPad($('lever'), $('buttons'), signal), strong = box.querySelector<HTMLElement>('[data-super]')!;
+  for (const [name, key, code] of [['jump', KEY.up, '␣'], ['attack', KEY.attack, 'X'], ['skill', KEY.skill, 'C'], ['ultimate', KEY.ultimate, 'V']] as const) { const b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1; b.dataset[name] = ''; b.dataset.key = String(key); b.append(words[name]); const k = document.createElement('kbd'); k.textContent = code; b.append(k); $('buttons').append(b); }
+  const pad = buildPad($('lever'), $('buttons'), signal), strong = $('ultimate'), trick = $('skill'), clock = document.createElement('b'); trick.append(clock);
+  /** Sur les boutons : ce qu'il reste à attendre, et la charge du coup final. */
+  const gauges = (cool: number, charge: number) => { const left = Math.ceil(cool * 40), full = charge >= 1; trick.style.setProperty('--left', String(left / 40)); trick.classList.toggle('wait', cool > 0); const s = cool > 0 ? String(Math.ceil((cool * FIGHTERS[mine].cool) / 60)) : ''; if (clock.textContent !== s) clock.textContent = s; strong.style.setProperty('--charge', charge.toFixed(2)); strong.classList.toggle('full', full); };
   const renderer = new WebGLRenderer({ canvas: $<HTMLCanvasElement>('three'), antialias: true, powerPreference: 'high-performance' }); renderer.info.autoReset = true;
   const hud = buildHud($<HTMLCanvasElement>('hud'), calm, words), scene = new Scene(), camera = new PerspectiveCamera(30, 1, 0.1, 60), stage = buildStage(); scene.add(stage.group);
   let screen: Screen = 'load', W = 1, H = 1, dpr = 1, flesh: Record<Fighter['body'], Flesh> | undefined, frame = 0, last = 0, debt = 0, paused = false, closed = false;
@@ -118,7 +120,7 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
     tick++; for (const d of duo) if (d && d.ink.flash.value > 0) d.ink.flash.value = Math.max(0, d.ink.flash.value - 0.14);
     if (screen === 'pick') {
       const k = pad.now(), hit = k & ~before; before = k;
-      if (chosen < 0) { const cols = W > 620 ? 8 : 4; if (hit & KEY.left) point((held + SLOTS - 1) % SLOTS); if (hit & KEY.right) point((held + 1) % SLOTS); if (hit & (KEY.up | KEY.down)) point((held + cols) % SLOTS); if (hit & (KEY.light | KEY.heavy | KEY.special)) choose(); }
+      if (chosen < 0) { const cols = W > 620 ? 8 : 4; if (hit & KEY.left) point((held + SLOTS - 1) % SLOTS); if (hit & KEY.right) point((held + 1) % SLOTS); if (hit & (KEY.up | KEY.down)) point((held + cols) % SLOTS); if (hit & (KEY.attack | KEY.skill | KEY.ultimate)) choose(); }
       else if (--chosen <= 0) { chosen = -1; start(); return; }
       for (const d of duo) if (d) d.body.pose(d.act.live(IDLE(d.who, chosen > 0 && d === duo[0])));
       return;
@@ -128,7 +130,7 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
     f.tick([pad.now(), rival!()]); heard();
     const big = now.cinema > 0;
     men.forEach((p, i) => { const d = duo[i]!; /* à l'impact le temps s'arrête, mais les corps finissent leur pose : le bras arrive au bout */ if ((!now.freeze || p.state === 'attack' || p.state === 'hit' || p.state === 'flung' || p.state === 'block') && (!!now.freeze || !now.slow || now.slow % 3 === 0) && (!big || i === now.star)) d.body.pose(d.act.live(p, big)); });
-    shake *= 0.86; strong.classList.toggle('full', men[0].gauge >= GAUGE);
+    shake *= 0.86; gauges(men[0].cool / men[0].who.cool, men[0].gauge / GAUGE);
     const swap = men.map((p, i) => (p.move === 'super' && !big ? 1 : big && i !== now.star ? 0.4 : 0)); duo.forEach((d, i) => { d!.ink.swap.value += (Math.min(0.85, swap[i]) - d!.ink.swap.value) * 0.3; });
     dim += ((big ? 1 : men.some((p) => p.move === 'super') ? 0.72 : 0) - dim) * 0.25; stage.dim(dim);
     if (now.phase === 'over' && screen === 'fight') after(now.winner === 0);
@@ -150,7 +152,7 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
   };
   const pause = () => { if (screen !== 'fight' || paused) return; paused = true; pad.clear(); sheet(words.pause, [], [words.resume, resume], [words.change, () => { paused = false; pick(); }]).classList.add('veil'); };
   const resume = () => { paused = false; page.innerHTML = ''; halt.focus({ preventScroll: true }); halt.blur(); };
-  const show = (s: Screen) => { screen = s; halt.hidden = s !== 'fight'; paused = false; root.dataset.on = s; before = ~0; if (s !== 'fight') strong.classList.remove('full'); };
+  const show = (s: Screen) => { screen = s; halt.hidden = s !== 'fight'; paused = false; root.dataset.on = s; before = ~0; if (s !== 'fight' && s !== 'after') gauges(0, 0); };
 
   // --- L'image ---
   const aim = new Vector3(), eye = new Vector3(), v = new Vector3();
@@ -192,7 +194,7 @@ export const openArcade = ({ box, words, calm, context, out, done }: Kit) => {
     const ways = [...page.querySelectorAll<HTMLButtonElement>('.cx-sheet button')];
     if (ways.length) { const i = ways.indexOf(document.activeElement as HTMLButtonElement); if (/^(Arrow(Up|Down|Left|Right)|Key[WS])$/.test(e.code)) { e.preventDefault(); ways[(i + (/Up|Left|W$/.test(e.code) ? ways.length - 1 : 1) + ways.length) % ways.length].focus(); } else if (/^Key[XJ]$/.test(e.code) && i >= 0 && !e.repeat) ways[i].click(); return; }
     if (screen === 'pick' && /^(Enter|NumpadEnter)$/.test(e.code)) { const on = document.activeElement; if (!(on instanceof HTMLButtonElement) || !root.contains(on)) { e.preventDefault(); choose(); } return; }
-    if (screen === 'pick' && e.code === 'Space') return;
+    if (screen === 'pick' && e.code === 'Space') { if (!page.contains(document.activeElement)) { e.preventDefault(); choose(); } return; }
     if (pad.down(e.code)) e.preventDefault();
   };
   addEventListener('keyup', (e) => pad.up(e.code), { signal });

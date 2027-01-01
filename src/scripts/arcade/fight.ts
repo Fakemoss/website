@@ -1,24 +1,27 @@
 // Les règles, sans rien dessiner : soixante pas par seconde, toujours les mêmes pour les mêmes touches.
 import type { Fighter, Move, Shot } from './fighters';
 
-export const KEY = { left: 1, right: 2, up: 4, down: 8, light: 16, heavy: 32, special: 64, /** L'ordinateur, quand il se protège sans viser le dernier moment. */ plain: 128 };
+export const KEY = { left: 1, right: 2, up: 4, down: 8, attack: 16, skill: 32, ultimate: 64, /** L'ordinateur, quand il se protège sans viser le dernier moment. */ plain: 128 };
 export const STAGE = 6.2, ROUND = 60, WINS = 2, GAUGE = 100;
 /** Au-delà, l'autre tombe et on ne peut plus le toucher : aucun enchaînement sans fin. */
 const MOST = 14, AIRBORNE = 5;
+/** Ce que le coup final gagne quand ça touche : une attaque, une technique. Paré, la moitié. */
+const EARN = { attack: 6, skill: 16 };
+const SKILLS = { s: 1, sf: 1, sd: 1 };
 export type State = 'idle' | 'walk' | 'back' | 'crouch' | 'leap' | 'air' | 'dash' | 'retreat' | 'attack' | 'block' | 'hit' | 'flung' | 'down' | 'rise' | 'hold' | 'held' | 'win' | 'sulk';
 export type What = 'whoosh' | 'hit' | 'heavy' | 'block' | 'just' | 'shot' | 'super' | 'throw' | 'tech' | 'land' | 'fall' | 'jump' | 'ko' | 'armor' | 'round' | 'go' | 'time';
 export interface Event { what: What; x: number; y: number; by: number; power: number }
 export interface Player {
   who: Fighter; x: number; y: number; vx: number; vy: number; face: 1 | -1; life: number; gauge: number; state: State; /** Depuis combien de pas. */ t: number; /** Combien de pas il reste à être sonné. */ stun: number;
-  move?: string; landed: number; count: number; low: boolean; combo: number; air: number; hurt: number; flash: number; wins: number; stuck: number;
+  move?: string; landed: number; count: number; low: boolean; combo: number; air: number; hurt: number; flash: number; /** Avant de pouvoir refaire une technique, en pas. */ cool: number; wins: number; stuck: number;
 }
-interface Hand { now: number; was: number; want?: string; until: number; tapped: [number, number]; side: number; back: number; light: number; heavy: number }
+interface Hand { now: number; was: number; want?: string; until: number; tapped: [number, number]; side: number; back: number }
 export interface Ball { by: number; x: number; y: number; vx: number; left: number; shot: Shot }
 export type Phase = 'intro' | 'fight' | 'ko' | 'over';
 
 export const buildFight = (pair: [Fighter, Fighter]) => {
-  const fresh = (who: Fighter, i: number): Player => ({ who, x: i ? 1.5 : -1.5, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, life: who.life, gauge: 0, state: 'idle', t: 0, stun: 0, landed: 0, count: 0, low: false, combo: 0, air: 0, hurt: 0, flash: 0, wins: 0, stuck: 0 });
-  const men = pair.map(fresh) as [Player, Player], hands: Hand[] = pair.map(() => ({ now: 0, was: 0, until: 0, tapped: [-99, 0], side: 0, back: 99, light: -99, heavy: -99 }));
+  const fresh = (who: Fighter, i: number): Player => ({ who, x: i ? 1.5 : -1.5, y: 0, vx: 0, vy: 0, face: i ? -1 : 1, life: who.life, gauge: 0, state: 'idle', t: 0, stun: 0, landed: 0, count: 0, low: false, combo: 0, air: 0, hurt: 0, flash: 0, cool: 0, wins: 0, stuck: 0 });
+  const men = pair.map(fresh) as [Player, Player], hands: Hand[] = pair.map(() => ({ now: 0, was: 0, until: 0, tapped: [-99, 0], side: 0, back: 99 }));
   const now = { tick: 0, phase: 'intro' as Phase, t: 0, round: 1, clock: ROUND * 60, freeze: 0, /** Le gros plan avant le coup final : qui, et combien de pas. */ cinema: 0, star: -1, winner: -1, slow: 0, balls: [] as Ball[], events: [] as Event[], combo: [0, 0] };
   const say = (what: What, p: Player, y = 1.2, power = 1, x = p.x) => now.events.push({ what, x, y: p.y + y, by: men.indexOf(p), power });
   const go = (p: Player, state: State) => { p.state = state; p.t = 0; if (state !== 'attack') p.move = undefined; };
@@ -28,36 +31,30 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
   const strike = (p: Player, name: string) => {
     const m = p.who.moves[name]; if (!m) return false;
     if (name === 'super') { if (p.gauge < GAUGE) return false; p.gauge = 0; now.cinema = 48; now.star = men.indexOf(p); say('super', p, 1.3, 2); }
+    if (name in SKILLS) { if (p.cool > 0) return false; p.cool = p.who.cool; }
     p.move = name; p.state = 'attack'; p.t = 0; p.landed = 0; p.count = 0; if (!m.air) p.vx = 0;
     return true;
   };
   /** Ce que demandent les touches. Un coup appuyé un peu trop tôt attend huit pas. */
-  const read = (p: Player, h: Hand, keys: number) => {
+  const read = (p: Player, h: Hand, keys: number, o: Player) => {
     h.was = h.now; h.now = keys; const hit = keys & ~h.was, ahead = p.face > 0 ? KEY.right : KEY.left, behind = p.face > 0 ? KEY.left : KEY.right, tick = now.tick;
     h.back = keys & behind ? (hit & behind ? 0 : h.back + 1) : 99;
-    if (hit & KEY.light) h.light = tick; if (hit & KEY.heavy) h.heavy = tick;
     const down = !!(keys & KEY.down), air = p.y > 0;
     let want: string | undefined;
-    if (hit & (KEY.light | KEY.heavy | KEY.special)) {
-      if ((hit & KEY.special && keys & KEY.heavy) || (hit & KEY.heavy && keys & KEY.special)) want = p.gauge >= GAUGE ? 'super' : 's';
-      else if (hit & KEY.special) want = down ? 'sd' : keys & ahead ? 'sf' : 's';
-      else if (Math.abs(h.light - h.heavy) < 7 && keys & KEY.light && keys & KEY.heavy) want = 'throw';
-      else if (hit & KEY.heavy) want = air ? 'ah' : down ? 'ch' : 'h';
-      else want = air ? 'al' : down ? 'cl' : 'l1';
-    }
+    if (hit & KEY.ultimate) want = 'super';
+    else if (hit & KEY.skill) want = down ? 'sd' : keys & ahead ? 'sf' : 's';
+    else if (hit & KEY.attack) want = air ? (down ? 'ah' : 'al') : down ? 'cl' : keys & ahead ? 'h' : keys & behind && Math.abs(o.x - p.x) < 1.35 ? 'throw' : 'l1';
     if (want) { h.want = want; h.until = tick + 8; }
     for (const [bit, side] of [[ahead, 1], [behind, -1]] as const) if (hit & bit) { if (h.side === side && tick - h.tapped[0] < 14 && free(p)) { go(p, side > 0 ? 'dash' : 'retreat'); h.tapped[0] = -99; } else { h.tapped[0] = tick; h.side = side; } }
     if (tick > h.until) h.want = undefined;
   };
+  const FOLLOW: Record<string, Record<string, string>> = { l1: { l1: 'l2', throw: 'l2', h: 'l2' }, l2: { l1: 'h', throw: 'h' }, cl: { cl: 'ch' }, al: { al: 'ah' } };
   const act = (p: Player, h: Hand) => {
     const k = h.now, ahead = p.face > 0 ? KEY.right : KEY.left, behind = p.face > 0 ? KEY.left : KEY.right, m = move(p);
     if (h.want && m && p.state === 'attack' && p.landed && p.t <= m.start + m.active + 9 + (m.hits ?? 0) * (m.every ?? 0)) {
-      const next = h.want === 'l1' && p.move === 'l1' ? 'l2' : h.want;
-      // lâcher un coup trop tôt pour une prise : les deux touches arrivent rarement ensemble
+      const next = FOLLOW[p.move!]?.[h.want] ?? h.want; // le même bouton, encore : le coup d'après
       if (m.chain?.includes(next) && strike(p, next)) { h.want = undefined; return; }
     }
-    if (h.want === 'throw' && p.state === 'attack' && p.t < 7 && (p.move === 'l1' || p.move === 'h') && !p.landed) { strike(p, 'throw'); h.want = undefined; return; }
-    if (h.want === 'super' && p.state === 'attack' && p.t < 9 && (p.move === 's' || p.move === 'h') && strike(p, 'super')) { h.want = undefined; return; }
     if (p.state === 'air' && h.want && (h.want === 'al' || h.want === 'ah')) { strike(p, h.want); h.want = undefined; return; }
     if (p.state === 'dash' && p.t > 6 && h.want && !h.want.startsWith('a')) { strike(p, h.want); h.want = undefined; return; }
     if (!free(p)) return;
@@ -68,7 +65,7 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
     p.vx = next === 'walk' ? p.who.walk * p.face : next === 'back' ? -p.who.back * p.face : 0;
   };
   const step = (p: Player, other: Player) => {
-    const dt = 1 / 60, m = move(p); p.t++; if (p.flash > 0) p.flash--; if (p.stuck > 0) p.stuck--;
+    const dt = 1 / 60, m = move(p); p.t++; if (p.cool > 0) p.cool--; if (p.flash > 0) p.flash--; if (p.stuck > 0) p.stuck--;
     if (p.state === 'leap' && p.t >= 4) { go(p, 'air'); p.vy = p.who.leap[1]; say('jump', p, 0); }
     else if (p.state === 'dash') { p.vx = p.who.dash * p.face * Math.max(0.25, 1 - p.t / 22); if (p.t > 17) go(p, 'idle'); }
     else if (p.state === 'retreat') { p.vx = -p.who.dash * 0.9 * p.face * Math.max(0, 1 - p.t / 20); if (p.t > 20) go(p, 'idle'); }
@@ -85,7 +82,7 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
     else if (p.state === 'hold') {
       p.vx = 0; const d = p.who.width + other.who.width + 0.1;
       if (p.t < 24) { other.x = Math.max(-STAGE, Math.min(STAGE, p.x + d * p.face)); p.x = other.x - d * p.face; }
-      if (p.t === 24) { const dmg = p.who.moves.throw.damage; harm(other, dmg); other.face = -p.face as 1 | -1; go(other, 'flung'); other.y = 0.6; other.vy = 3.6; other.vx = 4.4 * p.face; say('heavy', other, 0.4, 2); now.freeze = 7; p.gauge = Math.min(GAUGE, p.gauge + 12); }
+      if (p.t === 24) { const dmg = p.who.moves.throw.damage; harm(other, dmg); other.face = -p.face as 1 | -1; go(other, 'flung'); other.y = 0.6; other.vy = 3.6; other.vx = 4.4 * p.face; say('heavy', other, 0.4, 2); now.freeze = 7; earn(p, EARN.skill); }
       if (p.t > 46) go(p, 'idle');
     }
     if (p.y > 0 || p.vy > 0) {
@@ -100,18 +97,20 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
     if (p.stuck <= 0) p.x += p.vx * dt;
     p.x = Math.max(-STAGE, Math.min(STAGE, p.x));
   };
+  const earn = (p: Player, n: number) => { p.gauge = Math.min(GAUGE, p.gauge + n); };
   const harm = (p: Player, dmg: number) => { p.life = Math.max(0, p.life - dmg); if (!p.life && now.phase === 'fight') { now.phase = 'ko'; now.t = 0; now.winner = men.indexOf(p) ? 0 : 1; now.slow = 70; say('ko', p, 1.2, 3); } };
 
   /** Un coup arrive sur `p`. */
   const take = (p: Player, by: Player, m: Move, h: Hand, last: boolean, x: number, y: number) => {
     const away = by.x <= p.x ? 1 : -1, behind = p.face > 0 ? KEY.left : KEY.right, low = !!(h.now & KEY.down), kind = m.kind ?? 'mid';
+    const gain = (by.move && by.move in SKILLS) || m.skill ? EARN.skill / (m.hits ?? 1) : EARN.attack;
     const ready = free(p) || p.state === 'block', stands = p.y <= 0 && ready && !!(h.now & behind) && (kind === 'mid' || (kind === 'low' ? low : !low));
     if (stands) {
       const just = h.back < 6 && !(h.now & KEY.plain) && p.state !== 'block';
       p.low = low; go(p, 'block'); p.stun = just ? 5 : m.block; p.vx = away * m.push * (just ? 0.2 : 0.8); by.stuck = 0;
-      if (just) { by.t -= 10; p.gauge = Math.min(GAUGE, p.gauge + 10); p.flash = 8; } // au dernier moment : l'autre reste découvert
+      if (just) { by.t -= 10; earn(p, 10); p.flash = 8; } // au dernier moment : l'autre reste découvert
       else if (m.big) harm(p, Math.max(1, Math.round(m.damage * 0.08)));
-      p.gauge = Math.min(GAUGE, p.gauge + 3); by.gauge = Math.min(GAUGE, by.gauge + 2);
+      if (by.move !== 'super') earn(by, gain / 2);
       now.freeze = just ? 12 : m.big ? 7 : 4; now.events.push({ what: just ? 'just' : 'block', x, y, by: men.indexOf(by), power: m.big ? 2 : 1 });
       return;
     }
@@ -119,7 +118,7 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
     p.combo++; by.combo = 0; const k = Math.max(0.3, 0.9 ** (p.combo - 1)), dmg = Math.max(1, Math.round(m.damage * k));
     if (own?.armor && p.state === 'attack' && p.t >= own.armor[0] && p.t <= own.armor[1] && p.count >= 0) { p.count = -1; p.combo = 0; harm(p, Math.round(dmg * 0.6)); p.flash = 6; now.freeze = 6; now.events.push({ what: 'armor', x, y, by: men.indexOf(by), power: 1 }); if (p.life) return; }
     else harm(p, dmg);
-    if (by.move !== 'super') by.gauge = Math.min(GAUGE, by.gauge + m.damage * 0.11); p.gauge = Math.min(GAUGE, p.gauge + dmg * 0.07);
+    if (by.move !== 'super') earn(by, gain); earn(p, 2);
     const up = p.y > 0 || p.state === 'flung', ends = m.launch && last, full = p.combo >= MOST;
     if (up) p.air++;
     if (ends || up || m.down || full || !p.life) {
@@ -154,7 +153,7 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
     for (const f of due) f();
     for (const ball of now.balls) {
       const o = men[1 - ball.by], [l, r, d, u] = box(o), s = ball.shot.size;
-      if (ball.left > 0 && ball.x + s > l && ball.x - s < r && ball.y + s > d && ball.y - s < u && open(o)) { ball.left = 0; take(o, men[ball.by], { ...men[ball.by].who.moves.l2, damage: ball.shot.damage, stun: ball.shot.stun, block: ball.shot.block, push: 3, kind: 'mid', big: true }, hands[1 - ball.by], true, ball.x, ball.y); }
+      if (ball.left > 0 && ball.x + s > l && ball.x - s < r && ball.y + s > d && ball.y - s < u && open(o)) { ball.left = 0; take(o, men[ball.by], { ...men[ball.by].who.moves.l2, damage: ball.shot.damage, stun: ball.shot.stun, block: ball.shot.block, push: 3, kind: 'mid', big: true, skill: true }, hands[1 - ball.by], true, ball.x, ball.y); }
       for (const two of now.balls) if (two.by !== ball.by && ball.left > 0 && two.left > 0 && Math.abs(two.x - ball.x) < s * 1.6) { ball.left = two.left = 0; now.events.push({ what: 'block', x: ball.x, y: ball.y, by: ball.by, power: 2 }); }
     }
   };
@@ -169,7 +168,7 @@ export const buildFight = (pair: [Fighter, Fighter]) => {
   const tick = (keys: [number, number]) => {
     now.tick++; now.t++;
     const live = now.phase === 'fight';
-    men.forEach((p, i) => read(p, hands[i], live ? keys[i] : 0));
+    men.forEach((p, i) => read(p, hands[i], live ? keys[i] : 0, men[1 - i]));
     if (now.cinema > 0) { now.cinema--; return; }
     if (now.freeze > 0) { now.freeze--; return; }
     if (now.slow > 0) { now.slow--; if (now.slow % 3) return; }

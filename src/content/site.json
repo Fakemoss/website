@@ -587,7 +587,7 @@
     "quest": "Secret quest",
     "slips": ["Do you have\na tampon?", "Thank you.\nI left something\nfor you 3 toilets\ndown."],
     "phone": { "code": "1312", "hint": "4 digits on a wall", "unlock": "Unlock", "play": "Play", "down": "Put down", "erase": "Delete", "by": "marbares_", "next": "sam.a.gram", "title": "Reconnecting with Nature", "last": "apolemia________" },
-    "console": { "name": "Console", "ask": "Play?", "yes": "Yes", "no": "No", "down": "Put down", "pick": "Choose your fighter", "soon": "Coming soon", "names": ["Grey One", "Grey Two"], "light": "Light", "heavy": "Heavy", "special": "Special", "super": "Super", "stick": "Move", "pause": "Pause", "resume": "Continue", "change": "Change fighter", "again": "Try again", "win": "You win", "lose": "You lose", "next": "Next fight", "champion": "Champion", "error": "It won’t start", "round": "Round", "last": "Last round", "fight": "Fight", "ko": "K.O.", "time": "Time", "draw": "Draw", "hits": "hits", "just": "Perfect" },
+    "console": { "name": "Console", "ask": "Play?", "yes": "Yes", "no": "No", "down": "Put down", "pick": "Choose your fighter", "soon": "Coming soon", "names": ["Grey One", "Grey Two"], "jump": "Jump", "attack": "Attack", "skill": "Skill", "ultimate": "Ultimate", "stick": "Move", "pause": "Pause", "resume": "Continue", "change": "Change fighter", "again": "Try again", "win": "You win", "lose": "You lose", "next": "Next fight", "champion": "Champion", "error": "It won’t start", "round": "Round", "last": "Last round", "fight": "Fight", "ko": "K.O.", "time": "Time", "draw": "Draw", "hits": "hits", "just": "Perfect" },
     "minutes": 5,
     "flush": "One Night Only - Flush.mp3",
     "beyond": "Buried - Trailer.mp3",
