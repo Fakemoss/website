@@ -501,7 +501,7 @@
         "credit": { "text": "Lucifer by Guillaume Geefs. Photo: Luc Viatour,", "label": "CC BY-SA 3.0", "url": "https://creativecommons.org/licenses/by-sa/3.0/" },
         "link": "I give up, tell me everything",
         "back": "Back to the hints",
-        "map": "The same map with every spot, the nine stickers, the beers and the butler’s room.",
+        "map": "The same map with every spot, and the butler’s room.",
         "groups": [
           { "name": "The secret quest", "text": ["Three symbols at the top left show how far you are."], "spots": [
             { "name": "USE ME if you really need", "text": "The door slams behind you. Sit, Push three times, Wipe, Flush. Wait: someone comes out of the toilet, then the door opens again." },
@@ -522,8 +522,8 @@
           { "name": "What you can drink", "spots": [
             { "name": "The fountain", "text": "Wash your hands. After a line, Drink: each time clears your sight a little and gives back 10 seconds. With a condom in your pocket, Fill makes a water balloon to Throw. After washing, Dry your hands at the dryer." }
           ], "marks": [
-            { "mark": "beer", "text": "Three beers: on the hand dryer, on the bench, and on the shelf in 2. Then Pee at the urinals on the left takes longer. You can Pee only once, until you drink something." },
-            { "mark": "butts", "text": "Two beers with cigarette butts: under speaker 2, and on the floor by a urinal on the right. One sip, and 20 seconds later you are sick. In front of a toilet bowl you can Puke in it, then Flush. If not, it goes on the floor." }
+            { "mark": "beer", "text": "Three beers. Then Pee at the urinals on the left takes longer. You can Pee only once, until you drink something." },
+            { "mark": "butts", "text": "Two beers with cigarette butts. One sip, and 20 seconds later you are sick. In front of a toilet bowl you can Puke in it, then Flush. If not, it goes on the floor." }
           ] },
           { "name": "Take your time", "spots": [
             { "name": "ACAB", "text": "Look down to tidy the floor. Look at the side wall to Spray ACAB, letter by letter, or Scrub it off. Once tidy, you can make a mess again." },
@@ -537,12 +537,8 @@
               { "name": "Lucifer", "text": "He guards the portrait door. The butler is gone, only his tray is left on the floor." }
             ]
           },
-          { "name": "Nine stickers", "text": ["Look right at one and Peel it. The series appears at the top left for a moment."], "marks": [
-            { "mark": "kiosk", "text": "Kiosk Radio: on the hand dryer, next to the tag in ACAB, on the second urinal on the right." },
-            { "mark": "suso", "text": "Susobrino: on the fourth urinal on the left, on the bench, on a door that never opens." },
-            { "mark": "star", "text": "Star: at the bottom of the big mirror, on the first urinal on the left, on the wall in USE ME." }
-          ] },
-          { "name": "Good to know", "text": ["You have five minutes. Each line costs 10 seconds and blurs your sight: drink water at the fountain. Posters, flyers and notes only need a closer look.", "What you carry shows under the timer: pendrive, key, condoms, tampon.", "When you are sick or your sight is blurred, a small countdown shows under the timer.", "One room is missing from this guide. It stays a secret.", "Everything resets when you leave."] }
+          { "name": "Nine stickers", "text": ["Three of each, never in the same places twice in a row. Look right at one and Peel it. The series appears at the top left for a moment."] },
+          { "name": "Good to know", "text": ["Every game is a little different: stickers, beers, open doors, and one urinal that needs a Flush.", "You have five minutes. Each line costs 10 seconds and blurs your sight: drink water at the fountain. Posters, flyers and notes only need a closer look.", "What you carry shows under the timer: pendrive, key, condoms, tampon.", "When you are sick or your sight is blurred, a small countdown shows under the timer.", "One room is missing from this guide. It stays a secret.", "Everything resets when you leave."] }
         ]
       }
     },

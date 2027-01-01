@@ -8,7 +8,7 @@ import '../styles/pixel.css';
 interface Props { name: string; tips: Tips }
 const { name, tips } = Astro.props, { full } = tips;
 const before = full.groups.map((_, i) => full.groups.slice(0, i).reduce((n, g) => n + (g.spots?.length ?? 0), 0)); // les numéros se suivent d'un groupe à l'autre
-const letters = { kiosk: 'K', suso: 'S', beer: 'B', butts: '!', star: '' };
+const letters = { beer: 'B', butts: '!' };
 const sizes = '(min-width: 600px) 512px, calc(100vw - 64px)';
 ---
 <button class="tips-link" type="button" aria-haspopup="dialog" data-tips>{tips.link}</button>
@@ -27,7 +27,7 @@ const sizes = '(min-width: 600px) 512px, calc(100vw - 64px)';
         <h3>{g.name}</h3>
         {g.text?.map((line) => <p>{line}</p>)}
         {g.spots && <ol style={`counter-reset: spot ${before[i]}`}>{g.spots.map((s) => <li><b>{s.name}</b><p>{s.text}</p></li>)}</ol>}
-        {g.marks?.map((m) => <p class="tips-mark"><i class={m.mark} aria-hidden="true">{m.mark === 'star' ? <svg viewBox="0 0 100 100" width="22" height="22"><polygon points="50,6 60.8,39 95,39 67.4,59.6 77.9,92.4 50,72.4 22.1,92.4 32.6,59.6 5,39 39.2,39" fill="#a9779a" stroke="#fff" stroke-width="10" stroke-linejoin="round" paint-order="stroke" /></svg> : letters[m.mark]}</i><span>{m.text}</span></p>)}
+        {g.marks?.map((m) => <p class="tips-mark"><i class={m.mark} aria-hidden="true">{letters[m.mark]}</i><span>{m.text}</span></p>)}
       </section>
     ))}
     <button class="tips-turn" type="button" data-turn>{full.back}</button>
@@ -70,11 +70,8 @@ const sizes = '(min-width: 600px) 512px, calc(100vw - 64px)';
   .tips section ol { margin-top: 12px; }
   .tips .tips-mark { display: flex; gap: 11px; margin-top: 10px; }
   .tips-mark i { flex: none; width: 22px; height: 22px; border: 1px solid #fff; color: #fff; font-style: normal; line-height: 20px; text-align: center; }
-  .tips-mark .kiosk { background: #b3261e; }
-  .tips-mark .suso { background: #fff; color: #111; }
   .tips-mark .beer { background: #e8a81e; border-color: #111; color: #111; }
   .tips-mark .butts { background: #5a3515; }
-  .tips-mark .star { border: 0; line-height: 0; }
   .tips-turn { display: block; min-height: 44px; margin: 16px auto 0; padding: 0 16px; border: 0; background: none; color: #5fd08f; font: inherit; font-size: 23px; cursor: pointer; }
   .tips-turn:is(:hover, :focus-visible) { color: #fff; }
   .tips .tips-credit { margin-top: 14px; font-size: 17px; text-align: center; opacity: 0.75; }

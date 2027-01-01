@@ -19,6 +19,7 @@ import { type Key, PORTRAIT, buildKey } from './room-key';
 import { buildDispensers } from './room-dispenser';
 import { buildMaxhete } from './room-maxhete';
 import { AISLE, BASIN, BLOCK, CLUB, COLD, CURTAIN, EYE, GAP, LOW, NOTE, NOTICE, ROOM, ROW, SECRET, SPEAKERS, START, STUB, TAPS } from './room-map';
+import type { Luck } from './room-luck';
 
 export interface Wall { x0: number; x1: number; z0: number; z1: number }
 type V = [number, number, number];
@@ -28,7 +29,7 @@ export interface Door { x: number; z: number; width: number; out: number; along:
  *  `view` : la hauteur des yeux, le champ, puis la taille et le décalage de l'écran dessiné, en parts de l'image. `landed` : il vient de se reposer. */
 export interface Phone { grip: number; hidden?: boolean; view?: { eye: number; fov: number; tall: number; low: number }; landed?: () => void; /** Il est tombé dans la cuvette, ou il y tombe ; `plunged` : il touche l'eau. */ sunk?: boolean; plunged?: () => void; x: number; z: number; z0: number; z1: number; out: number; front: number; gone: boolean; free?: boolean; held?: boolean }
 /** Une cuvette ou un urinoir dont la chasse marche. `brief` : elle ne coule que quelques secondes. `shy` : elle ne dit pas encore qu'on peut la tirer. `stain` : teinte l'eau, de 0 à 1. `taken` : quelqu'un y est, elle ne coule plus. */
-export interface Bowl { taken?: boolean; brief?: boolean; shy?: boolean; x: number; z: number; z0: number; z1: number; out: number; front: number; stain?: (much: number) => void; swirl: (progress: number, time: number) => void }
+export interface Bowl { /** Derrière une porte : on l'entend à peine. */ faint?: boolean; taken?: boolean; brief?: boolean; shy?: boolean; x: number; z: number; z0: number; z1: number; out: number; front: number; stain?: (much: number) => void; swirl: (progress: number, time: number) => void }
 interface Solid extends Wall { y0: number; y1: number }
 
 /** Morceaux de l'image des textures : x, y, largeur, hauteur, puis taille en mètres quand le motif se répète. */
@@ -50,7 +51,7 @@ const LIGHTS: { at: V; color: V; power: number }[] = [
 ];
 
 /** `drives` : la clé USB est là (son fichier existe). */
-export function buildRoom(image: HTMLImageElement, drives = false) {
+export function buildRoom(image: HTMLImageElement, drives: boolean, luck: Luck) {
   const solids: Solid[] = [], walls: Wall[] = [], doors: Door[] = [];
   let phone: Phone | undefined, mess: Place | undefined, seat: Place | undefined, visit: Place | undefined, guarded: Place | undefined, guest: { x: number; z: number; out: number; wall: Wall } | undefined, feet: { x: number; z: number; out: number } | undefined;
   const basins: Bowl[] = [], stalls: Bowl[] = [];
@@ -127,7 +128,10 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
   for (const z of [0.6, 1.55, 2.55]) box('plain', 0.18, 0.44, 0, 0.42, z, z + 0.06, { tint: '#2b302a', shade: false });
 
   /** Les verres de bière oubliés : où ils sont posés, et vers où regarde l'étiquette. */
-  const glasses: Glass[] = [{ at: [3.24, 1.5, 0.09], to: [0.15, 1] }, { at: [0.33, 0.47, 2.5], to: [1, -0.2] }];
+  const glasses: Glass[] = [], beer = (place: string, glass: Glass) => { if (luck.beers.includes(place)) glasses.push(glass); };
+  beer('dryer', { shaky: true, at: [3.24, 1.5, 0.09], to: [0.15, 1] }); beer('bench', { at: [0.33, 0.47, 2.5], to: [1, -0.2] });
+  beer('mirror', { at: [3.5, 0, BLOCK.from - 0.1], to: [0.2, -1] }); // par terre, au pied de la glace
+  beer('back', { at: [4.1, 0, ROOM.depth - 0.09], to: [0.15, -1] }); // et au pied du mur du fond, à côté du rideau
   // --- Lavabo rond en inox et ses savons ---
   const { x: bx, z: bz, radius: R } = BASIN;
   shape('steel', lathe([[0.3, 0], [0.16, 0.12], [0.13, 0.55], [0.3, 0.72], [R, 0.84], [R, 0.93], [R - 0.05, 0.93], [R - 0.12, 0.82], [0.12, 0.76], [0.1, 1.02], [0.17, 1.06], [0.17, 1.12], [0, 1.13]], 16), move(bx, 0, bz), '#ffffff');
@@ -141,7 +145,9 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
 
   // --- Une cabine : façade vers (nx), porte, cuvette au fond ---
   let visited = 0; // les cabines où l'on entre, dans l'ordre : le papier n'est jamais posé au même endroit
-  const dregs: Dregs[] = [];
+  const dregs: Dregs[] = [], stale = (place: string, glass: Dregs) => { if (luck.dregs.includes(place)) dregs.push(glass); };
+  stale('bench', { at: [0.31, 0, 0.34], to: [0.6, 0.8], z: [0, 1.5] }); // par terre, au bout du banc
+  stale('post', { at: [ROW.left - 0.065, 0, ROW.from + 0.95], to: [-1, 0.2], z: [ROW.from - 0.3, ROW.from + 2.2] }); // dans le couloir, entre deux portes
   const cabin = (front: number, back: number, z0: number, z1: number, free: boolean, open: boolean, hinge: 'near' | 'far', flush: boolean, taken: boolean, stood: boolean, sprayed: boolean, sat: boolean, plain: boolean, kiss: boolean, called: boolean) => {
     const nx = Math.sign(front - back), mid = (z0 + z1) / 2, w = z1 - z0 - 0.18, wall = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const;
     const [f0, f1] = wall(front, front - nx * 0.06), [i0, i1] = wall(front, back);
@@ -181,10 +187,10 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
       if (flush || sat) basins.push({ x: at, z: mid, z0, z1, out: nx, front, swirl: () => {} });
       // sur l'étagère : la poubelle ; au mur, le distributeur
       box('plain', ...wall(back + nx * 0.04, back + nx * 0.17), 1.05, 1.27, z1 - 0.26, z1 - 0.1, { tint: '#3c423e', shade: false });
-      const shelf = back + nx * 0.1, turn = plain || kiss || called || stood ? 0 : visited++ % 5;
-      if (flush) dregs.push({ at: [shelf, 1.05, z0 + 0.22], to: [nx, 0.2], z: [z0, z1] }); // le verre aux mégots, à côté de la cuvette
+      const shelf = back + nx * 0.1, first = plain || kiss || called || stood ? 0 : visited++ % 5, place = front === BLOCK.right ? (flush ? 0 : -1) : z0 < ROW.from + 1.5 ? 1 : plain ? 2 : sat ? 3 : -1, turn = place < 0 ? first : luck.rolls[place];
+      if (flush) stale('shelf', { at: [shelf, 1.05, z0 + 0.22], to: [nx, 0.2], z: [z0, z1] }); // le verre aux mégots, à côté de la cuvette
       if (kiss) walls.push({ x0: Math.min(front, back), x1: Math.max(front, back), z0, z1 }); // il n'y a plus de place
-      if (plain) glasses.push({ at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25], z: [z0, z1] }); // une bière oubliée
+      if (plain) beer('shelf2', { at: [shelf, 1.05, z0 + 0.2], to: [nx, 0.25], z: [z0, z1] }); // une bière oubliée
       if (turn === 0 && !stood) roll(back + nx * 0.5, 0, z1 - 0.15, 0.5); // tombé par terre
       else if (turn === 1) { roll(shelf, 1.05, z0 + 0.17); phone = { x: back + nx * 0.115, z: mid - 0.015, z0, z1, out: nx, front, gone: false, grip: 0 }; }
       else if (turn === 2) { roll(shelf, 1.05, mid - 0.06); roll(shelf, 1.15, mid - 0.055); } // deux, empilés
@@ -201,8 +207,8 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
     for (let i = 0; i <= count; i++) box('plain', x0, x1, i === 0 || i === count ? 0 : GAP, LOW, from + i * step - 0.025, from + i * step + 0.025, { tint: GREEN, solid: true });
     for (let i = 0; i < count; i++) cabin(front, back, from + i * step, from + (i + 1) * step, free.includes(i), open.includes(i), i === 0 ? hinge : 'far', i === flush, i === taken, i === stood, i === sprayed, i === sat, i === ordinary, i === lovers, i === next); // sur le dessin, seule la première porte s'ouvre vers l'entrée
   };
-  cabins(BLOCK.right, BLOCK.left + 0.1, BLOCK.from + 0.05, BLOCK.to, BLOCK.cabins, BLOCK, 'near');
-  cabins(ROW.left, ROW.right, ROW.from, ROW.to, ROW.cabins, ROW, 'far');
+  cabins(BLOCK.right, BLOCK.left + 0.1, BLOCK.from + 0.05, BLOCK.to, BLOCK.cabins, { ...BLOCK, open: BLOCK.open.filter((i) => i > 0 || luck.open.includes('b0')) }, 'near');
+  cabins(ROW.left, ROW.right, ROW.from, ROW.to, ROW.cabins, { ...ROW, open: [...[1, 2, 4].filter((i) => luck.open.includes(`r${i}`)), ROW.sit] }, 'far');
   panel('notice', NOTICE.x, NOTICE.z, 0, -1, NOTICE.width, NOTICE.low, NOTICE.high);
   box('brick', BLOCK.left, BLOCK.left + 0.1, 0, LOW, BLOCK.from + 0.05, BLOCK.to, { solid: true });
   // la face vers le lavabo : le miroir est posé dessus dans room.ts
@@ -241,7 +247,7 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
     walls.push({ x0: nx > 0 ? x : x - 0.3, x1: nx > 0 ? x + 0.3 : x, z0: z - 0.18, z1: z + 0.18 });
   };
   const gap = 0.82;
-  { const z = AISLE.from + 0.55 + 3 * gap - 0.2; dregs.push({ at: [AISLE.right - 0.23, 0, z], to: [-1, 0.25], z: [z - 1.2, z + 1.2] }); } // et un autre par terre, presque sous un urinoir
+  { const z = AISLE.from + 0.55 + 3 * gap - 0.2; stale('urinal', { at: [AISLE.right - 0.23, 0, z], to: [-1, 0.25], z: [z - 1.2, z + 1.2] }); } // et un autre par terre, presque sous un urinoir
   for (let i = 0; i < AISLE.urinals; i++) { const z = AISLE.from + 0.55 + i * gap; for (const [x, out] of [[AISLE.left, 1], [AISLE.right, -1]]) { urinal(x, z, out); stalls.push({ brief: true, shy: true, x: x + out * 0.25, z, z0: z - gap / 2, z1: z + gap / 2, out, front: x + out * 1.3, swirl: () => {} }); } }
   for (const x of [AISLE.left + 0.05, AISLE.right - 0.05]) { pipe([x, 1.48, AISLE.from + 0.2], [x, 1.48, AISLE.to - 0.3], 0.022, '#3f9a69'); pipe([x, 0.36, AISLE.from + 0.2], [x, 0.36, AISLE.to - 0.3], 0.04, '#24302a'); }
   // la chaîne, à droite de la porte
@@ -637,6 +643,7 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
       color.needsUpdate = true;
     };
   }
+  { const u = stalls[luck.yellow]; u.stain!(0.9); u.shy = false; } // quelqu'un est passé avant nous, sans tirer la chasse
   const tasks = mess && seat ? buildTasks({ group, light, mess, seat, bowl: basins.find((b) => b.z === seat!.mid)!, stalls, doors }) : undefined;
   group.scale.z = -1; // le plan regarde vers le fond, la caméra aussi
   if (drink) moves.push((_, dt, me, calm) => drink.live(dt, me, calm));
@@ -644,12 +651,23 @@ export function buildRoom(image: HTMLImageElement, drives = false) {
   const keyring: Key | undefined = visit && buildKey({ group, light, place: visit, doors, portrait: texture('portrait') });
   const shut: Wall = { x0: 0, x1: AISLE.right, z0: AISLE.to - 0.01, z1: AISLE.to + 0.1 }, butler: Butler | undefined = keyring && buildButler({ group, light, line: texture('line'), door: keyring.gateway }); if (keyring) { walls.push(shut); keyring.opened = () => { walls.splice(walls.indexOf(shut), 1); }; }
   const finale = tasks && buildFinale({ neons, doors });
-  const papers = mess && seat && buildPapers({ stall: seat, group, light, poster: texture('poster'), mess, shut: doors.find((d) => d.ajar && d.x > BLOCK.right + 1) });
+  const papers = mess && seat && buildPapers({ stuck: luck.stuck, stall: seat, group, light, poster: texture('poster'), mess, shut: doors.find((d) => d.ajar && d.x > BLOCK.right + 1) });
   const stock = buildDispensers(group, light); moves.push((_, dt, me, calm) => stock.live(dt, me, calm));
   buildBlood(group);
   const club = buildClub(group, light, glasses, texture('beer')), balloon = buildBalloon(group), sick = buildSick(group, light, texture('beer'), dregs);
   const under = drives ? doors.find((d) => d.leaf && d.turn && Math.abs(d.x - BLOCK.right) < 0.1 && d.z0 < BLOCK.from + 0.1) : undefined, drive = under && buildDrive({ group, light, door: under }); // la porte des toilettes sous l'enceinte 2
   infect(group); const hell = buildHell(group, [...basins, ...stalls]);
   const maxhete = finale && buildMaxhete(group, doors);
-  return { group, hell, maxhete, stock, club, balloon, sick, drive, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
+  favour?.strew(luck.ash);
+  // Un néon fatigué : de temps en temps il baisse deux ou trois fois, doucement, puis reprend. `glow` : ce qu'il en reste autour de nous.
+  const weak = neons[luck.neon], bright = weak.material.color.clone(), tired = { glow: 1 }; let rest = 6 + luck.neon, sag = -1, dips = 2;
+  moves.push((_, dt, me, calm) => {
+    if (finale && finale.time >= 0) { tired.glow = 1; return; } // ensuite, les néons sont à room-finale.ts
+    if (calm) return;
+    if (sag < 0) { rest -= dt; if (rest < 0) { sag = 0; dips = 2 + Math.floor(Math.random() * 2); } return; }
+    sag += dt; const k = sag < dips * 0.75 ? Math.sin((Math.PI * sag) / 0.75) ** 2 * (0.55 + 0.25 * Math.sin(sag * 2.3)) : 0, far = Math.hypot(weak.position.x - me.x, weak.position.z - me.z);
+    weak.material.color.copy(bright).multiplyScalar(1 - 0.8 * k); tired.glow = 1 - (0.14 * k) / (1 + far * far * 0.12);
+    if (!k && sag > 0.1 && sag >= dips * 0.75) { sag = -1; rest = 11 + Math.random() * 14; }
+  });
+  return { luck, tired, group, hell, maxhete, stock, club, balloon, sick, drive, walls, doors, papers, finale, keyring, butler, favour, bowls: [...basins, ...stalls], tasks, altar, drink, phone, secret, notice, live: (...now: Parameters<(typeof moves)[number]>) => { for (const move of moves) move(...now); } };
 }
